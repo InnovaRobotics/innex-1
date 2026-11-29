@@ -8,6 +8,8 @@
     "redhat.vscode-yaml",
     "redhat.vscode-xml",
     "davidanson.vscode-markdownlint",
-    "github.vscode-pull-request-github"
+    "github.vscode-pull-request-github",
+    "ms-vscode-remote.remote-ssh",
+    "ms-vscode-remote.remote-wsl"
   ]
 }
