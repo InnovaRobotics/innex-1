@@ -734,3 +734,80 @@ export function renderInteractiveOusterFigure() {
 </figure>`;
 }
 
+export function renderAiWorkspaceDiagram() {
+  return `
+<figure class="tech-figure">
+  <div class="figure-frame">
+    <svg viewBox="0 0 700 220" role="img" aria-label="Workspace architecture for INNEX-1 coding agents: your laptop connects over SSH or WSL to a coding agent inside Ubuntu 24.04, which loads AGENTS.md and .agents/skills, runs an edit-build-test loop with colcon and Gazebo, and queries Context7, Exa, GitHub, and Linear over MCP and CLI.">
+      <defs>
+        <marker id="ai-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#b2b8c2" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="ai-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#4f7bd9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="ai-blue-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 8.5 1.5 L 1.5 5 L 8.5 8.5" fill="none" stroke="#4f7bd9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+
+      <!-- Left: Your laptop -->
+      <rect x="16" y="82" width="134" height="56" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.15)"/>
+      <text x="28" y="106" fill="#eceef2" font-family="${SANS}" font-size="12.5" font-weight="500">Your laptop</text>
+      <text x="28" y="124" fill="#8e95a2" font-family="${SANS}" font-size="11">VS Code or terminal</text>
+
+      <!-- Laptop <-> Agent -->
+      <line x1="154" y1="110" x2="210" y2="110" stroke="#4f7bd9" stroke-width="1.6" marker-start="url(#ai-blue-start)" marker-end="url(#ai-blue)"/>
+      <text x="182" y="100" text-anchor="middle" fill="#7098ec" font-family="${SANS}" font-size="10.5">SSH / WSL</text>
+
+      <!-- Above centre: Project instructions & skills -->
+      <rect x="216" y="14" width="212" height="44" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.14)"/>
+      <text x="228" y="33" fill="#eceef2" font-family="${SANS}" font-size="12" font-weight="500">AGENTS.md &amp; .agents/skills/</text>
+      <text x="228" y="49" fill="#8e95a2" font-family="${SANS}" font-size="10.5">Project rules &amp; on-demand skills</text>
+      <line x1="322" y1="58" x2="322" y2="78" stroke="#b2b8c2" stroke-width="1.3" marker-end="url(#ai-arrow)"/>
+
+      <!-- Centre: Coding agent in Ubuntu 24.04 -->
+      <rect x="216" y="82" width="212" height="56" rx="2" fill="rgba(79,123,217,0.14)" stroke="#4f7bd9" stroke-width="1.4"/>
+      <text x="228" y="106" fill="#eceef2" font-family="${SANS}" font-size="12.5" font-weight="600">Coding agent</text>
+      <text x="228" y="124" fill="#b2b8c2" font-family="${SANS}" font-size="11">Ubuntu 24.04 · ROS 2 workspace</text>
+
+      <!-- Below centre: Verification loop -->
+      <line x1="362" y1="138" x2="362" y2="160" stroke="#4f7bd9" stroke-width="1.5" marker-end="url(#ai-blue)"/>
+      <text x="370" y="153" fill="#8e95a2" font-family="${SANS}" font-size="10.5">Edit</text>
+
+      <line x1="282" y1="164" x2="282" y2="142" stroke="#4f7bd9" stroke-width="1.5" marker-end="url(#ai-blue)"/>
+      <text x="274" y="153" text-anchor="end" fill="#7098ec" font-family="${SANS}" font-size="10.5">Test output</text>
+
+      <rect x="216" y="164" width="212" height="44" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.16)"/>
+      <text x="228" y="183" fill="#eceef2" font-family="${SANS}" font-size="12" font-weight="500">colcon build &amp; colcon test</text>
+      <text x="228" y="199" fill="#8e95a2" font-family="${SANS}" font-size="10.5">ROS 2 Jazzy · headless Gazebo</text>
+
+      <!-- Centre -> Right: MCP & CLI branches -->
+      <path d="M 428 110 L 474 110" fill="none" stroke="#4f7bd9" stroke-width="1.5"/>
+      <path d="M 474 37 L 474 183" fill="none" stroke="#4f7bd9" stroke-width="1.3"/>
+      <line x1="474" y1="37" x2="510" y2="37" stroke="#4f7bd9" stroke-width="1.4" marker-end="url(#ai-blue)"/>
+      <line x1="474" y1="110" x2="510" y2="110" stroke="#4f7bd9" stroke-width="1.4" marker-end="url(#ai-blue)"/>
+      <line x1="474" y1="183" x2="510" y2="183" stroke="#4f7bd9" stroke-width="1.4" marker-end="url(#ai-blue)"/>
+      <text x="452" y="100" text-anchor="middle" fill="#7098ec" font-family="${SANS}" font-size="10">MCP / CLI</text>
+
+      <!-- Right: External tools -->
+      <rect x="516" y="14" width="168" height="46" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.15)"/>
+      <text x="528" y="34" fill="#eceef2" font-family="${SANS}" font-size="12" font-weight="500">Context7 &amp; Exa</text>
+      <text x="528" y="50" fill="#8e95a2" font-family="${SANS}" font-size="10.5">Jazzy docs &amp; upstream issues</text>
+
+      <rect x="516" y="87" width="168" height="46" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.15)"/>
+      <text x="528" y="107" fill="#eceef2" font-family="${SANS}" font-size="12" font-weight="500">GitHub</text>
+      <text x="528" y="123" fill="#8e95a2" font-family="${SANS}" font-size="10.5">Pull requests, diffs &amp; CI logs</text>
+
+      <rect x="516" y="160" width="168" height="46" rx="2" fill="#0b0d10" stroke="rgba(255,255,255,0.15)"/>
+      <text x="528" y="180" fill="#eceef2" font-family="${SANS}" font-size="12" font-weight="500">Linear</text>
+      <text x="528" y="196" fill="#8e95a2" font-family="${SANS}" font-size="10.5">Assigned issues &amp; sprints</text>
+    </svg>
+  </div>
+  <figcaption class="figure-caption">
+    Running the agent inside Ubuntu 24.04 keeps file edits, ROS 2 Jazzy builds, and test feedback in one loop while MCP and CLI connections fetch live documentation and issue context.
+  </figcaption>
+</figure>`;
+}
+
+

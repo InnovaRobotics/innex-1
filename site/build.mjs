@@ -17,6 +17,7 @@ import {
   renderSkidSteerMathBlock,
   renderOusterMathBlock,
   renderInteractiveOusterFigure,
+  renderAiWorkspaceDiagram,
 } from "./diagrams.mjs";
 import { GLOSSARY_VISUALS } from "./glossary-visuals.mjs";
 
@@ -45,6 +46,13 @@ const START_ORDER = [
   "docs/setup-mac.md",
   "docs/setup-windows.md",
   "docs/setup-ubuntu.md",
+];
+
+const AI_ORDER = [
+  "docs/ai/overview.md",
+  "docs/ai/mcps-and-skills.md",
+  "docs/ai/setup.md",
+  "docs/ai/workflows.md",
 ];
 
 const BENCH_ORDER = ["docs/safety.md", "docs/jetson.md"];
@@ -268,6 +276,7 @@ function discoverDocs() {
   }
 
   const startItems = takeOrdered(START_ORDER, (r) => r.startsWith("docs/setup-"));
+  const aiItems = takeOrdered(AI_ORDER, (r) => r.startsWith("docs/ai/"));
   const systemItems = takeOrdered(SYSTEM_ORDER, (r) => r.startsWith("docs/system/"));
   const benchItems = takeOrdered(BENCH_ORDER, () => false);
   const packageItems = takeOrdered(
@@ -286,6 +295,7 @@ function discoverDocs() {
 
   const groups = [
     { title: "Start here", files: startItems },
+    { title: "AI agents", files: aiItems },
     { title: "How the rover works", files: systemItems },
     { title: "Hardware and bench", files: benchItems },
     { title: "Packages and firmware", files: packageItems },
@@ -541,6 +551,8 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           htmlParts.push(renderHardwareConnectionsDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md") {
           htmlParts.push(renderSubsystemLoopDiagram());
+        } else if (currentPage.repoRel === "docs/ai/overview.md") {
+          htmlParts.push(renderAiWorkspaceDiagram());
         } else {
           htmlParts.push(`<pre><code>${escapeHtml(content)}</code></pre>`);
         }
@@ -788,7 +800,10 @@ function renderSidebar(groups, currentPage) {
     .map((group) => {
       const containsCurrent = group.pages.some((p) => p.repoRel === currentPage.repoRel);
       const openAttr =
-        containsCurrent || group.title === "Start here" || group.title === "How the rover works"
+        containsCurrent ||
+        group.title === "Start here" ||
+        group.title === "AI agents" ||
+        group.title === "How the rover works"
           ? " open"
           : "";
       const links = group.pages
