@@ -8,11 +8,21 @@ from innex_video.video_messages import (
 )
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import (
+    HistoryPolicy,
+    qos_profile_sensor_data,
+    QoSProfile,
+    ReliabilityPolicy,
+)
 from sensor_msgs.msg import CameraInfo, Image
 
 
 MAX_CAPTURE_LATENCY_NS = 2_000_000_000
+LOCAL_IMAGE_QOS = QoSProfile(
+    history=HistoryPolicy.KEEP_LAST,
+    depth=1,
+    reliability=ReliabilityPolicy.RELIABLE,
+)
 
 
 def capture_timestamp_ns(now_ns, dai_now_s, frame_timestamp_s):
@@ -151,9 +161,9 @@ class VideoRelay(Node):
                 enableUndistortion=undistort_rgb)
             self.rgb_queue = rgb.createOutputQueue(maxSize=2, blocking=False)
             self.rgb_publisher = self.create_publisher(
-                Image, rgb_topic, qos_profile_sensor_data)
+                Image, rgb_topic, LOCAL_IMAGE_QOS)
             self.camera_info_publisher = self.create_publisher(
-                CameraInfo, camera_info_topic, qos_profile_sensor_data)
+                CameraInfo, camera_info_topic, LOCAL_IMAGE_QOS)
 
         self.pipeline.start()
         self.timer = self.create_timer(0.01, self._poll_frames)

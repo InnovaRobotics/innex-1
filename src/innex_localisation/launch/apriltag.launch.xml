@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="camera_ns"
+       default="/oak_front"
+       description="Camera namespace providing rgb/image_raw and rgb/camera_info." />
+  <arg name="tag_size"
+       default="0.20"
+       description="Black-square edge length of the AprilTag in metres." />
+  <arg name="params_file"
+       default="$(find-pkg-share innex_localisation)/config/apriltag.yaml"
+       description="YAML parameter file for apriltag_ros." />
+  <arg name="use_sim_time"
+       default="false"
+       description="Use simulation clock from /clock when running with Gazebo." />
+
+  <node pkg="apriltag_ros"
+        exec="apriltag_node"
+        name="apriltag_node"
+        namespace="$(var camera_ns)"
+        output="screen">
+    <param from="$(var params_file)" />
+    <param name="size" value="$(var tag_size)" type="float" />
+    <param name="use_sim_time" value="$(var use_sim_time)" type="bool" />
+    <remap from="image_rect" to="rgb/image_raw" />
+    <remap from="camera_info" to="rgb/camera_info" />
+    <remap from="detections" to="apriltag/detections" />
+  </node>
+</launch>
