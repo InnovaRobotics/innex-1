@@ -10,6 +10,8 @@
   <node pkg="innex_video" exec="video_relay" name="front_video_relay" output="screen">
     <param from="$(var camera_config)" />
     <param name="output_topic" value="/oak_front/video" />
+    <param name="rgb_topic" value="/oak_front/rgb/image_raw" />
+    <param name="camera_info_topic" value="/oak_front/rgb/camera_info" />
     <param name="frame_id" value="oak_front_rgb_camera_optical_frame" />
     <param name="allow_auto_device" value="true" />
   </node>
@@ -17,13 +19,16 @@
   <node pkg="innex_video" exec="video_relay" name="rear_video_relay" output="screen">
     <param from="$(var camera_config)" />
     <param name="output_topic" value="/oak_rear/video" />
+    <param name="rgb_topic" value="/oak_rear/rgb/image_raw" />
+    <param name="camera_info_topic" value="/oak_rear/rgb/camera_info" />
     <param name="frame_id" value="oak_rear_rgb_camera_optical_frame" />
     <param name="allow_auto_device" value="false" />
   </node>
 
   <include file="$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml">
     <arg name="port" value="$(var port)" />
-    <arg name="topic_whitelist" value="['^/oak_(front|rear)/video$']" />
+    <arg name="topic_whitelist"
+         value="['^/oak_(front|rear)/(video|apriltag/detections)$', '^/tf$', '^/tf_static$']" />
     <arg name="capabilities" value="[connectionGraph]" />
     <arg name="client_topic_whitelist" value="['(?!)']" />
     <arg name="service_whitelist" value="['(?!)']" />
