@@ -76,7 +76,6 @@ class VideoRelay(Node):
         self.declare_parameter('video_size', [864, 480])
         self.declare_parameter('rgb_fps', 5)
         self.declare_parameter('rgb_size', [1280, 720])
-        self.declare_parameter('undistort_rgb', True)
         self.declare_parameter('device_id', '')
         self.declare_parameter('allow_auto_device', True)
 
@@ -86,8 +85,6 @@ class VideoRelay(Node):
         self.rgb_publisher = None
         self.camera_info_publisher = None
         self.rgb_intrinsics = None
-        self.rgb_distortion = None
-        self.rgb_distortion_model = 'plumb_bob'
         self._dai_clock = None
         self.active = False
 
@@ -117,7 +114,6 @@ class VideoRelay(Node):
         rgb_fps = int(self.get_parameter('rgb_fps').value)
         rgb_width, rgb_height = (
             int(value) for value in self.get_parameter('rgb_size').value)
-        undistort_rgb = bool(self.get_parameter('undistort_rgb').value)
         self.frame_id = self.get_parameter('frame_id').value
         output_topic = self.get_parameter('output_topic').value
         rgb_topic = self.get_parameter('rgb_topic').value
@@ -149,16 +145,11 @@ class VideoRelay(Node):
             calibration = self.device.readCalibration()
             self.rgb_intrinsics = calibration.getCameraIntrinsics(
                 dai.CameraBoardSocket.CAM_A, rgb_width, rgb_height)
-            if not undistort_rgb:
-                raw_distortion = calibration.getDistortionCoefficients(
-                    dai.CameraBoardSocket.CAM_A)
-                self.rgb_distortion = list(raw_distortion[:8])
-                self.rgb_distortion_model = 'rational_polynomial'
             rgb = camera.requestOutput(
                 size=(rgb_width, rgb_height),
                 type=dai.ImgFrame.Type.BGR888i,
                 fps=rgb_fps,
-                enableUndistortion=undistort_rgb)
+                enableUndistortion=True)
             self.rgb_queue = rgb.createOutputQueue(maxSize=2, blocking=False)
             self.rgb_publisher = self.create_publisher(
                 Image, rgb_topic, LOCAL_IMAGE_QOS)
@@ -173,9 +164,9 @@ class VideoRelay(Node):
             f'({width}x{height} at {fps} fps, {bitrate} kbps).')
         if rgb_fps > 0:
             self.get_logger().info(
-                f'Publishing RGB on {rgb_topic} and {camera_info_topic} '
-                f'({rgb_width}x{rgb_height} at {rgb_fps} fps, '
-                f'undistort={undistort_rgb}).')
+                f'Publishing rectified RGB on {rgb_topic} and '
+                f'{camera_info_topic} ({rgb_width}x{rgb_height} at '
+                f'{rgb_fps} fps).')
 
     def _frame_timestamp_ns(self, frame):
         now_ns = self.get_clock().now().nanoseconds
@@ -220,8 +211,6 @@ class VideoRelay(Node):
                 height,
                 intrinsics,
                 self.frame_id,
-                distortion=self.rgb_distortion,
-                distortion_model=self.rgb_distortion_model,
             ))
 
     def destroy_node(self):
