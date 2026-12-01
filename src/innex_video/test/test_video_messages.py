@@ -1,7 +1,13 @@
-"""Tests for camera-independent H.264 message and device selection helpers."""
+"""Tests for camera-independent video, image, and CameraInfo helpers."""
 
-from innex_video.video_messages import make_compressed_video, nal_types
-from innex_video.video_relay import select_device_id
+from innex_video.video_messages import (
+    make_camera_info,
+    make_compressed_video,
+    make_image,
+    nal_types,
+)
+from innex_video.video_relay import capture_timestamp_ns, select_device_id
+import pytest
 
 
 def test_nal_types_in_keyframe():
@@ -28,6 +34,70 @@ def test_make_compressed_video():
     assert message.frame_id == 'oak_front_frame'
     assert message.format == 'h264'
     assert bytes(message.data) == data
+
+
+def test_make_image_bgr8():
+    timestamp_ns = 42_000_000_123
+    pixels = memoryview(bytearray(range(24)))
+
+    message = make_image(
+        timestamp_ns, pixels, 4, 2, 'oak_front_rgb_camera_optical_frame')
+
+    assert message.header.stamp.sec == 42
+    assert message.header.stamp.nanosec == 123
+    assert message.header.frame_id == 'oak_front_rgb_camera_optical_frame'
+    assert message.width == 4
+    assert message.height == 2
+    assert message.encoding == 'bgr8'
+    assert message.is_bigendian == 0
+    assert message.step == 12
+    assert bytes(message.data) == bytes(range(24))
+
+
+def test_make_image_rejects_wrong_size_or_encoding():
+    with pytest.raises(ValueError, match='Expected 24 bytes'):
+        make_image(0, b'\x00' * 10, 4, 2, 'frame')
+
+    with pytest.raises(ValueError, match='Unsupported image encoding'):
+        make_image(0, b'\x00' * 8, 4, 2, 'frame', encoding='nv12')
+
+
+def test_make_camera_info_rectified_projection():
+    intrinsics = [
+        [1000.0, 0.0, 640.0],
+        [0.0, 1002.0, 360.0],
+        [0.0, 0.0, 1.0],
+    ]
+
+    info = make_camera_info(
+        42_000_000_123,
+        1280,
+        720,
+        intrinsics,
+        'oak_front_rgb_camera_optical_frame',
+    )
+
+    assert info.header.stamp.sec == 42
+    assert info.header.stamp.nanosec == 123
+    assert info.header.frame_id == 'oak_front_rgb_camera_optical_frame'
+    assert info.width == 1280
+    assert info.height == 720
+    assert info.distortion_model == 'plumb_bob'
+    assert list(info.d) == [0.0, 0.0, 0.0, 0.0, 0.0]
+    assert list(info.k) == [1000.0, 0.0, 640.0, 0.0, 1002.0, 360.0, 0.0, 0.0, 1.0]
+    assert list(info.r) == [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    assert list(info.p) == [
+        1000.0, 0.0, 640.0, 0.0,
+        0.0, 1002.0, 360.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+    ]
+
+
+def test_capture_timestamp_subtracts_positive_latency():
+    now_ns = 10_000_000_000
+    assert capture_timestamp_ns(now_ns, 5.050, 5.000) == 9_950_000_000
+    assert capture_timestamp_ns(now_ns, 5.000, 5.010) == now_ns
+    assert capture_timestamp_ns(now_ns, 10.000, 5.000) == now_ns
 
 
 def test_select_device_id_single_bench_camera():

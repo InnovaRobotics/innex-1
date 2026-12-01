@@ -1,12 +1,26 @@
-"""Stream H.264 video from an OAK camera as Foxglove CompressedVideo."""
-
-import time
+"""Stream H.264 video and rectified RGB images from an OAK camera."""
 
 from foxglove_msgs.msg import CompressedVideo
-from innex_video.video_messages import make_compressed_video
+from innex_video.video_messages import (
+    make_camera_info,
+    make_compressed_video,
+    make_image,
+)
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CameraInfo, Image
+
+
+MAX_CAPTURE_LATENCY_NS = 2_000_000_000
+
+
+def capture_timestamp_ns(now_ns, dai_now_s, frame_timestamp_s):
+    """Shift a ROS clock timestamp back by the DepthAI capture-to-host delay."""
+    latency_ns = int(round((dai_now_s - frame_timestamp_s) * 1_000_000_000))
+    if 0 < latency_ns < MAX_CAPTURE_LATENCY_NS:
+        return int(now_ns) - latency_ns
+    return int(now_ns)
 
 
 def select_device_id(available_ids, configured_id='', allow_auto_device=False):
@@ -37,22 +51,34 @@ def select_device_id(available_ids, configured_id='', allow_auto_device=False):
 
 
 class VideoRelay(Node):
-    """Open one OAK camera H.264 encoder and publish CompressedVideo."""
+    """Open one OAK camera and publish H.264 video plus rectified RGB frames."""
 
     def __init__(self):
         super().__init__('video_relay')
 
         self.declare_parameter('output_topic', '/oak_front/video')
+        self.declare_parameter('rgb_topic', '/oak_front/rgb/image_raw')
+        self.declare_parameter('camera_info_topic', '/oak_front/rgb/camera_info')
         self.declare_parameter(
             'frame_id', 'oak_front_rgb_camera_optical_frame')
         self.declare_parameter('fps', 15)
         self.declare_parameter('bitrate', 1000)
         self.declare_parameter('video_size', [864, 480])
+        self.declare_parameter('rgb_fps', 5)
+        self.declare_parameter('rgb_size', [1280, 720])
+        self.declare_parameter('undistort_rgb', True)
         self.declare_parameter('device_id', '')
         self.declare_parameter('allow_auto_device', True)
 
         self.device = None
         self.pipeline = None
+        self.rgb_queue = None
+        self.rgb_publisher = None
+        self.camera_info_publisher = None
+        self.rgb_intrinsics = None
+        self.rgb_distortion = None
+        self.rgb_distortion_model = 'plumb_bob'
+        self._dai_clock = None
         self.active = False
 
         self._open_camera()
@@ -78,9 +104,16 @@ class VideoRelay(Node):
         bitrate = int(self.get_parameter('bitrate').value)
         width, height = (
             int(value) for value in self.get_parameter('video_size').value)
+        rgb_fps = int(self.get_parameter('rgb_fps').value)
+        rgb_width, rgb_height = (
+            int(value) for value in self.get_parameter('rgb_size').value)
+        undistort_rgb = bool(self.get_parameter('undistort_rgb').value)
         self.frame_id = self.get_parameter('frame_id').value
         output_topic = self.get_parameter('output_topic').value
+        rgb_topic = self.get_parameter('rgb_topic').value
+        camera_info_topic = self.get_parameter('camera_info_topic').value
 
+        self._dai_clock = dai.Clock
         self.device = dai.Device(dai.DeviceInfo(selected_id))
         self.pipeline = dai.Pipeline(self.device)
 
@@ -101,17 +134,85 @@ class VideoRelay(Node):
 
         self.publisher_ = self.create_publisher(
             CompressedVideo, output_topic, qos_profile_sensor_data)
+
+        if rgb_fps > 0:
+            calibration = self.device.readCalibration()
+            self.rgb_intrinsics = calibration.getCameraIntrinsics(
+                dai.CameraBoardSocket.CAM_A, rgb_width, rgb_height)
+            if not undistort_rgb:
+                raw_distortion = calibration.getDistortionCoefficients(
+                    dai.CameraBoardSocket.CAM_A)
+                self.rgb_distortion = list(raw_distortion[:8])
+                self.rgb_distortion_model = 'rational_polynomial'
+            rgb = camera.requestOutput(
+                size=(rgb_width, rgb_height),
+                type=dai.ImgFrame.Type.BGR888i,
+                fps=rgb_fps,
+                enableUndistortion=undistort_rgb)
+            self.rgb_queue = rgb.createOutputQueue(maxSize=2, blocking=False)
+            self.rgb_publisher = self.create_publisher(
+                Image, rgb_topic, qos_profile_sensor_data)
+            self.camera_info_publisher = self.create_publisher(
+                CameraInfo, camera_info_topic, qos_profile_sensor_data)
+
         self.pipeline.start()
         self.timer = self.create_timer(0.01, self._poll_frames)
         self.active = True
         self.get_logger().info(
             f'Streaming OAK {selected_id} on {output_topic} '
             f'({width}x{height} at {fps} fps, {bitrate} kbps).')
+        if rgb_fps > 0:
+            self.get_logger().info(
+                f'Publishing RGB on {rgb_topic} and {camera_info_topic} '
+                f'({rgb_width}x{rgb_height} at {rgb_fps} fps, '
+                f'undistort={undistort_rgb}).')
+
+    def _frame_timestamp_ns(self, frame):
+        now_ns = self.get_clock().now().nanoseconds
+        return capture_timestamp_ns(
+            now_ns,
+            self._dai_clock.now().total_seconds(),
+            frame.getTimestamp().total_seconds(),
+        )
 
     def _poll_frames(self):
         while (packet := self.output_queue.tryGet()) is not None:
             self.publisher_.publish(make_compressed_video(
-                time.time_ns(), bytes(packet.getData()), self.frame_id))
+                self._frame_timestamp_ns(packet),
+                bytes(packet.getData()),
+                self.frame_id,
+            ))
+
+        if self.rgb_queue is None:
+            return
+
+        while (frame := self.rgb_queue.tryGet()) is not None:
+            stamp_ns = self._frame_timestamp_ns(frame)
+            width = frame.getWidth()
+            height = frame.getHeight()
+            transform = frame.getTransformation()
+            intrinsics = (
+                transform.getIntrinsicMatrix()
+                if transform.isValid()
+                else self.rgb_intrinsics
+            )
+            self.rgb_publisher.publish(make_image(
+                stamp_ns,
+                frame.getData(),
+                width,
+                height,
+                self.frame_id,
+                encoding='bgr8',
+            ))
+            self.camera_info_publisher.publish(make_camera_info(
+                stamp_ns,
+                width,
+                height,
+                intrinsics,
+                self.frame_id,
+                distortion=self.rgb_distortion,
+                distortion_model=self.rgb_distortion_model,
+            ))
 
     def destroy_node(self):
         """Stop the DepthAI pipeline and release the OAK camera."""
@@ -126,7 +227,7 @@ class VideoRelay(Node):
 
 
 def main():
-    """Run the OAK H.264 video relay node."""
+    """Run the OAK video and RGB camera node."""
     rclpy.init()
     node = None
     try:
