@@ -5,7 +5,7 @@
 | Path | You work on | Sections to read |
 |---|---|---|
 | Software | ROS 2 code, teleop, simulation and perception | All sections |
-| Firmware | Teensy code for the motors and actuators | Get access, Learn the basics, Read the safety rules, Pick a task, Open your first pull request, and Get help. Ask a lead for firmware setup. To use the simulation, also read the setup sections. |
+| Firmware | Teensy code for the motors and actuators | Get access, Learn the basics, [firmware/teensy_drive](firmware/teensy_drive/README.md), Read the safety rules, Pick a task, Open your first pull request, and Get help. To use the simulation, also read the setup sections. |
 | Rover access | Code that runs on the Jetson or the rover | All sections, then [Jetson](docs/jetson.md) |
 
 The software path needs no hardware.
@@ -18,18 +18,6 @@ Ask a lead for each of these before you start.
 - An invitation to the INNEX1 Rover team in Linear.
 - An invitation to the team Discord. This repo does not hold the invite link.
 - For rover access only: a Tailscale account, and a lead who shares the Jetson with you.
-
-Then create an SSH key for GitHub on the computer you push from. If you build in a VM or WSL, create it there after you [set up your computer](#set-up-your-computer), because a key on your Mac or Windows host does not work inside Ubuntu. Follow GitHub's guide to [adding a new SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account).
-
-1. Create the key:
-   ```bash
-   ssh-keygen -t ed25519
-   ```
-2. Print the public key:
-   ```bash
-   cat ~/.ssh/id_ed25519.pub
-   ```
-3. Add the public key in GitHub under **Settings** > **SSH and GPG keys**.
 
 ## Learn the basics
 
@@ -69,27 +57,33 @@ If a check fails, use the troubleshooting table in the guide. If the table does 
 
 Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the virtual machine. On Windows, use an Ubuntu terminal.
 
-1. Set up rosdep. Do this once for each computer.
+1. Create an SSH key inside Ubuntu (if you do not have one yet) and add `~/.ssh/id_ed25519.pub` in GitHub under **Settings** > **SSH and GPG keys** (see GitHub's [SSH key guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)):
+   ```bash
+   ssh-keygen -t ed25519
+   cat ~/.ssh/id_ed25519.pub
+   ```
+
+2. Set up rosdep. Do this once for each computer.
    ```bash
    sudo rosdep init
    rosdep update
    ```
    If `rosdep init` says the sources file already exists, go to the next step.
 
-2. Create the workspace and clone the repo.
+3. Create the workspace and clone the repo.
    ```bash
    mkdir -p ~/innex_ws/src
    cd ~/innex_ws/src
    git clone git@github.com:InnovaRobotics/innex-1.git
    ```
 
-3. Install the dependencies from the workspace root.
+4. Install the dependencies from the workspace root.
    ```bash
    cd ~/innex_ws
    rosdep install --from-paths src --ignore-src -y
    ```
 
-4. Build the workspace and load it.
+5. Build the workspace and load it.
    ```bash
    colcon build --symlink-install
    source install/setup.bash
@@ -100,14 +94,14 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    ```
    Run `colcon build` from `~/innex_ws` each time you change code. Do not run it from inside `src`.
 
-5. Run the tests.
+6. Run the tests.
    ```bash
    colcon test
    colcon test-result --verbose
    ```
    The summary line must show 0 errors and 0 failures.
 
-6. Start the simulation. On a Mac, run this command in a terminal on the VM desktop, which is the UTM window. On Windows, run it in an Ubuntu terminal.
+7. Start the simulation. On a Mac, run this command in a terminal on the VM desktop, which is the UTM window. On Windows, run it in an Ubuntu terminal.
    ```bash
    ros2 launch innex_sim moon_yard.launch.xml
    ```
@@ -115,13 +109,13 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
 
    From an SSH session, add `gui:=false`. An SSH session has no display. In a second terminal, run `ros2 topic list`. If the list shows only `/parameter_events` and `/rosout`, wait a few seconds and run the command again.
 
-7. Stream simulated camera video to Foxglove (optional). Stop the simulation with Ctrl+C, then relaunch with `video:=true` (add `lidar:=false` on a Mac VM without GPU raycasting to keep frame rates smooth):
+8. Stream simulated camera video to Foxglove (optional). Stop the simulation with Ctrl+C, then relaunch with `video:=true` (add `lidar:=false` on a Mac VM without GPU raycasting to keep frame rates smooth):
    ```bash
    ros2 launch innex_sim moon_yard.launch.xml video:=true lidar:=false
    ```
    Connect Foxglove to `ws://localhost:8765` (or `ws://IP_ADDRESS:8765` from macOS) to view `/oak_front/video` and `/oak_rear/video`. With a wired game controller plugged in, run `ros2 launch innex_teleop joy.launch.xml` in a second terminal and hold LB/L1 to drive (see [`innex_teleop`](src/innex_teleop/README.md)).
 
-When the simulation runs, read [System design](docs/system-design.md) to see how the parts fit together.
+When the simulation runs, read [System design](docs/system-design.md) to see how the parts fit together. If you plan to use a coding agent with this repository, read [AI coding agents](docs/ai/overview.md).
 
 ## Read the safety rules
 

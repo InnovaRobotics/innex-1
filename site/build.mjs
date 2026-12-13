@@ -17,6 +17,12 @@ import {
   renderSkidSteerMathBlock,
   renderOusterMathBlock,
   renderInteractiveOusterFigure,
+  renderAiWorkspaceDiagram,
+  renderInterfacesSystemDiagram,
+  renderInterfacesMuxDiagram,
+  renderInterfacesLocalisationDiagram,
+  renderInterfacesPerceptionDiagram,
+  renderInterfacesMissionFsmDiagram,
 } from "./diagrams.mjs";
 import { GLOSSARY_VISUALS } from "./glossary-visuals.mjs";
 
@@ -26,18 +32,37 @@ const DIST_DIR = path.join(__dirname, "dist");
 const FONTS_DIR = path.join(__dirname, "fonts");
 const IMAGES_DIR = path.join(__dirname, "images");
 
-const EXCLUDED_DOCS = new Set(["docs/sdr.md", "docs/software-sdr.md"]);
+const imageDimCache = new Map();
+function getImageDimensions(imgRel) {
+  if (imageDimCache.has(imgRel)) return imageDimCache.get(imgRel);
+  const abs = path.join(__dirname, imgRel);
+  let dims = null;
+  try {
+    const buf = fs.readFileSync(abs);
+    // PNG: 8-byte signature + IHDR chunk (width at 16, height at 20)
+    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      dims = { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    } else if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+      // JPEG: walk markers until SOF0..SOF3
+      let off = 2;
+      while (off + 8 < buf.length) {
+        if (buf[off] !== 0xff) break;
+        const marker = buf[off + 1];
+        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3) {
+          dims = { width: buf.readUInt16BE(off + 7), height: buf.readUInt16BE(off + 5) };
+          break;
+        }
+        const segLen = buf.readUInt16BE(off + 2);
+        if (segLen < 2) break;
+        off += 2 + segLen;
+      }
+    }
+  } catch {}
+  imageDimCache.set(imgRel, dims);
+  return dims;
+}
 
-const SYSTEM_ORDER = [
-  "docs/system-design.md",
-  "docs/system/teleop-and-control.md",
-  "docs/system/comms.md",
-  "docs/system/sensors.md",
-  "docs/system/perception.md",
-  "docs/system/localisation.md",
-  "docs/system/navigation-and-mission.md",
-  "docs/system/simulation.md",
-];
+const EXCLUDED_DOCS = new Set(["docs/sdr.md", "docs/software-sdr.md"]);
 
 const START_ORDER = [
   "README.md",
@@ -47,7 +72,35 @@ const START_ORDER = [
   "docs/setup-ubuntu.md",
 ];
 
-const BENCH_ORDER = ["docs/safety.md", "docs/jetson.md"];
+const ARCHITECTURE_ORDER = [
+  "docs/system-design.md",
+  "docs/interfaces.md",
+  "docs/system/simulation.md",
+];
+
+const TELEOP_ORDER = [
+  "docs/system/teleop-and-control.md",
+  "docs/safety.md",
+  "docs/jetson.md",
+];
+
+const AUTONOMY_ORDER = [
+  "docs/system/sensors.md",
+  "docs/system/perception.md",
+  "docs/system/localisation.md",
+  "docs/system/navigation-and-mission.md",
+];
+
+const COMMS_ORDER = [
+  "docs/system/comms.md",
+  "src/innex_video/README.md",
+];
+
+const AI_ORDER = [
+  "docs/ai/overview.md",
+  "docs/ai/setup.md",
+  "docs/ai/workflows.md",
+];
 
 const REF_ORDER = [
   "docs/rules.md",
@@ -268,27 +321,32 @@ function discoverDocs() {
   }
 
   const startItems = takeOrdered(START_ORDER, (r) => r.startsWith("docs/setup-"));
-  const systemItems = takeOrdered(SYSTEM_ORDER, (r) => r.startsWith("docs/system/"));
-  const benchItems = takeOrdered(BENCH_ORDER, () => false);
+  const archItems = takeOrdered(ARCHITECTURE_ORDER, () => false);
+  const teleopItems = takeOrdered(TELEOP_ORDER, () => false);
+  const commsItems = takeOrdered(COMMS_ORDER, () => false);
+  const autonomyItems = takeOrdered(AUTONOMY_ORDER, (r) => r.startsWith("docs/system/"));
   const packageItems = takeOrdered(
     [
       "src/innex_description/README.md",
       "src/innex_sim/README.md",
       "src/innex_teleop/README.md",
       "src/innex_drive_bridge/README.md",
-      "src/innex_video/README.md",
       "firmware/teensy_drive/README.md",
       "firmware/teensy_drive/PROTOCOL.md",
     ],
     (r) => r.startsWith("src/") || r.startsWith("firmware/")
   );
+  const aiItems = takeOrdered(AI_ORDER, (r) => r.startsWith("docs/ai/"));
   const refItems = takeOrdered(REF_ORDER, () => true);
 
   const groups = [
     { title: "Start here", files: startItems },
-    { title: "How the rover works", files: systemItems },
-    { title: "Hardware and bench", files: benchItems },
+    { title: "Architecture", files: archItems },
+    { title: "Teleop and control", files: teleopItems },
+    { title: "Autonomy", files: autonomyItems },
+    { title: "Comms and video", files: commsItems },
     { title: "Packages and firmware", files: packageItems },
+    { title: "AI agents", files: aiItems },
     { title: "Reference", files: refItems },
   ].filter((g) => g.files.length > 0);
 
@@ -414,7 +472,7 @@ function parseTableRow(line) {
 }
 
 function renderCodeBlock(content) {
-  return `<div class="code-wrap"><button type="button" class="copy-btn" aria-label="Copy code"><svg class="icon-copy" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 5.5V3.7c0-.7-.5-1.2-1.2-1.2H3.7c-.7 0-1.2.5-1.2 1.2v5.6c0 .7.5 1.2 1.2 1.2h1.8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="icon-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4L6.5 11.7L12.8 4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><pre><code>${escapeHtml(
+  return `<div class="code-wrap"><button type="button" class="code-copy" aria-label="Copy code"><span class="copy-label copy-idle">Copy</span><span class="copy-label copy-done" aria-hidden="true">Copied</span></button><pre><code>${escapeHtml(
     content
   )}</code></pre></div>`;
 }
@@ -530,19 +588,33 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       i++;
       const content = blockLines.join("\n");
 
+      const resolveImg = (imgRel) => relativeHref(currentPage.outRel, imgRel);
+
       if (lang === "mermaid") {
         if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("base_link")) {
           htmlParts.push(renderRep105Diagram());
         } else if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("predict")) {
-          htmlParts.push(renderInteractiveKalmanFigure());
+          htmlParts.push(renderInteractiveKalmanFigure(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
           htmlParts.push(renderMissionCycleDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md" && content.includes("sabertooth")) {
           htmlParts.push(renderHardwareConnectionsDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md") {
-          htmlParts.push(renderSubsystemLoopDiagram());
+          htmlParts.push(renderSubsystemLoopDiagram(resolveImg, getImageDimensions));
+        } else if (currentPage.repoRel === "docs/ai/overview.md") {
+          htmlParts.push(renderAiWorkspaceDiagram(resolveImg, getImageDimensions));
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("Mission control laptop")) {
+          htmlParts.push(renderInterfacesSystemDiagram(resolveImg, getImageDimensions));
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("/cmd_vel/teleop")) {
+          htmlParts.push(renderInterfacesMuxDiagram(resolveImg, getImageDimensions));
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("ekf_local")) {
+          htmlParts.push(renderInterfacesLocalisationDiagram());
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("hazard_detector")) {
+          htmlParts.push(renderInterfacesPerceptionDiagram(resolveImg, getImageDimensions));
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("CHECK_READINESS")) {
+          htmlParts.push(renderInterfacesMissionFsmDiagram(resolveImg, getImageDimensions));
         } else {
-          htmlParts.push(`<pre><code>${escapeHtml(content)}</code></pre>`);
+          htmlParts.push(renderCodeBlock(content));
         }
       } else if (
         currentPage.repoRel === "docs/system/localisation.md" &&
@@ -559,12 +631,12 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
         content.includes("Boulder") &&
         content.includes("Crater")
       ) {
-        htmlParts.push(renderPositiveNegativeObstaclesDiagram());
+        htmlParts.push(renderPositiveNegativeObstaclesDiagram(resolveImg, getImageDimensions));
       } else if (
         currentPage.repoRel === "docs/system/navigation-and-mission.md" &&
         content.includes("[XX]")
       ) {
-        htmlParts.push(renderCostmapInflationDiagram());
+        htmlParts.push(renderCostmapInflationDiagram(resolveImg, getImageDimensions));
       } else if (
         currentPage.repoRel === "docs/system/teleop-and-control.md" &&
         content.includes("44 52")
@@ -676,10 +748,12 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
 
     function renderPhotoFigure(imgRel, alt, caption, variant = "") {
       const src = relativeHref(currentPage.outRel, imgRel);
+      const dims = getImageDimensions(imgRel);
+      const dimAttrs = dims ? ` width="${dims.width}" height="${dims.height}"` : "";
       const cls = variant ? ` ${variant}` : "";
       return `<figure class="photo-figure"><div class="photo-frame${cls}"><img src="${src}" alt="${escapeHtml(
         alt
-      )}" loading="lazy"/></div><figcaption class="figure-caption">${caption}</figcaption></figure>`;
+      )}"${dimAttrs} loading="lazy" decoding="async"/></div><figcaption class="figure-caption">${caption}</figcaption></figure>`;
     }
 
     if (
@@ -687,7 +761,9 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       currentH3 === "lidar-odometry" &&
       paraText.includes("iterative closest point (ICP)")
     ) {
-      htmlParts.push(renderIcpWallDiagram());
+      htmlParts.push(
+        renderIcpWallDiagram((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
+      );
     }
     if (
       currentPage.repoRel === "docs/system/localisation.md" &&
@@ -735,7 +811,9 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       currentH2Section?.id === "lidar-field-of-view" &&
       paraText.includes("0.75 m")
     ) {
-      htmlParts.push(renderInteractiveOusterFigure());
+      htmlParts.push(
+        renderInteractiveOusterFigure((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
+      );
     }
     if (
       currentPage.repoRel === "docs/system/perception.md" &&
@@ -788,7 +866,12 @@ function renderSidebar(groups, currentPage) {
     .map((group) => {
       const containsCurrent = group.pages.some((p) => p.repoRel === currentPage.repoRel);
       const openAttr =
-        containsCurrent || group.title === "Start here" || group.title === "How the rover works"
+        containsCurrent ||
+        group.title === "Start here" ||
+        group.title === "Architecture" ||
+        group.title === "Teleop and control" ||
+        group.title === "Autonomy" ||
+        group.title === "Comms and video"
           ? " open"
           : "";
       const links = group.pages
@@ -813,47 +896,69 @@ function renderSidebar(groups, currentPage) {
     .join("\n");
 }
 
-function renderToc(tocSections, pageLabel) {
-  if (tocSections.length === 0) return "";
-  const chevron = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 2.5L7.8 6L4.2 9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function renderToc(tocSections) {
+  if (tocSections.length === 0) return { desktopHtml: "", mobileHtml: "" };
+  const flatItems = [];
+  for (const sec of tocSections) {
+    flatItems.push({ id: sec.id, title: sec.title, depth: 2 });
+    for (const c of sec.children) {
+      flatItems.push({ id: c.id, title: c.title, depth: 3 });
+    }
+  }
 
-  const items = tocSections
-    .map((sec, idx) => {
-      const hasChildren = sec.children.length > 0;
-      const openClass = idx === 0 && hasChildren ? " is-open" : "";
-      const toggleBtn = hasChildren
-        ? `<button type="button" class="toc-toggle" aria-label="Toggle ${escapeHtml(sec.title)} subsections">${chevron}</button>`
-        : "";
-      const childrenHtml = hasChildren
-        ? `<div class="toc-sublist-wrap"><ul class="toc-sublist">${sec.children
-            .map(
-              (c) =>
-                `<li><a class="toc-link" href="#${c.id}">${escapeHtml(c.title)}</a></li>`
-            )
-            .join("")}</ul></div>`
-        : "";
-
-      return `
-          <li class="toc-section${hasChildren ? " has-children" : ""}${openClass}" data-section-id="${sec.id}">
-            <div class="toc-row">
-              ${toggleBtn}
-              <a class="toc-link" href="#${sec.id}"${idx === 0 ? ' aria-current="location"' : ""}>${escapeHtml(sec.title)}</a>
-            </div>
-            ${childrenHtml}
-          </li>`;
-    })
+  const desktopItems = flatItems
+    .map(
+      (item, idx) =>
+        `<li class="${item.depth === 3 ? "toc-sub" : "toc-chapter"}"><a class="toc-link" href="#${item.id}" data-toc-id="${item.id}"${idx === 0 ? ' aria-current="location"' : ""}>${escapeHtml(item.title)}</a></li>`
+    )
     .join("");
 
-  return `
-    <aside class="toc">
-      <nav aria-label="On this page">
-        <p class="toc-doc-title">${escapeHtml(pageLabel)}</p>
-        <ul class="toc-list" id="toc-list">
-          <li class="toc-dot" id="toc-dot" aria-hidden="true"></li>
-          ${items}
-        </ul>
-      </nav>
+  const sheetItems = flatItems
+    .map(
+      (item, idx) =>
+        `<li class="${item.depth === 3 ? "toc-sub" : "toc-chapter"}"><a class="toc-sheet-link" href="#${item.id}" data-toc-sheet-id="${item.id}"${idx === 0 ? ' aria-current="location"' : ""}>${escapeHtml(item.title)}</a></li>`
+    )
+    .join("");
+
+  const desktopHtml = `
+    <aside class="toc-rail" aria-label="On this page">
+      <div class="toc-sticky">
+        <p class="toc-heading">Contents</p>
+        <nav class="toc-nav" id="toc-nav">
+          <div class="toc-indicator" id="toc-indicator" aria-hidden="true"></div>
+          <ol class="toc-list">${desktopItems}</ol>
+        </nav>
+      </div>
     </aside>`;
+
+  const mobileHtml = `
+    <div class="toc-float-root" id="toc-float-root">
+      <button type="button" class="toc-fab" id="toc-fab" aria-expanded="false" aria-controls="toc-sheet" aria-label="Open table of contents">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M2.5 4h11M2.5 8h8M2.5 12h10"/>
+        </svg>
+        <span class="toc-fab-label" id="toc-fab-label">Contents</span>
+        <span class="toc-fab-pct" id="toc-fab-pct" aria-hidden="true">0%</span>
+      </button>
+      <div class="toc-backdrop" id="toc-backdrop" hidden></div>
+      <div class="toc-sheet" id="toc-sheet" role="dialog" aria-modal="true" aria-label="Table of contents" hidden>
+        <div class="toc-sheet-head">
+          <div class="toc-sheet-meta">
+            <span class="toc-sheet-title">Contents</span>
+            <span class="toc-sheet-pct" id="toc-sheet-pct">0%</span>
+          </div>
+          <div class="toc-sheet-actions">
+            <button type="button" class="toc-sheet-top" id="toc-sheet-top">Top</button>
+            <button type="button" class="toc-sheet-close" id="toc-sheet-close">Done</button>
+          </div>
+        </div>
+        <div class="toc-sheet-scroll" id="toc-sheet-scroll">
+          <ol class="toc-sheet-list">${sheetItems}</ol>
+        </div>
+      </div>
+    </div>`;
+
+  return { desktopHtml, mobileHtml };
 }
 
 function writeGlossaryClientScript(entries) {
@@ -872,7 +977,7 @@ function writeGlossaryClientScript(entries) {
   let activeTrigger = null;
   let openTimer = 0;
   let closeTimer = 0;
-  let lastClosedAt = 0;
+  let lastClosedAt = -1000;
 
   const rootPrefix = document.documentElement.dataset.root || ".";
   function resolveAsset(relPath) {
@@ -932,7 +1037,7 @@ function writeGlossaryClientScript(entries) {
     popover.style.top = \`\${top.toFixed(1)}px\`;
   }
 
-  function openFor(trigger) {
+  function openFor(trigger, warm = false) {
     const slug = trigger.dataset.term;
     const entry = GLOSSARY[slug];
     if (!entry) return;
@@ -943,6 +1048,7 @@ function writeGlossaryClientScript(entries) {
       activeTrigger.removeAttribute("aria-describedby");
     }
 
+    popover.dataset.instant = warm ? "true" : "false";
     activeTrigger = trigger;
     trigger.setAttribute("data-open", "true");
     trigger.setAttribute("aria-describedby", "glossary-popover");
@@ -980,9 +1086,9 @@ function writeGlossaryClientScript(entries) {
       const warm = activeTrigger !== null || performance.now() - lastClosedAt < 450;
       const delay = warm ? 0 : 260;
       if (delay === 0) {
-        openFor(trigger);
+        openFor(trigger, true);
       } else {
-        openTimer = setTimeout(() => openFor(trigger), delay);
+        openTimer = setTimeout(() => openFor(trigger, false), delay);
       }
     });
 
@@ -1036,7 +1142,13 @@ function writeGlossaryClientScript(entries) {
   window.addEventListener(
     "scroll",
     () => {
-      if (activeTrigger) positionCard(activeTrigger);
+      if (!activeTrigger) return;
+      const r = activeTrigger.getBoundingClientRect();
+      if (r.bottom < 56 || r.top > window.innerHeight) {
+        closeCard();
+      } else {
+        positionCard(activeTrigger);
+      }
     },
     { passive: true }
   );
@@ -1071,12 +1183,17 @@ function buildSearchIndex(flatOrder) {
         .replace(/\s+/g, " ")
         .trim();
       if (!bodyText && depth === 1) continue;
+      let excerpt = bodyText;
+      if (excerpt.length > 420) {
+        const sp = excerpt.lastIndexOf(" ", 420);
+        excerpt = (sp > 200 ? excerpt.slice(0, sp) : excerpt.slice(0, 420)).trim();
+      }
       entries.push({
         page: page.label,
         sec: depth === 1 ? page.label : secTitle,
         group: page.groupTitle,
         url: id ? `${page.outRel}#${id}` : page.outRel,
-        text: bodyText.slice(0, 420),
+        text: excerpt,
       });
     }
   }
@@ -1085,20 +1202,31 @@ function buildSearchIndex(flatOrder) {
 
 function writeSearchAndCopyScript(searchEntries) {
   const script = `(() => {
-  // 1. Copy button on code blocks
-  for (const btn of document.querySelectorAll(".copy-btn")) {
-    let timer = 0;
+  // 1. Copy button on code blocks with clean cross-fade and zero flash on fade-out
+  for (const btn of document.querySelectorAll(".code-copy")) {
+    let holdTimer = 0;
+    let resetTimer = 0;
+    const wrapper = btn.closest(".code-wrap");
     btn.addEventListener("click", async () => {
-      const code = btn.parentElement?.querySelector("pre code")?.textContent ?? "";
+      const code = wrapper?.querySelector("pre code")?.textContent ?? "";
       try {
         await navigator.clipboard.writeText(code);
-        btn.setAttribute("data-copied", "true");
-        btn.setAttribute("aria-label", "Copied");
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          btn.removeAttribute("data-copied");
-          btn.setAttribute("aria-label", "Copy code");
-        }, 1600);
+        clearTimeout(holdTimer);
+        clearTimeout(resetTimer);
+        btn.dataset.copied = "true";
+        btn.dataset.visible = "true";
+        holdTimer = setTimeout(() => {
+          const hovered = wrapper?.matches(":hover") || document.activeElement === btn;
+          if (hovered) {
+            delete btn.dataset.copied;
+            delete btn.dataset.visible;
+          } else {
+            delete btn.dataset.visible;
+            resetTimer = setTimeout(() => {
+              delete btn.dataset.copied;
+            }, 200);
+          }
+        }, 1400);
       } catch {}
     });
   }
@@ -1178,7 +1306,15 @@ function writeSearchAndCopyScript(searchEntries) {
         let snippet = m.text;
         if (terms.length) {
           const pos = m.text.toLowerCase().indexOf(terms[0]);
-          if (pos > 48) snippet = "…" + m.text.slice(pos - 28);
+          if (pos > 48) {
+            const startSpace = m.text.indexOf(" ", Math.max(0, pos - 32));
+            const cut = startSpace !== -1 && startSpace < pos ? startSpace + 1 : pos;
+            snippet = "…" + m.text.slice(cut);
+          }
+        }
+        if (snippet.length > 140) {
+          const endSpace = snippet.lastIndexOf(" ", 140);
+          snippet = (endSpace > 60 ? snippet.slice(0, endSpace) : snippet.slice(0, 140)) + "…";
         }
         return \`<li class="search-item" id="sr-\${idx}" role="option" aria-selected="\${idx === 0 ? "true" : "false"}">
           <a href="\${resolveUrl(m.url)}">
@@ -1186,7 +1322,7 @@ function writeSearchAndCopyScript(searchEntries) {
               <span class="search-item-title">\${highlight(label, terms)}</span>
               <span class="search-item-group">\${esc(m.group)}</span>
             </span>
-            <span class="search-item-snippet">\${highlight(snippet.slice(0, 140), terms)}</span>
+            <span class="search-item-snippet">\${highlight(snippet, terms)}</span>
           </a>
         </li>\`;
       })
@@ -1228,7 +1364,10 @@ function writeSearchAndCopyScript(searchEntries) {
   input.addEventListener("input", () => renderResults(input.value));
 
   input.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeSearch();
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setSelection(activeIdx + 1);
     } else if (e.key === "ArrowUp") {
@@ -1304,16 +1443,23 @@ function buildAllPages() {
   flatOrder.forEach((page, idx) => {
     const { bodyHtml, tocSections } = parseMarkdown(page.md, page, pageMap, glossaryCatalogue);
     const sidebarHtml = renderSidebar(groups, page);
-    const tocHtml = renderToc(tocSections, page.label);
+    const { desktopHtml: tocHtml, mobileHtml: mobileTocHtml } = renderToc(tocSections);
 
     const outDir = path.posix.dirname(page.outRel);
     const rootPrefix = outDir === "." ? "." : path.posix.relative(outDir, "");
     const cssHref = relativeHref(page.outRel, "styles.css");
+    const fontSansHref = relativeHref(page.outRel, "fonts/plus-jakarta-sans-latin-wght-normal.woff2");
+    const fontBrandHref = relativeHref(page.outRel, "fonts/archivo-latin-standard-normal.woff2");
     const glossaryScriptHref = relativeHref(page.outRel, "glossary-card.js");
     const searchScriptHref = relativeHref(page.outRel, "search-ui.js");
     const homeHref = relativeHref(page.outRel, "index.html");
-    const rulesHref = relativeHref(page.outRel, "docs/rules.html");
+    const archHref = relativeHref(page.outRel, "docs/system-design.html");
+    const teleopHref = relativeHref(page.outRel, "docs/system/teleop-and-control.html");
+    const autonomyHref = relativeHref(page.outRel, "docs/system/localisation.html");
+    const commsHref = relativeHref(page.outRel, "docs/system/comms.html");
     const glossaryHref = relativeHref(page.outRel, "docs/glossary.html");
+
+    const articleBodyHtml = bodyHtml;
 
     const prevPage = idx > 0 ? flatOrder[idx - 1] : null;
     const nextPage = idx < flatOrder.length - 1 ? flatOrder[idx + 1] : null;
@@ -1323,7 +1469,7 @@ function buildAllPages() {
         ${
           prevPage
             ? `<a class="pager-link prev" href="${relativeHref(page.outRel, prevPage.outRel)}">
-                <span class="pager-dir">Previous</span>
+                <span class="pager-dir"><span class="pager-arrow" aria-hidden="true">←</span> Previous</span>
                 <span class="pager-title">${escapeHtml(prevPage.label)}</span>
               </a>`
             : "<span></span>"
@@ -1331,7 +1477,7 @@ function buildAllPages() {
         ${
           nextPage
             ? `<a class="pager-link next" href="${relativeHref(page.outRel, nextPage.outRel)}">
-                <span class="pager-dir">Next</span>
+                <span class="pager-dir">Next <span class="pager-arrow" aria-hidden="true">→</span></span>
                 <span class="pager-title">${escapeHtml(nextPage.label)}</span>
               </a>`
             : ""
@@ -1339,11 +1485,24 @@ function buildAllPages() {
       </nav>`;
 
     const html = `<!doctype html>
-<html lang="en-GB" data-root="${rootPrefix}">
+<html lang="en-GB" data-root="${rootPrefix}" data-theme="dark">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <title>${escapeHtml(page.label)} · INNEX-1</title>
+  <link rel="preload" href="${fontSansHref}" as="font" type="font/woff2" crossorigin/>
+  <link rel="preload" href="${fontBrandHref}" as="font" type="font/woff2" crossorigin/>
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("innex-theme");
+        const theme = stored === "light" || stored === "dark"
+          ? stored
+          : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = theme;
+      } catch {}
+    })();
+  </script>
   <link rel="stylesheet" href="${cssHref}"/>
 </head>
 <body>
@@ -1351,26 +1510,36 @@ function buildAllPages() {
 
   <header class="topbar">
     <a class="brand" href="${homeHref}">
-      <span>INNEX-1</span>
-      <span class="brand-sub">InnovaRobotics · UK Lunabotics 2027</span>
+      <span class="brand-mark">INNEX-1</span>
+      <span class="brand-sub">InnovaRobotics</span>
     </a>
-    <nav class="topbar-links" aria-label="Project links">
+
+    <div class="topbar-actions">
+      <a class="topbar-text-link" href="${glossaryHref}">Glossary</a>
       <button type="button" class="search-trigger" id="search-open" aria-label="Search documentation (Command K)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.8" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10.4" y1="10.4" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         <span>Search</span>
         <kbd class="search-kbd">⌘K</kbd>
       </button>
-      <a class="topbar-link" href="${rulesHref}">Rules</a>
-      <a class="topbar-link" href="${glossaryHref}">Glossary</a>
-      <a class="topbar-link" href="https://github.com/InnovaRobotics/innex-1">GitHub</a>
-    </nav>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle colour theme">
+        <svg class="theme-icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+        </svg>
+        <svg class="theme-icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.2 9.8A5.4 5.4 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z"/>
+        </svg>
+      </button>
+      <a class="icon-btn" href="https://github.com/InnovaRobotics/innex-1" aria-label="INNEX-1 GitHub repository">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.8.39-2.18-.87-2.18-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.4.04-.4.65.05 1 .67 1 .67.58 1 1.52.71 1.89.54.06-.42.23-.71.41-.87-1.44-.16-2.95-.72-2.95-3.2 0-.71.25-1.29.67-1.74-.07-.16-.29-.82.06-1.72 0 0 .55-.18 1.79.67a6.2 6.2 0 0 1 3.26 0c1.24-.85 1.79-.67 1.79-.67.35.9.13 1.56.06 1.72.42.45.67 1.03.67 1.74 0 2.49-1.52 3.04-2.96 3.2.24.2.44.6.44 1.21v1.79c0 .17.12.38.45.31A6.5 6.5 0 0 0 8 1.5Z"/></svg>
+      </a>
+    </div>
   </header>
 
   <dialog class="search-dialog" id="search-dialog" aria-label="Search documentation">
     <div class="search-header">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.8" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="10.4" y1="10.4" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       <label for="search-input" class="sr-only">Search documentation</label>
-      <input id="search-input" class="search-input" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-results" placeholder="Search pages, ROS topics, commands…"/>
+      <input id="search-input" class="search-input" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-results" placeholder="Search pages, ROS topics, commands…"/>
       <button type="button" class="search-esc" id="search-esc" aria-label="Close search">Esc</button>
     </div>
     <div id="search-status" class="sr-only" role="status"></div>
@@ -1380,7 +1549,7 @@ function buildAllPages() {
   <details class="mobile-nav">
     <summary>
       <span>${escapeHtml(page.groupTitle)} · ${escapeHtml(page.label)}</span>
-      <span aria-hidden="true">▾</span>
+      <svg class="group-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </summary>
     <nav class="mobile-nav-panel" aria-label="Mobile documentation">
       ${sidebarHtml}
@@ -1395,8 +1564,8 @@ function buildAllPages() {
     </aside>
 
     <main id="main-content" class="content-wrap">
-      <article class="doc-article">
-        ${bodyHtml}
+      <article class="doc-article" id="doc-article">
+        ${articleBodyHtml}
       </article>
       ${pagerHtml}
     </main>
@@ -1404,362 +1573,364 @@ function buildAllPages() {
     ${tocHtml}
   </div>
 
+  ${mobileTocHtml}
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
+    <div class="lightbox-bar">
+      <div class="lightbox-zoom-group" role="group" aria-label="Zoom controls">
+        <button type="button" class="lightbox-btn" id="lightbox-zoom-out" aria-label="Zoom out">&minus;</button>
+        <button type="button" class="lightbox-btn lightbox-zoom-readout" id="lightbox-zoom-reset" aria-label="Reset zoom">100%</button>
+        <button type="button" class="lightbox-btn" id="lightbox-zoom-in" aria-label="Zoom in">+</button>
+      </div>
+      <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close image">Close</button>
+    </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <img id="lightbox-img" src="" alt="" draggable="false"/>
+    </div>
+    <p class="lightbox-caption" id="lightbox-caption" hidden></p>
+  </div>
+
   <script src="${glossaryScriptHref}" defer></script>
   <script src="${searchScriptHref}" defer></script>
   <script>
     (() => {
-      const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // 1. Theme toggle (disable colour transitions during switch so nothing smears, then pop icon)
+      const themeBtn = document.getElementById("theme-toggle");
+      themeBtn?.addEventListener("click", () => {
+        const htmlEl = document.documentElement;
+        htmlEl.classList.add("theme-switching");
+        const next = htmlEl.dataset.theme === "dark" ? "light" : "dark";
+        htmlEl.dataset.theme = next;
+        try { localStorage.setItem("innex-theme", next); } catch {}
+        void htmlEl.offsetHeight;
+        requestAnimationFrame(() => {
+          htmlEl.classList.remove("theme-switching");
+          themeBtn.classList.remove("is-popping");
+          void themeBtn.offsetWidth;
+          themeBtn.classList.add("is-popping");
+        });
+      });
 
-      const tocList = document.getElementById("toc-list");
-      const tocDot = document.getElementById("toc-dot");
-      const tocLinks = [...document.querySelectorAll(".toc-link")];
-      const tocSections = [...document.querySelectorAll(".toc-section")];
-
-      for (const sec of tocSections) {
-        const btn = sec.querySelector(".toc-toggle");
-        if (btn) {
-          btn.addEventListener("click", (e) => {
-            e.preventDefault();
-            sec.classList.toggle("is-open");
-            requestAnimationFrame(positionDot);
-          });
-        }
+      // Keep active sidebar link visible on navigation
+      const activeSideLink = document.querySelector('.sidebar a[aria-current="page"]');
+      if (activeSideLink) {
+        activeSideLink.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
 
-      const trackedHeadings = tocLinks
-        .map((a) => ({
-          link: a,
-          el: document.getElementById(a.getAttribute("href").slice(1)),
-          section: a.closest(".toc-section"),
+      // 2. Reading progress + Scrollable desktop TOC + Mobile floating TOC sheet
+      const progressBar = document.getElementById("read-progress");
+      const tocNav = document.getElementById("toc-nav");
+      const indicator = document.getElementById("toc-indicator");
+      const desktopLinks = [...document.querySelectorAll(".toc-link")];
+      const sheetLinks = [...document.querySelectorAll(".toc-sheet-link")];
+      const fab = document.getElementById("toc-fab");
+      const fabLabel = document.getElementById("toc-fab-label");
+      const fabPct = document.getElementById("toc-fab-pct");
+      const sheetPct = document.getElementById("toc-sheet-pct");
+      const sheet = document.getElementById("toc-sheet");
+      const sheetScroll = document.getElementById("toc-sheet-scroll");
+      const backdrop = document.getElementById("toc-backdrop");
+      const closeBtn = document.getElementById("toc-sheet-close");
+      const topBtn = document.getElementById("toc-sheet-top");
+
+      const openSheet = () => {
+        if (!sheet || !backdrop || !fab) return;
+        backdrop.hidden = false;
+        sheet.hidden = false;
+        document.documentElement.style.overflow = "hidden";
+        requestAnimationFrame(() => {
+          backdrop.dataset.open = "true";
+          sheet.dataset.open = "true";
+          const active = sheet.querySelector('.toc-sheet-link[aria-current="location"]');
+          if (active && sheetScroll) active.scrollIntoView({ block: "center", behavior: "instant" });
+        });
+        fab.setAttribute("aria-expanded", "true");
+      };
+
+      const closeSheet = () => {
+        if (!sheet || !backdrop || !fab) return;
+        delete backdrop.dataset.open;
+        delete sheet.dataset.open;
+        document.documentElement.style.overflow = "";
+        fab.setAttribute("aria-expanded", "false");
+        setTimeout(() => {
+          backdrop.hidden = true;
+          sheet.hidden = true;
+        }, 240);
+      };
+
+      fab?.addEventListener("click", () => (sheet?.dataset.open === "true" ? closeSheet() : openSheet()));
+      backdrop?.addEventListener("click", closeSheet);
+      closeBtn?.addEventListener("click", closeSheet);
+      topBtn?.addEventListener("click", () => {
+        closeSheet();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      sheetLinks.forEach((l) => l.addEventListener("click", closeSheet));
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && sheet?.dataset.open === "true") closeSheet();
+      });
+
+      const targets = desktopLinks
+        .map((link) => ({
+          id: link.dataset.tocId || "",
+          text: link.textContent?.trim() || "Contents",
+          link,
+          sheetLink: sheetLinks.find((s) => s.dataset.tocSheetId === link.dataset.tocId),
+          el: document.getElementById(link.dataset.tocId || ""),
         }))
         .filter((x) => x.el);
 
-      function positionDot() {
-        if (!tocList || !tocDot) return;
-        const activeLink = tocList.querySelector('.toc-link[aria-current="location"]');
-        if (!activeLink) return;
-        const listRect = tocList.getBoundingClientRect();
-        const linkRect = activeLink.getBoundingClientRect();
-        const y = linkRect.top - listRect.top + linkRect.height / 2 - 2.5;
-        tocDot.style.transform = \`translateY(\${y.toFixed(1)}px)\`;
-        tocDot.classList.add("is-ready");
-      }
-
-      function updateTocOnScroll() {
-        if (!trackedHeadings.length) return;
-        let current = trackedHeadings[0];
-        for (const item of trackedHeadings) {
-          if (item.el.getBoundingClientRect().top <= 124) {
-            current = item;
-          }
-        }
-        for (const item of trackedHeadings) {
-          if (item === current) {
-            item.link.setAttribute("aria-current", "location");
-          } else {
-            item.link.removeAttribute("aria-current");
-          }
-        }
-        for (const sec of tocSections) {
-          const isActiveSec = sec === current.section;
-          sec.classList.toggle("is-active", isActiveSec && current.link.parentElement.classList.contains("toc-row"));
-          if (isActiveSec && sec.classList.contains("has-children")) {
-            sec.classList.add("is-open");
-          }
-        }
-        positionDot();
-      }
-
-      if (trackedHeadings.length) {
-        window.addEventListener("scroll", updateTocOnScroll, { passive: true });
-        window.addEventListener("resize", positionDot, { passive: true });
-        if (document.fonts && document.fonts.ready) {
-          document.fonts.ready.then(updateTocOnScroll);
-        }
-        updateTocOnScroll();
-      }
-
-      const sliderOuster = document.getElementById("slider-ouster-h");
-      if (sliderOuster) {
-        const tan212 = Math.tan((21.2 * Math.PI) / 180);
-        const sensorBodyH = 0.0583;
-        const groundY = 186;
-        const pxPerMVert = 130;
-        const originX = 96;
-        const pxPerMHoriz = 175;
-
-        const riserEl = document.getElementById("ouster-riser");
-        const bodyEl = document.getElementById("ouster-body");
-        const fanEl = document.getElementById("ouster-fan");
-        const topRayEl = document.getElementById("ouster-top-ray");
-        const botRayEl = document.getElementById("ouster-bot-ray");
-        const hitDotEl = document.getElementById("ouster-hit-dot");
-        const hitLabelEl = document.getElementById("ouster-hit-label");
-
-        const labelH = document.getElementById("label-ouster-h");
-        const outBase = document.getElementById("ouster-out-base");
-        const outTop = document.getElementById("ouster-out-top");
-        const outHit = document.getElementById("ouster-out-hit");
-        const outBox = document.getElementById("ouster-out-box");
-        const oPresets = [...document.querySelectorAll(".ouster-preset")];
-        const oInd = document.getElementById("ouster-preset-indicator");
-
-        let curH = 0.94;
-        let oRaf = 0;
-        const easeO = (t) => 1 - Math.pow(1 - t, 3.6);
-
-        function syncOusterInd() {
-          if (!oInd) return;
-          const active = oPresets.find((b) => b.getAttribute("aria-pressed") === "true");
-          if (!active) {
-            oInd.style.opacity = "0";
-            return;
-          }
-          oInd.style.opacity = "1";
-          oInd.style.width = \`\${active.offsetWidth}px\`;
-          oInd.style.transform = \`translateX(\${active.offsetLeft}px)\`;
-        }
-
-        function renderOuster(h) {
-          curH = h;
-          const topH = h + sensorBodyH;
-          const hitM = h / tan212;
-          const baseY = groundY - h * pxPerMVert;
-          const opticY = baseY - 4;
-          const hitX = Math.min(668, originX + hitM * pxPerMHoriz);
-
-          riserEl.setAttribute("y2", baseY.toFixed(1));
-          bodyEl.setAttribute("y", (baseY - 8).toFixed(1));
-          const topEndY = Math.max(8, opticY - 48);
-          fanEl.setAttribute("points", \`\${originX},\${opticY.toFixed(1)} 676,\${topEndY.toFixed(1)} 676,\${groundY} \${hitX.toFixed(1)},\${groundY}\`);
-          topRayEl.setAttribute("y1", opticY.toFixed(1));
-          topRayEl.setAttribute("y2", topEndY.toFixed(1));
-          botRayEl.setAttribute("y1", opticY.toFixed(1));
-          botRayEl.setAttribute("x2", hitX.toFixed(1));
-          hitDotEl.setAttribute("cx", hitX.toFixed(1));
-          hitLabelEl.setAttribute("x", Math.min(622, hitX).toFixed(1));
-          hitLabelEl.textContent = \`\${hitM.toFixed(2)} m first hit\`;
-
-          labelH.textContent = \`\${h.toFixed(2)} m\`;
-          outBase.textContent = \`\${h.toFixed(2)} m\`;
-          outTop.textContent = \`\${topH.toFixed(2)} m\`;
-          outHit.textContent = \`\${hitM.toFixed(2)} m\`;
-          outBox.textContent = topH <= 0.75 ? "Fits inside 0.75 m" : "Fold for inspection";
-          outBox.classList.toggle("is-accent", topH <= 0.75);
-        }
-
-        function markOusterPreset(h) {
-          for (const b of oPresets) {
-            b.setAttribute("aria-pressed", Math.abs(Number(b.dataset.h) - h) < 0.005 ? "true" : "false");
-          }
-          syncOusterInd();
-        }
-
-        function animateOuster(targetH) {
-          cancelAnimationFrame(oRaf);
-          markOusterPreset(targetH);
-          if (reducedMotion()) {
-            sliderOuster.value = targetH.toFixed(2);
-            renderOuster(targetH);
-            return;
-          }
-          const startH = curH;
-          const t0 = performance.now();
-          const dur = 280;
-          function step(now) {
-            const p = Math.min(1, (now - t0) / dur);
-            const val = startH + (targetH - startH) * easeO(p);
-            sliderOuster.value = val.toFixed(2);
-            renderOuster(val);
-            if (p < 1) oRaf = requestAnimationFrame(step);
-          }
-          oRaf = requestAnimationFrame(step);
-        }
-
-        sliderOuster.addEventListener("input", () => {
-          cancelAnimationFrame(oRaf);
-          const v = Number(sliderOuster.value);
-          markOusterPreset(v);
-          renderOuster(v);
+      let activeId = "";
+      const setActive = (item, instant = false) => {
+        if (!item || item.id === activeId) return;
+        activeId = item.id;
+        desktopLinks.forEach((l) => {
+          if (l === item.link) l.setAttribute("aria-current", "location");
+          else l.removeAttribute("aria-current");
         });
-        for (const b of oPresets) {
-          b.addEventListener("click", () => animateOuster(Number(b.dataset.h)));
-        }
-        renderOuster(0.94);
-        requestAnimationFrame(syncOusterInd);
-        document.fonts?.ready?.then(syncOusterInd);
-        window.addEventListener("resize", syncOusterInd, { passive: true });
-      }
+        sheetLinks.forEach((l) => {
+          if (l === item.sheetLink) l.setAttribute("aria-current", "location");
+          else l.removeAttribute("aria-current");
+        });
+        if (fabLabel) fabLabel.textContent = item.text;
 
-      const sliderPred = document.getElementById("slider-pred");
-      const sliderMeas = document.getElementById("slider-meas");
-      if (!sliderPred || !sliderMeas) return;
-
-      const xMin = 1.08;
-      const xMax = 2.80;
-      const svgX0 = 36;
-      const svgX1 = 664;
-      const baseY = 188;
-      const maxPeakPx = 148;
-      const predMean = 2.00;
-      const measMean = 1.60;
-
-      const labelPred = document.getElementById("label-pred");
-      const labelMeas = document.getElementById("label-meas");
-      const outP = document.getElementById("out-p");
-      const outR = document.getElementById("out-r");
-      const outK = document.getElementById("out-k");
-      const outX = document.getElementById("out-x");
-
-      const curvePred = document.getElementById("curve-pred");
-      const curveMeas = document.getElementById("curve-meas");
-      const curveFused = document.getElementById("curve-fused");
-      const curveFusedFill = document.getElementById("curve-fused-fill");
-      const lineFusedMean = document.getElementById("line-fused-mean");
-      const presetBtns = [...document.querySelectorAll(".preset-btn")];
-      const indicator = document.getElementById("preset-indicator");
-
-      let animState = { sPred: 0.30, sMeas: 0.10 };
-      let rafId = 0;
-
-      function easeOutStrong(t) {
-        return 1 - Math.pow(1 - t, 3.6);
-      }
-
-      function xToPx(x) {
-        return svgX0 + ((x - xMin) / (xMax - xMin)) * (svgX1 - svgX0);
-      }
-
-      function gaussianPath(mean, sigma, scalePeak, closeFill) {
-        const steps = 160;
-        const pts = [];
-        const inv = 1 / (sigma * Math.sqrt(2 * Math.PI));
-        for (let k = 0; k <= steps; k++) {
-          const x = xMin + (k / steps) * (xMax - xMin);
-          const z = (x - mean) / sigma;
-          const density = inv * Math.exp(-0.5 * z * z);
-          const y = baseY - Math.min(maxPeakPx, density * scalePeak);
-          pts.push(\`\${k === 0 ? "M" : "L"} \${xToPx(x).toFixed(1)} \${y.toFixed(1)}\`);
-        }
-        if (closeFill) {
-          pts.push(\`L \${svgX1} \${baseY} L \${svgX0} \${baseY} Z\`);
-        }
-        return pts.join(" ");
-      }
-
-      function syncPresetIndicator() {
-        if (!indicator) return;
-        const activeBtn = presetBtns.find((b) => b.getAttribute("aria-pressed") === "true");
-        if (!activeBtn) {
-          indicator.style.opacity = "0";
-          return;
-        }
-        indicator.style.opacity = "1";
-        indicator.style.width = \`\${activeBtn.offsetWidth}px\`;
-        indicator.style.transform = \`translateX(\${activeBtn.offsetLeft}px)\`;
-      }
-
-      function renderKalmanValues(sPred, sMeas) {
-        animState.sPred = sPred;
-        animState.sMeas = sMeas;
-
-        const P = sPred * sPred;
-        const R = sMeas * sMeas;
-        const K = P / (P + R);
-        const xUpdated = predMean + K * (measMean - predMean);
-        const PUpdated = (1 - K) * P;
-        const sFused = Math.sqrt(Math.max(PUpdated, 0.0001));
-
-        const peakDensity = 1 / (Math.max(sFused, 0.045) * Math.sqrt(2 * Math.PI));
-        const scalePeak = (maxPeakPx * 0.9) / peakDensity;
-
-        curvePred.setAttribute("d", gaussianPath(predMean, sPred, scalePeak, false));
-        curveMeas.setAttribute("d", gaussianPath(measMean, sMeas, scalePeak, false));
-        curveFused.setAttribute("d", gaussianPath(xUpdated, sFused, scalePeak, false));
-        curveFusedFill.setAttribute("d", gaussianPath(xUpdated, sFused, scalePeak, true));
-
-        const meanPx = xToPx(xUpdated).toFixed(1);
-        lineFusedMean.setAttribute("x1", meanPx);
-        lineFusedMean.setAttribute("x2", meanPx);
-
-        labelPred.textContent = \`\${sPred.toFixed(2)} m\`;
-        labelMeas.textContent = \`\${sMeas.toFixed(2)} m\`;
-        outP.textContent = \`\${P.toFixed(3)} m²\`;
-        outR.textContent = R >= 1 ? \`\${R.toFixed(2)} m²\` : \`\${R.toFixed(3)} m²\`;
-        outK.textContent = K < 0.01 ? K.toFixed(3) : K.toFixed(2);
-        outX.textContent = \`\${xUpdated.toFixed(2)} m (±\${sFused.toFixed(2)} m)\`;
-      }
-
-      function markMatchingPreset(targetPred, targetMeas) {
-        for (const btn of presetBtns) {
-          const match =
-            Math.abs(Number(btn.dataset.pred) - targetPred) < 0.005 &&
-            Math.abs(Number(btn.dataset.meas) - targetMeas) < 0.005;
-          btn.setAttribute("aria-pressed", match ? "true" : "false");
-        }
-        syncPresetIndicator();
-      }
-
-      function animateTo(targetPred, targetMeas) {
-        cancelAnimationFrame(rafId);
-        markMatchingPreset(targetPred, targetMeas);
-
-        if (reducedMotion()) {
-          sliderPred.value = targetPred.toFixed(2);
-          sliderMeas.value = targetMeas.toFixed(2);
-          renderKalmanValues(targetPred, targetMeas);
-          return;
-        }
-
-        const startPred = animState.sPred;
-        const startMeas = animState.sMeas;
-        const duration = 280;
-        const t0 = performance.now();
-
-        function tick(now) {
-          const elapsed = now - t0;
-          const p = Math.min(1, elapsed / duration);
-          const e = easeOutStrong(p);
-          const curPred = startPred + (targetPred - startPred) * e;
-          const curMeas = startMeas + (targetMeas - startMeas) * e;
-
-          sliderPred.value = curPred.toFixed(2);
-          sliderMeas.value = curMeas.toFixed(2);
-          renderKalmanValues(curPred, curMeas);
-
-          if (p < 1) {
-            rafId = requestAnimationFrame(tick);
+        if (tocNav && indicator) {
+          const navRect = tocNav.getBoundingClientRect();
+          const linkRect = item.link.getBoundingClientRect();
+          if (linkRect.height > 0) {
+            const top = linkRect.top - navRect.top + tocNav.scrollTop;
+            if (instant) indicator.style.transition = "none";
+            indicator.style.transform = \`translateY(\${top}px)\`;
+            indicator.style.height = \`\${linkRect.height}px\`;
+            indicator.style.opacity = "1";
+            if (instant) {
+              indicator.getBoundingClientRect();
+              indicator.style.transition = "";
+            }
+            const viewTop = tocNav.scrollTop;
+            const viewBottom = viewTop + tocNav.clientHeight;
+            const pad = 28;
+            if (top < viewTop + pad) {
+              tocNav.scrollTo({ top: Math.max(0, top - pad), behavior: instant ? "instant" : "smooth" });
+            } else if (top + linkRect.height > viewBottom - pad) {
+              tocNav.scrollTo({ top: top + linkRect.height - tocNav.clientHeight + pad, behavior: instant ? "instant" : "smooth" });
+            }
           }
         }
-        rafId = requestAnimationFrame(tick);
-      }
+      };
 
-      sliderPred.addEventListener("input", () => {
-        cancelAnimationFrame(rafId);
-        const sp = Number(sliderPred.value);
-        const sm = Number(sliderMeas.value);
-        markMatchingPreset(sp, sm);
-        renderKalmanValues(sp, sm);
+      const onScroll = () => {
+        const scrollable = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const ratio = Math.min(1, Math.max(0, window.scrollY / scrollable));
+        if (progressBar) progressBar.style.transform = \`scaleX(\${ratio})\`;
+        const pct = \`\${Math.round(ratio * 100)}%\`;
+        if (fabPct) fabPct.textContent = pct;
+        if (sheetPct) sheetPct.textContent = pct;
+
+        if (!targets.length) return;
+        const scrollY = window.scrollY + 132;
+        let current = targets[0];
+        for (const item of targets) {
+          if (item.el && item.el.offsetTop <= scrollY) current = item;
+        }
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
+          current = targets[targets.length - 1];
+        }
+        if (current) setActive(current);
+      };
+
+      if (targets.length) setActive(targets[0], true);
+      onScroll();
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("resize", () => {
+        onScroll();
+        const cur = targets.find((t) => t.id === activeId);
+        if (cur) setActive(cur, true);
+      }, { passive: true });
+
+      // 3. Interactive zoom + pan Lightbox
+      const lightbox = document.getElementById("lightbox");
+      const lbStage = document.getElementById("lightbox-stage");
+      const lbImg = document.getElementById("lightbox-img");
+      const lbCap = document.getElementById("lightbox-caption");
+      const lbClose = document.getElementById("lightbox-close");
+      const lbZoomIn = document.getElementById("lightbox-zoom-in");
+      const lbZoomOut = document.getElementById("lightbox-zoom-out");
+      const lbZoomReset = document.getElementById("lightbox-zoom-reset");
+
+      const MIN_SCALE = 1;
+      const MAX_SCALE = 4;
+      let scale = 1, tx = 0, ty = 0;
+
+      const clampPan = () => {
+        if (!lbImg || !lbStage || scale <= 1) { tx = 0; ty = 0; return; }
+        const rect = lbStage.getBoundingClientRect();
+        const maxX = Math.max(0, (lbImg.offsetWidth * scale - rect.width) / 2 + 40);
+        const maxY = Math.max(0, (lbImg.offsetHeight * scale - rect.height) / 2 + 40);
+        tx = Math.min(maxX, Math.max(-maxX, tx));
+        ty = Math.min(maxY, Math.max(-maxY, ty));
+      };
+
+      const renderTransform = (animate = false) => {
+        if (!lbImg || !lightbox) return;
+        clampPan();
+        lbImg.style.transition = animate ? "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+        lbImg.style.transform = \`translate3d(\${tx}px, \${ty}px, 0) scale(\${scale})\`;
+        if (lbZoomReset) lbZoomReset.textContent = \`\${Math.round(scale * 100)}%\`;
+        lightbox.dataset.zoomed = scale > 1.02 ? "true" : "false";
+      };
+
+      const setZoomAt = (nextScale, clientX, clientY, animate = false) => {
+        if (!lbStage) return;
+        const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, nextScale));
+        if (clamped === 1) { scale = 1; tx = 0; ty = 0; renderTransform(animate); return; }
+        const rect = lbStage.getBoundingClientRect();
+        const cx = (clientX ?? rect.left + rect.width / 2) - (rect.left + rect.width / 2);
+        const cy = (clientY ?? rect.top + rect.height / 2) - (rect.top + rect.height / 2);
+        const ratio = clamped / scale;
+        tx = cx - (cx - tx) * ratio;
+        ty = cy - (cy - ty) * ratio;
+        scale = clamped;
+        renderTransform(animate);
+      };
+
+      const resetZoom = (animate = false) => { scale = 1; tx = 0; ty = 0; renderTransform(animate); };
+
+      let lastLbTrigger = null;
+      const openLightbox = (img) => {
+        if (!lightbox || !lbImg || !lbCap) return;
+        lastLbTrigger = img;
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt || "";
+        const cap = img.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || "";
+        lbCap.textContent = cap;
+        lbCap.hidden = !cap;
+        resetZoom(false);
+        document.documentElement.style.overflow = "hidden";
+        lightbox.hidden = false;
+        requestAnimationFrame(() => {
+          lightbox.dataset.open = "true";
+          lbClose?.focus();
+        });
+      };
+
+      const closeLightbox = (instant = false) => {
+        if (!lightbox) return;
+        delete lightbox.dataset.open;
+        document.documentElement.style.overflow = "";
+        const finish = () => {
+          lightbox.hidden = true;
+          resetZoom(false);
+          if (lastLbTrigger && typeof lastLbTrigger.focus === "function") lastLbTrigger.focus();
+          lastLbTrigger = null;
+        };
+        if (instant) finish();
+        else setTimeout(finish, 160);
+      };
+
+      document.querySelectorAll("#doc-article .figure-frame img, #doc-article .photo-frame img").forEach((img) => {
+        img.setAttribute("tabindex", "0");
+        img.setAttribute("role", "button");
+        img.addEventListener("click", () => openLightbox(img));
+        img.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openLightbox(img);
+          }
+        });
       });
 
-      sliderMeas.addEventListener("input", () => {
-        cancelAnimationFrame(rafId);
-        const sp = Number(sliderPred.value);
-        const sm = Number(sliderMeas.value);
-        markMatchingPreset(sp, sm);
-        renderKalmanValues(sp, sm);
+      lbClose?.addEventListener("click", closeLightbox);
+      lbZoomIn?.addEventListener("click", () => setZoomAt(scale * 1.45, null, null, true));
+      lbZoomOut?.addEventListener("click", () => setZoomAt(scale / 1.45, null, null, true));
+      lbZoomReset?.addEventListener("click", () => resetZoom(true));
+
+      lbStage?.addEventListener("wheel", (e) => {
+        if (lightbox?.dataset.open !== "true") return;
+        e.preventDefault();
+        const factor = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : Math.exp(-e.deltaY * 0.0025);
+        setZoomAt(scale * factor, e.clientX, e.clientY, false);
+      }, { passive: false });
+
+      const pointers = new Map();
+      let dragStart = null, moved = false, pinchStartDist = 0, pinchStartScale = 1, pinchLastMid = null;
+      let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+
+      lbStage?.addEventListener("pointerdown", (e) => {
+        if (lightbox?.dataset.open !== "true") return;
+        lbStage.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        moved = false;
+        if (pointers.size === 1) {
+          dragStart = { x: e.clientX, y: e.clientY, tx, ty };
+        } else if (pointers.size === 2) {
+          const [p1, p2] = [...pointers.values()];
+          pinchStartDist = Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+          pinchStartScale = scale;
+          pinchLastMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+          dragStart = null;
+        }
       });
 
-      for (const btn of presetBtns) {
-        btn.addEventListener("click", () => {
-          animateTo(Number(btn.dataset.pred), Number(btn.dataset.meas));
-        });
-      }
+      lbStage?.addEventListener("pointermove", (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2) {
+          const [p1, p2] = [...pointers.values()];
+          const dist = Math.max(1, Math.hypot(p1.x - p2.x, p1.y - p2.y));
+          const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+          if (pinchLastMid) { tx += mid.x - pinchLastMid.x; ty += mid.y - pinchLastMid.y; }
+          setZoomAt(pinchStartScale * (dist / pinchStartDist), mid.x, mid.y, false);
+          pinchLastMid = mid;
+          moved = true;
+        } else if (pointers.size === 1 && dragStart && scale > 1.02) {
+          const dx = e.clientX - dragStart.x;
+          const dy = e.clientY - dragStart.y;
+          if (Math.hypot(dx, dy) > 4) moved = true;
+          tx = dragStart.tx + dx;
+          ty = dragStart.ty + dy;
+          renderTransform(false);
+        }
+      });
 
-      renderKalmanValues(0.30, 0.10);
-      requestAnimationFrame(syncPresetIndicator);
-      document.fonts?.ready?.then(syncPresetIndicator);
-      window.addEventListener("resize", syncPresetIndicator, { passive: true });
+      const endPointer = (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        const wasSingle = pointers.size === 1;
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) pinchLastMid = null;
+        if (pointers.size === 1) {
+          const [rem] = [...pointers.values()];
+          dragStart = { x: rem.x, y: rem.y, tx, ty };
+          return;
+        }
+        if (wasSingle && !moved) {
+          if (e.target === lbStage) { closeLightbox(); return; }
+          if (e.target === lbImg) {
+            const now = Date.now();
+            const isDoubleTap = e.pointerType === "touch" && now - lastTapTime < 300 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 40;
+            if (e.pointerType !== "touch" || isDoubleTap) {
+              if (scale > 1.05) resetZoom(true);
+              else setZoomAt(2.2, e.clientX, e.clientY, true);
+              lastTapTime = 0;
+            } else {
+              lastTapTime = now; lastTapX = e.clientX; lastTapY = e.clientY;
+            }
+          }
+        }
+        dragStart = null;
+      };
+
+      lbStage?.addEventListener("pointerup", endPointer);
+      lbStage?.addEventListener("pointercancel", endPointer);
+
+      window.addEventListener("keydown", (e) => {
+        if (lightbox?.dataset.open !== "true") return;
+        if (e.key === "Escape") closeLightbox(true);
+        else if (e.key === "+" || e.key === "=") setZoomAt(scale * 1.4, null, null, false);
+        else if (e.key === "-") setZoomAt(scale / 1.4, null, null, false);
+        else if (e.key === "0") resetZoom(false);
+      });
     })();
   </script>
 </body>
@@ -1803,7 +1974,11 @@ if (process.argv.includes("--serve")) {
       return;
     }
     const ext = path.extname(filePath);
-    res.writeHead(200, { "Content-Type": mime[ext] || "application/octet-stream" });
+    const headers = { "Content-Type": mime[ext] || "application/octet-stream" };
+    if (ext === ".woff2" || ext === ".jpg" || ext === ".jpeg" || ext === ".png" || ext === ".webp") {
+      headers["Cache-Control"] = "public, max-age=3600";
+    }
+    res.writeHead(200, headers);
     res.end(fs.readFileSync(filePath));
   });
   server.listen(port, "127.0.0.1", () => {

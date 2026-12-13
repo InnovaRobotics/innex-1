@@ -4,23 +4,25 @@ Before navigation can choose a safe path across the obstacle zone, software has 
 
 Perception does not estimate where the rover sits in the arena; [Localisation](localisation.md) provides the pose, and perception uses that pose to place each detected rock or crater onto the arena map instead of leaving it in a moving camera frame.
 
+**Status:** Agreed design (`hazard_detector` and separated boulder/crater Nav2 layers are specified in [Chunk 3 of Software interfaces](../interfaces.md#chunk-3-perception-to-costmap)).
+
 ## Boulders and craters
 
 Sensor rays interact differently with a 35 cm boulder than with a 45 cm crater:
 
 ```text
   Sensor on rover
-       *  \  \  \________________________
-           \  \       (empty shadow)     \
-            \  \____                      \____
-  ___________\ /    \_____________________/    \______
-              Boulder                     Crater
-           (dense cluster)            (missing returns)
+       *  \  \  \__________________________
+           \  \                            \
+            \  \____                        \ (shadow gap)
+  ___________\ /    \_______________________/\____/______
+              Boulder                         Crater
+           (dense cluster)               (missing returns)
 ```
 
 A boulder rises above the level sand, so rays strike its front face from several metres away and return a dense cluster of elevated 3D points. Obstacles that rise above ground level are called **positive obstacles**. Detecting them is direct: fit a local ground plane or elevation grid to the surrounding sand and mark point clusters standing above a height threshold.
 
-A crater works in the opposite way. Because the cameras (0.70 m high) and LiDAR (0.94 m high) view the floor at a shallow angle, the near lip of a crater blocks the line of sight to its interior. Instead of returning recessed floor points, the sensor records flat sand, the near rim, and then an empty region with no returns. Drops below ground level are called **negative obstacles**.
+A crater works in the opposite way. Because the cameras (0.70 m high) and the provisional LiDAR riser (0.94 m high) view the floor at a shallow angle, the near lip of a crater blocks the line of sight to its interior. Instead of returning recessed floor points, the sensor records flat sand, the near rim, and then an empty region with no returns. Drops below ground level are called **negative obstacles**.
 
 Missing returns on sand have more than one possible cause: a 45 cm crater, the geometric shadow behind a boulder, a dark patch absorbing infrared light, or ground beyond the active-stereo projector's range. Misclassifying in either direction carries a cost: missing a real crater incurs a 30-point penalty if a wheel enters it, while marking every empty gap as a crater blocks valid routes across flat sand.
 
@@ -44,19 +46,12 @@ Three filtering tools act at different stages of perception and planning:
 
 ## Arena walls
 
-Any 360-degree Ouster scan inside the Moon Yard detects the surrounding wooden pit walls. Under the provisional 4 November organiser email clarification, mapping live wall returns as obstacles for autonomy and navigation is expected to be allowed in the final 2027 rulebook, provided no arena dimensions are hard-coded.
-
-Keeping wall point handling in one dedicated stage of the point-cloud pipeline allows wall returns to pass directly into the hazard map under the expected 2027 rules, or switch cleanly to a filter if the final rulebook restricts them, while making the sensing pipeline clear to demonstrate during pre-run inspection.
-
-## Rules and constraints
-
-- Detect positive obstacles (30 to 40 cm boulders) and negative obstacles (craters up to 40 to 50 cm wide or deep), keeping `free`, `hazard` and `unknown` states distinct ([The arena](../rules.md#the-arena), [Autonomy penalties](../rules.md#autonomy-penalties)).
-- Map arena boundaries from live sensor returns without hard-coding pit dimensions, and keep the pipeline modular so wall handling can be demonstrated at inspection ([Navigation and sensing](../rules.md#navigation-and-sensing), [Organiser clarifications](../rules.md#organiser-clarifications-provisional)).
-- Do not push boulders or fill craters inside the obstacle zone ([During the run](../rules.md#during-the-run)).
+Any 360-degree Ouster scan inside the Moon Yard detects the surrounding wooden pit walls. Keeping wall handling in one modular pipeline stage (`allow_wall_obstacles` in [Chunk 3](../interfaces.md#hazard-filtering-and-crater-detection-inside-hazard_detector)) lets live wall returns enter the hazard map without hard-coding pit dimensions, while remaining straightforward to toggle if the final 2027 rulebook changes ([Organiser clarifications](../rules.md#organiser-clarifications-provisional)).
 
 ## Further reading
 
-- [Sensors](sensors.md) and [`innex_sim` README](../../src/innex_sim/README.md)
+- [Software interfaces: Chunk 3 (Perception)](../interfaces.md#chunk-3-perception-to-costmap) and [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
 - [Ouster OS1 Rev 7 datasheet, version 3p1](https://data.ouster.io/downloads/datasheets/datasheet-rev7-v3p1-os1.pdf)
 - [OAK-D Pro specifications](https://docs.luxonis.com/hardware/products/OAK-D%20Pro) and [DepthAI v3](https://docs.luxonis.com/software-v3/depthai/)
-- [Gazebo Harmonic sensors](https://gazebosim.org/docs/harmonic/sensors/)
+
+Autonomy track: Previous [Sensors](sensors.md) · Next [Localisation](localisation.md)

@@ -7,9 +7,11 @@ Two packages implement the model and virtual arena:
 - [`innex_description`](../../src/innex_description/README.md) defines the six-wheel xacro/URDF robot model, sensor frames (`oak_front_frame`, `oak_rear_frame`, `os_sensor`) and Gazebo plugins.
 - [`innex_sim`](../../src/innex_sim/README.md) defines the 7.9 m × 4.4 m Moon Yard world, `moon_yard.launch.xml`, the 500 ms `cmd_vel_watchdog` node, simulated H.264 camera relays (`video:=true`) and Ouster point-cloud bridging (`lidar:=true`).
 
+**Status:** Built in `src/innex_description` and `src/innex_sim`; upcoming Chunk 2/3 sim bridges (Ouster IMU and OAK-D `rgbd_camera` depth) are tracked in [Software interfaces](../interfaces.md#required-sim-and-driver-updates).
+
 ## Sim-to-real boundary
 
-Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both publish and subscribe to the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/odom`, `/tf`, `/joint_states`, `/ouster/points`, `/oak_front/video` and `/oak_rear/video`). Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
+Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both target the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/wheel/odom` alongside `/odometry/local` and `/odometry/global`, `/tf`, `/joint_states`, `/ouster/points`, `/oak_front/video`, and `/oak_rear/video`; Gazebo's `DiffDrive` publishes raw wheel odometry on `/odom` until Chunk 2 remaps it to `/wheel/odom`). Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
 
 At the same time, Gazebo omits two physical effects that always require hardware verification:
 
@@ -24,27 +26,19 @@ Gazebo and the physical rover load the same xacro file. On both, `robot_state_pu
 
 ## The Gazebo drive plugin
 
-Gazebo Harmonic's `DiffDrive` plugin drives all six wheels from left and right velocity targets, enforcing speed limits (0.4 m/s linear, 0.8 rad/s angular) and acceleration limits. Because turning a six-wheel chassis drags the front and rear tyres sideways across the ground, `DiffDrive` uses a calibrated effective wheel separation of `0.717 m` (wider than the `0.675 m` geometric track) so `/odom` heading matches the simulated rover's true yaw rate.
+Gazebo Harmonic's `DiffDrive` plugin drives all six wheels from left and right velocity targets, enforcing speed limits (0.4 m/s linear, 0.8 rad/s angular) and acceleration limits, using a calibrated `0.717 m` effective wheel separation to match true yaw (see [Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)).
 
-On its own, `DiffDrive` has no command timeout and keeps turning at the last received velocity if a publisher exits. To match Layer 2 on the physical rover ([Teleop and rover control](teleop-and-control.md#stop-at-three-layers)), `moon_yard.launch.xml` places `cmd_vel_watchdog` ahead of Gazebo. It subscribes to `/cmd_vel` with best-effort QoS and depth 1, forwards fresh commands to `/cmd_vel_watchdog/cmd_vel`, and publishes zero every 500 ms on the wall clock whenever `/cmd_vel` goes quiet. Always publish velocity commands to `/cmd_vel`, never directly to `/cmd_vel_watchdog/cmd_vel`. See [When commands stop](../../src/innex_sim/README.md#when-commands-stop).
+On its own, `DiffDrive` has no command timeout and keeps turning at the last received velocity if a publisher exits. To match Layer 2 on the physical rover ([Teleop and rover control](teleop-and-control.md#stop-at-three-layers)), `moon_yard.launch.xml` places `cmd_vel_watchdog` ahead of Gazebo. It subscribes to `/cmd_vel` with best-effort QoS and depth 1, forwards fresh commands to `/cmd_vel_watchdog/cmd_vel`, and publishes zero every 500 ms on its steady (monotonic) clock whenever `/cmd_vel` goes quiet. Always publish velocity commands to `/cmd_vel`, never directly to `/cmd_vel_watchdog/cmd_vel`. See [When commands stop](../../src/innex_sim/README.md#when-commands-stop).
 
 ## Real-time factor
 
 The **real-time factor (RTF)** is the ratio of simulated time to wall-clock time. An RTF of `1.0` means one simulated second takes one wall-clock second; an RTF of `0.5` means Gazebo takes two wall-clock seconds to compute one second of rover physics.
 
-A low RTF affects timing measurements whenever simulated and wall clocks meet. Nodes configured with `use_sim_time:=true` follow Gazebo's `/clock` topic and slow down alongside the physics engine, whereas anything on the wall clock (operator stick inputs, `cmd_vel_watchdog` or network timeouts) runs at real speed. Rendering 3D LiDAR rays and camera images accounts for most simulation load, so `moon_yard.launch.xml` sets `video:=false` by default and provides `lidar:=false` to turn off heavy sensor raycasting on CPU-rendered virtual machines while preserving `os_sensor` in TF.
-
-## Rules and constraints
-
-- Publish identical ROS 2 topics and REP 103 / REP 105 frames above the drive bridge in simulation and on hardware, with headless CI verification (`xvfb-run -a colcon test`).
-- Keep arena dimensions (`7.9 m × 4.4 m`) confined to simulation world generation and test assertions; rover autonomy packages must never hard-code arena dimensions ([Navigation and sensing](../rules.md#navigation-and-sensing), [Organiser clarifications](../rules.md#organiser-clarifications-provisional)).
-- Support arbitrary starting positions and cardinal headings via `x`, `y` and `yaw` launch arguments ([The run](../rules.md#the-run)).
+A low RTF affects timing measurements whenever simulated and real-time clocks meet. Nodes configured with `use_sim_time:=true` follow Gazebo's `/clock` topic and slow down alongside the physics engine, whereas anything on real-time steady clocks (operator stick inputs, `cmd_vel_watchdog`, or network timeouts) runs at real speed. Rendering 3D LiDAR rays and camera images accounts for most simulation load, so `moon_yard.launch.xml` sets `video:=false` by default and provides `lidar:=false` to turn off heavy sensor raycasting on CPU-rendered virtual machines while preserving `os_sensor` in TF.
 
 ## Further reading
 
-- [`innex_sim` README](../../src/innex_sim/README.md) and [`innex_description` README](../../src/innex_description/README.md)
-- [Gazebo Harmonic sensors](https://gazebosim.org/docs/harmonic/sensors/)
-- [ros_gz_bridge](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md)
-- [Jazzy URDF tutorials](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/URDF/URDF-Main.html) and [Jazzy launch tutorials](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/Launch/Launch-Main.html)
-- [JointPositionController](https://gazebosim.org/api/sim/8/classgz_1_1sim_1_1systems_1_1JointPositionController.html)
-- [REP 103](https://www.ros.org/reps/rep-0103.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
+- [Software interfaces](../interfaces.md) and [`innex_sim` README](../../src/innex_sim/README.md)
+- [`innex_description` README](../../src/innex_description/README.md)
+- [Gazebo Harmonic sensors](https://gazebosim.org/docs/harmonic/sensors/) and [ros_gz_bridge](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md)
+- [Jazzy URDF tutorials](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/URDF/URDF-Main.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
