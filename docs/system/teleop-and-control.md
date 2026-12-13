@@ -4,6 +4,8 @@ Every command that turns a wheel, lowers the bucket ladder or tips the dump bed 
 
 [`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
 
+**Status:** `innex_teleop`, `innex_drive_bridge` (`DR` v1 drive-only), and `teensy_drive` are built in `src/` and `firmware/`; `command_mux`, `mechanism_actions`, and `DR` v2 (adding mechanism commands and telemetry) are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
+
 ## Command path
 
 A motion command starts either at the operator's gamepad on the mission control laptop or inside the autonomy software on the Jetson. Both publish the same message type: `geometry_msgs/msg/TwistStamped` on `/cmd_vel` in the `base_link` frame, specifying forward linear speed (in m/s) and yaw turn rate (in rad/s).
@@ -30,9 +32,9 @@ No single computer can detect its own freeze. If Linux hangs on the Jetson, a so
 
 1. Enable button on the laptop (`innex_teleop`): the gamepad node publishes `/cmd_vel` only while the operator holds LB/L1. Releasing the button sends one zero command and stops publishing, halting normal driving without waiting for a timeout.
 2. Drive bridge on the Jetson (`innex_drive_bridge`, 500 ms watchdog): if no `/cmd_vel` arrives within 500 ms on the Jetson's monotonic clock, the bridge sends `(0, 0)` frames at 50 Hz. This catches a disconnected laptop, a dropped Wi-Fi link or a crashed teleop node.
-3. Firmware on the Teensy 4.1 (`teensy_drive`, 250 ms watchdog): if 250 ms pass on `millis()` without a valid, advancing serial frame, `DriveCore` sets both targets to zero and disarms. Each Sabertooth 2x32 also enforces its own hardware serial timeout (100 to 250 ms) on the UART line from the Teensy. Together, this layer catches a frozen Jetson, a crashed bridge, a loose USB cable or corrupted serial data.
+3. Firmware on the Teensy 4.1 (`teensy_drive`, 250 ms watchdog): if 250 ms pass on `millis()` (the Teensy's monotonic millisecond counter) without a valid, advancing serial frame, `DriveCore` sets both targets to zero and disarms. Each Sabertooth 2x32 also enforces its own hardware serial timeout (100 to 250 ms) on the UART line from the Teensy. Together, this layer catches a frozen Jetson, a crashed bridge, a loose USB cable or corrupted serial data.
 
-A timer that requires regular input and disables outputs when input stops is called a **watchdog**. On any fault or timeout, every layer sets outputs to zero instead of holding the previous value. Never disable or lengthen a watchdog timeout (see [Rover safety](../safety.md#during-a-run)). Accounting for the 500 ms bridge timeout, serial transmission and motor deceleration, stopping from the last valid command takes roughly 600 ms (at 0.25 m/s, the rover travels about 15 cm before braking starts).
+A timer that requires regular input and disables outputs when input stops is called a **watchdog**. On any fault or timeout, every layer sets outputs to zero instead of holding the previous value. Never disable or lengthen a watchdog timeout (see [Rover safety](../safety.md#during-a-run)). Accounting for the 500 ms bridge timeout, serial transmission and motor deceleration, stopping from the last valid command takes roughly 600 ms (about 24 cm at INNEX-1's 0.4 m/s top speed).
 
 Simulation models Layer 2 with `cmd_vel_watchdog`, which sits ahead of Gazebo's `DiffDrive` plugin and sends zero after 500 ms of silence. See [Simulation](simulation.md#the-gazebo-drive-plugin).
 
@@ -77,17 +79,10 @@ All watchdog timeouts and single-source rules apply equally to the bucket ladder
 
 The latching red E-stop button disconnects battery power physically from all motor controllers and active subsystems. Treat it as an emergency hardware cut-off, never as normal braking; a rover that needs the E-stop to halt cleanly has a defect in its software stop path. Because resetting the E-stop must never resume motion automatically, the Teensy must detect when motor power drops and remain disarmed until a separate start command arrives.
 
-## Rules and constraints
-
-- Convert `/cmd_vel` commands in `base_link` into left and right wheel setpoints, operate excavation and dump actuators within end stops, and route all commands through one active source at a time.
-- Stop every motor and actuator on enable-button release, link timeout or fault, and require a separate start command after any E-stop reset ([E-stop](../rules.md#e-stop), [Rover safety](../safety.md)).
-- Accept zero commands from mission control during hands-free autonomy attempts ([Hands-free rules](../rules.md#hands-free-rules)).
-
 ## Further reading
 
+- [Software interfaces: Chunk 1 (Platform, control and mechanisms)](../interfaces.md#chunk-1-platform-control-and-mechanisms) and [Competition rules](../rules.md#e-stop)
 - [`innex_teleop` README](../../src/innex_teleop/README.md), [`innex_drive_bridge` README](../../src/innex_drive_bridge/README.md) and [`teensy_drive` PROTOCOL.md](../../firmware/teensy_drive/PROTOCOL.md)
 - [Quality of service settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html)
 - [ros2_control diff_drive_controller](https://control.ros.org/jazzy/doc/ros2_controllers/diff_drive_controller/doc/userdoc.html)
-- [Teensy USB serial](https://www.pjrc.com/teensy/td_serial.html)
-- [PlatformIO unit testing](https://docs.platformio.org/en/latest/advanced/unit-testing/index.html)
-- [teleop_twist_joy](https://index.ros.org/p/teleop_twist_joy/) and [twist_mux](https://index.ros.org/p/twist_mux/)
+- [Teensy USB serial](https://www.pjrc.com/teensy/td_serial.html) and [PlatformIO unit testing](https://docs.platformio.org/en/latest/advanced/unit-testing/index.html)

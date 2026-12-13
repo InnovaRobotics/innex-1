@@ -2,33 +2,18 @@
 
 The Jetson is the rover's computer. It is a Jetson Orin Nano Super Developer Kit running JetPack 7.2.1, which includes Jetson Linux (L4T) R39.2.1 and Ubuntu 24.04. You must use it over SSH.
 
-## Rules
+## Before you touch the Jetson
 
-- Deploy a known commit to the Jetson. Do not edit code on it. Do not install packages on it.
-- Keep the Jetson in 25 W mode. Do not select MAXN SUPER (`nvpmodel -m 2`).
-- Do not upgrade or unhold `nvidia-l4t-*` packages.
-- Do not install firmware capsules.
-
-## Check the power mode
-
-Run this command on the Jetson:
-
-```bash
-sudo nvpmodel -q
-```
-
-The default mode is 25 W, according to [NVIDIA's BSP setup guide](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/setup_bsp.html). If the output does not show 25 W, or shows MAXN SUPER, tell a lead.
+- Deploy a known commit to the Jetson; never edit code or install packages directly on it.
+- Keep the Jetson in 25 W mode (`sudo nvpmodel -q`); never select MAXN SUPER (`nvpmodel -m 2`).
+- Never upgrade or unhold `nvidia-l4t-*` packages or install firmware capsules.
 
 ## Get access
 
-You need an SSH key on GitHub and a Tailscale account.
+You need an SSH key on GitHub (see [Onboarding](../ONBOARDING.md#build-the-workspace-and-run-the-simulation)) and a Tailscale account.
 
-1. If you do not have an SSH key on GitHub, create one: `ssh-keygen -t ed25519`.
-2. Add the `.pub` file in GitHub under **Settings** > **SSH and GPG keys**.
-3. Send your GitHub username to a lead. The lead adds your key to the Jetson.
-4. Create a free [Tailscale](https://tailscale.com) account.
-5. Send your Tailscale email address to a lead. The lead shares the Jetson with you.
-6. Add these hosts to `~/.ssh/config`:
+1. Send your GitHub username and Tailscale email address to a lead so they can add your key and share the Jetson.
+2. Add all three routes to `~/.ssh/config`:
    ```
    Host innex-1
      HostName innex-1
@@ -37,15 +22,21 @@ You need an SSH key on GitHub and a Tailscale account.
    Host innex-1-usb
      HostName 192.168.55.1
      User innex-1
-   ```
 
-   For the router's network, also add `innex-1-lan`. See [Networking](#networking).
-7. Connect:
+   Host innex-1-lan
+     HostName 192.168.8.10
+     User innex-1
+   ```
+3. Connect:
    ```bash
    ssh innex-1
    ```
 
 The Jetson accepts SSH keys only. It does not accept passwords.
+
+## Check the power mode
+
+Run `sudo nvpmodel -q` on the Jetson. The default mode is 25 W, per [NVIDIA's BSP setup guide](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/setup_bsp.html). If the output does not show 25 W, or shows MAXN SUPER, tell a lead.
 
 ## Add or remove a key
 
@@ -66,14 +57,6 @@ Use the first route that works. The first two routes need no internet and no acc
 | `innex-1-usb` | USB-C cable to the Jetson (192.168.55.1) | At the bench, or when the Jetson has no network |
 | `innex-1-lan` | The rover router's network (192.168.8.10) | At the competition, and when your laptop is on the rover router |
 | `innex-1` | Tailscale | From anywhere, when the Jetson has internet |
-
-Add the new host to `~/.ssh/config`:
-
-```
-Host innex-1-lan
-  HostName 192.168.8.10
-  User innex-1
-```
 
 - Do not make scripts or launch files depend on Tailscale. The competition has no internet, so Tailscale is offline there.
 - The rover router has no internet. When the Jetson is on the router's Wi-Fi, Tailscale shows it as offline. This is normal. Use `innex-1-usb` or `innex-1-lan`.
@@ -97,7 +80,7 @@ sudo systemctl enable --now bluetooth
 
 ## Rover router
 
-The rover router is a GL.iNet GL-A1300. Its address is 192.168.8.1.
+The competition router is a GL.iNet GL-A1300 at `192.168.8.1`. At competition it sits in the arena corner wired to mission control while the Jetson connects over Wi-Fi; the reserved Ethernet IP (`192.168.8.11`) is for lab bench work only.
 
 | Setting | Value |
 |---|---|
@@ -129,7 +112,7 @@ If the Jetson is on the router's Ethernet port and on its Wi-Fi at the same time
 
 ## Shut down
 
-1. Run `ssh innex-1 sudo poweroff`.
+1. Run `ssh innex-1 sudo poweroff` (use `innex-1-lan` on the competition router or `innex-1-usb` over USB-C when Tailscale is offline).
 2. Wait 20 seconds.
 3. Unplug the power.
 

@@ -15,7 +15,7 @@ Check that:
 
 - If anything unexpected happens, press the E-stop.
 - Keep your hands away from the wheels and the excavator.
-- Send commands faster than the rover-side timeout. Never send one command and leave it running.
+- Send commands faster than the rover-side timeout (500 ms on the Jetson, 250 ms on the Teensy; see [Stop at three layers](system/teleop-and-control.md#stop-at-three-layers)). Never send one command and leave it running.
 - Do not disable or lengthen the rover-side timeout.
 - When the run ends, send a zero command.
 

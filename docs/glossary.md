@@ -5,6 +5,11 @@
 
 A ROS 2 interface for a long-running task, such as a dump sequence. A client sends a goal, receives progress feedback while the task runs, gets a final result when it finishes, and can cancel the goal partway through. See [ROS 2 Jazzy actions](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Actions.html).
 
+## Active stereo
+<!-- subtitle: Infrared-projected depth sensing -->
+
+A stereo camera pair aided by an onboard infrared dot projector so depth matching still works on featureless sand. See [Sensors](system/sensors.md#stereo-depth-on-sand).
+
 ## AprilTag
 <!-- subtitle: Square visual fiducial marker | aliases: AprilTags -->
 
@@ -35,10 +40,25 @@ A 2D grid overlaid on the arena floor where every cell stores a numerical cost f
 
 A matrix describing how uncertain a multi-variable measurement or pose estimate is, and how errors in one variable (such as heading) couple into another (such as sideways position). State-estimation filters use covariance to weight competing sensors. See [Localisation](system/localisation.md) and [Sensors](system/sensors.md).
 
+## CRC-16
+<!-- subtitle: 16-bit frame checksum -->
+
+A 16-bit cyclic redundancy check appended to each USB serial drive packet so the Teensy detects and drops bit errors caused by motor noise. See [Teleop and rover control](system/teleop-and-control.md#serial-packet-format).
+
+## Crop box
+<!-- subtitle: 3D body-frame point filter -->
+
+A 3D bounding filter in `base_link` that strips sensor returns hitting the rover's own chassis or bucket ladder. See [Perception](system/perception.md#spatial-filters).
+
 ## DDS
 <!-- subtitle: Data Distribution Service -->
 
 Data Distribution Service, the underlying middleware ROS 2 uses for node discovery and message transport. Default UDP multicast discovery frequently fails over Wi-Fi, so wireless links use static peers or an alternative middleware such as `rmw_zenoh`. See [Comms](system/comms.md), [ROS 2 discovery concepts](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Discovery.html) and [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh).
+
+## E-stop
+<!-- subtitle: Latching hardware emergency cut-off -->
+
+Emergency stop, a latching red hardware button required by the rules. One push halts all motion, disconnects batteries from all controllers and isolates active subsystems, and resetting the button must never restart motion automatically. See [E-stop](rules.md#e-stop).
 
 ## EKF
 <!-- subtitle: Extended Kalman filter | aliases: extended Kalman filter, Kalman filter -->
@@ -50,15 +70,15 @@ Extended Kalman filter, a state-estimation algorithm that projects motion forwar
 
 A sensor that tracks wheel or motor rotation. INNEX-1's wheel motors carry Hall-effect quadrature encoders whose two pulse channels sit a quarter cycle apart so the Teensy can read both speed and direction. See [Teleop and rover control](system/teleop-and-control.md).
 
-## E-stop
-<!-- subtitle: Latching hardware emergency cut-off -->
-
-Emergency stop, a latching red hardware button required by the rules. One push halts all motion, disconnects batteries from all controllers and isolates active subsystems, and resetting the button must never restart motion automatically. See [E-stop](rules.md#e-stop).
-
 ## Fiducial
 <!-- subtitle: Calibrated reference marker | aliases: fiducials -->
 
 A physical marker with known geometry that a sensor detects to compute pose. AprilTags are visual fiducials for cameras; retroreflective strips work as fiducials for a LiDAR. See [Localisation](system/localisation.md).
+
+## Foxglove
+<!-- subtitle: Operator video and telemetry viewer -->
+
+The mission-control visualisation client that connects over WebSocket to `foxglove_bridge` to display H.264 camera streams and read-only telemetry. See [Comms and mission control](system/comms.md).
 
 ## Frame
 <!-- subtitle: 3D coordinate system | aliases: coordinate frame, coordinate frames -->
@@ -79,6 +99,16 @@ Iterative closest point, an algorithm that aligns two 3D point clouds by repeate
 <!-- subtitle: Inertial measurement unit | aliases: IMUs, gyroscope -->
 
 Inertial measurement unit, a sensor containing a gyroscope (measuring rotation rate) and an accelerometer (measuring linear acceleration). Some IMUs also contain a magnetometer (compass), which the competition bans. See [Sensors](system/sensors.md).
+
+## Inflation
+<!-- subtitle: Costmap obstacle safety buffer -->
+
+Expanding lethal obstacle cells outward on a 2D costmap by the rover's inscribed radius and a decay buffer so planned paths keep physical clearance. See [Navigation and mission](system/navigation-and-mission.md#costmap-inflation).
+
+## Keepout zone
+<!-- subtitle: Planner-level off-limits polygon -->
+
+A map-level polygon instructing Nav2 not to route through restricted regions. See [Perception](system/perception.md#spatial-filters).
 
 ## Launch file
 <!-- subtitle: Multi-node startup configuration | aliases: launch files -->
@@ -105,6 +135,11 @@ One typed unit of data published on a ROS 2 topic. For example, `geometry_msgs/m
 
 Multiplexer, software that arbitrates between several command sources and forwards only one at a time. An onboard command mux between teleop and autonomy passes commands from only one source to each motor and gives operator stop highest priority. See [Teleop and rover control](system/teleop-and-control.md) and [`twist_mux`](https://index.ros.org/p/twist_mux/).
 
+## Negative obstacle
+<!-- subtitle: Depression or crater below ground -->
+
+A drop below ground level (such as a crater) detected from below-ground stereo points and missing-return shadow gaps. See [Perception](system/perception.md#boulders-and-craters).
+
 ## Node
 <!-- subtitle: Single-purpose ROS 2 process -->
 
@@ -114,6 +149,11 @@ A running ROS 2 process responsible for one focused job, such as reading a camer
 <!-- subtitle: Incremental motion integration | aliases: wheel odometry -->
 
 An estimate of how far and in what direction the rover has moved, computed by summing successive small motions (from wheel encoders, a gyroscope or consecutive LiDAR scans). Because small errors accumulate, odometry drifts over time until corrected by a fixed landmark. See [Localisation](system/localisation.md).
+
+## Packet Serial
+<!-- subtitle: Addressed Sabertooth UART protocol -->
+
+A checksummed binary UART protocol used by the Teensy 4.1 to command multiple Sabertooth 2x32 motor controllers on a shared serial bus. See [System design](system-design.md#hardware).
 
 ## Point cloud
 <!-- subtitle: 3D surface sample set | aliases: point clouds -->
@@ -134,6 +174,11 @@ Quality of service, per-topic ROS 2 settings governing reliability, history dept
 <!-- subtitle: Simulation speed ratio | aliases: RTF -->
 
 The ratio of simulated time to wall-clock time in Gazebo. A value of `1.0` matches real time; `0.5` runs at half real speed. See [Simulation](system/simulation.md#real-time-factor) and [Gazebo Harmonic sensors](https://gazebosim.org/docs/harmonic/sensors/).
+
+## Reeds-Shepp
+<!-- subtitle: Forward-and-reverse path curves -->
+
+A family of shortest smooth curves that allow both forward and reverse driving segments for vehicles with a finite turning radius, used by Nav2's `SmacPlannerHybrid`. See [Navigation and mission](system/navigation-and-mission.md#driving-directions).
 
 ## REP 103 and REP 105
 <!-- subtitle: ROS coordinate conventions | aliases: REP 103, REP 105 -->

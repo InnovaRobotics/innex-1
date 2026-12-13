@@ -40,13 +40,13 @@ Two guides explain the reasoning: Chris Beams' [How to write a Git commit messag
 
 You can use AI tools. You decide how you use them.
 
-This repository ships shared agent rules in [AGENTS.md](AGENTS.md) and auto-discovered skills in `.agents/skills/` (`ros2-engineering-skills`, `walkthrough`, `teaching-prose` and `technical-docs`), which Devin, Claude Code, Codex, Cursor and Copilot load automatically when you open the repo.
+This repository ships shared agent rules in [AGENTS.md](AGENTS.md) and auto-discovered skills in `.agents/skills/` (`ros2-engineering-skills`, `walkthrough`, `teaching-prose` and `technical-docs`), which Devin, Claude Code, Codex, Cursor and Copilot load automatically when you open the repo. See [AI coding agents](docs/ai/overview.md) for setup and workflows.
 
 You are responsible for every line you submit. You must be able to explain what your code does and why it works. Before you open a pull request on AI-written code, ask your agent to walk through the files with you one at a time so you can explain every line and test in review.
 
 ## Research tools
 
-Agents and people use these MCP servers. Neither needs an account.
+Agents and people use these MCP servers, preconfigured in `.mcp.json` at the repository root. Neither needs an account (signing in to a free Exa account unlocks extra tool calls).
 
 | Use it for | Tool | MCP URL |
 |---|---|---|

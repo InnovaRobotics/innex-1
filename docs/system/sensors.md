@@ -2,7 +2,9 @@
 
 Sensors convert the physical arena into timestamped measurements that the rest of the software can act on. This subsystem covers the drivers, physical mounts and calibration for the cameras, LiDAR and inertial sensors, supplying images and point clouds to [Perception](perception.md), IMU readings, images and scans to [Localisation](localisation.md), and hardware-compressed H.264 video to [Comms](comms.md). Wheel quadrature encoders sit on the six drive motors and enter the system through [Teleop and rover control](teleop-and-control.md).
 
-[`innex_description`](../../src/innex_description/README.md) defines the 3D coordinate frames for the front and rear OAK-D Pro cameras (`oak_front_frame`, `oak_rear_frame`, plus REP 103 optical frames) and the central Ouster OS1-128 (`os_sensor`). [`innex_video`](../../src/innex_video/README.md) streams hardware-encoded H.264 video from the cameras, and [`innex_sim`](../../src/innex_sim/README.md) publishes matching simulated camera feeds and `/ouster/points` in Gazebo Harmonic.
+[`innex_description`](../../src/innex_description/README.md) defines the 3D coordinate frames for the front and rear OAK-D Pro cameras (`oak_front_frame`, `oak_rear_frame`, plus REP 103 camera optical frames) and the central Ouster OS1-128 (`os_sensor`) in **xacro** (macro-based URDF robot description XML). [`innex_video`](../../src/innex_video/README.md) streams hardware-encoded H.264 video from the cameras, and [`innex_sim`](../../src/innex_sim/README.md) publishes matching simulated camera feeds and `/ouster/points` in Gazebo Harmonic.
+
+**Status:** Simulated sensors and hardware OAK-D H.264 video are built in `src/`; unified OAK-D RGB + depth + H.264 and `ouster_ros` hardware bring-up are specified in [Chunks 2 and 3 of Software interfaces](../interfaces.md#chunk-2-localisation).
 
 ## Measurement metadata
 
@@ -32,7 +34,9 @@ nearest level-ground hit = LiDAR height / tan(21.2 degrees)
 
 At a mount height of 0.60 m, the innermost ring meets flat ground about 1.55 m from the sensor. Raising the mount clears the rover's own bodywork at the cost of widening that uninspected near-field ring.
 
-In `innex_1.urdf.xacro`, placing the Ouster on a 23 cm central riser (`0.94 m` sensor base, `0.998 m` top height) lifts its -21.2-degree bottom beam clear of the chassis cross-rails and camera housings across all 360 degrees with zero self-returns, placing the nearest level-ground LiDAR hit at roughly 2.42 m. Inside that 2.42 m ring, the front and rear OAK-D Pro cameras (`0.70 m` high, pitched 15 degrees downward) cover the near ground. Because mechanical inspection enforces a 75 cm (`0.75 m`) stowed height limit at the start of a run, a central riser above 0.75 m must fold down for inspection and deploy after the timer starts, or sit lower with body-frame crop boxes filtering chassis returns.
+In `innex_1.urdf.xacro`, the provisional simulation riser places the Ouster `23 cm` above the deck (`0.94 m` sensor base, `0.998 m` top height). That clears the chassis rails across all 360 degrees and places the nearest level-ground LiDAR hit at `2.42 m`, with the front and rear OAK-D Pro cameras (`0.70 m` high, pitched 15 degrees downward) covering the near ground inside that ring.
+
+Because inspection enforces a `0.75 m` stowed height limit ([Before we compete](../rules.md#before-we-compete)), this `0.94 m` riser is provisional pending a mechanical decision between a folding mast and a lower stowed mount with body-frame crop boxes.
 
 ## Quality of service
 
@@ -53,17 +57,12 @@ Competition rules ban compasses completely, and inspection judges require teams 
 - The Ouster OS1-128 contains a 6-axis IMU (3-axis gyroscope and 3-axis accelerometer) with no magnetometer hardware inside, making compliance straightforward to show at inspection.
 - Luxonis OAK-D Pro cameras commonly include a 9-axis BNO086 IMU with a magnetometer (some batches fit a 6-axis BMI270). Check the IMU model reported by each unit, and configure any OAK IMU driver to publish raw gyroscope/accelerometer channels or the magnetometer-free game rotation vector only.
 
-## Rules and constraints
-
-- Publish every reading with capture time, a calibrated URDF frame and an honest covariance, using identical topic names and frame IDs in simulation and on hardware.
-- Overlap LiDAR and downward-pitched stereo camera views so near-field ground inside the LiDAR dead zone is covered, while starting inside the 150 cm × 75 cm × 75 cm stowed envelope ([Before we compete](../rules.md#before-we-compete)).
-- Exclude all GPS, compass, ultrasonic and touch-sensor data, and bring printed Class I / Class II laser eye-safety datasheets to inspection ([Not allowed](../rules.md#not-allowed), [Navigation and sensing](../rules.md#navigation-and-sensing)).
-
 ## Further reading
 
+- [Software interfaces: Chunks 2 and 3](../interfaces.md#chunk-2-localisation) and [Competition rules: Navigation and sensing](../rules.md#navigation-and-sensing)
 - [`innex_video` README](../../src/innex_video/README.md) and [`innex_description` README](../../src/innex_description/README.md)
 - [OAK-D Pro specifications](https://docs.luxonis.com/hardware/products/OAK-D%20Pro) and [DepthAI v3](https://docs.luxonis.com/software-v3/depthai/)
 - [Ouster OS1 Rev 7 datasheet, version 3p1](https://data.ouster.io/downloads/datasheets/datasheet-rev7-v3p1-os1.pdf) and [ouster-ros](https://github.com/ouster-lidar/ouster-ros)
 - [Quality of service settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html)
-- [Gazebo Harmonic sensors](https://gazebosim.org/docs/harmonic/sensors/)
-- [REP 103](https://www.ros.org/reps/rep-0103.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
+
+Autonomy track: Next [Perception](perception.md)

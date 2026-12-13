@@ -10,6 +10,15 @@ In remote control (**teleop**), an operator sits outside the arena in mission co
 
 Whenever commands stop arriving, the rover stops across three independent safety layers. [Teleop and rover control](system/teleop-and-control.md) explains how commands reach the motors and how each stop layer catches a different failure. [Scoring](rules.md#scoring) explains how berm volume, mass, energy, cameras and autonomy determine the competition score.
 
+## Physical specifications
+
+| Property | Value | Notes |
+| --- | --- | --- |
+| Rover mass | `58.5 kg` | Target competition mass |
+| Footprint | `1.21 m × 0.675 m` (+ `0.15 m` front ladder) | `1.36 m` total length with bucket ladder |
+| Stowed inspection envelope | `150 × 75 × 75 cm` | Maximum box at start of run |
+| Maximum linear speed | `0.4 m/s` | Tuned for loose regolith traction |
+
 ## Hardware
 
 | Part | Role | Location |
@@ -18,11 +27,11 @@ Whenever commands stop arriving, the rover stops across three independent safety
 | GL.iNet GL-A1300 router | Dual-band Wi-Fi link between mission control (over arena Ethernet) and the rover; corner placement is provisional per [Organiser clarifications](rules.md#organiser-clarifications-provisional). See [Jetson](jetson.md#rover-router). | Arena corner (provisional) |
 | Jetson Orin Nano Super | Main onboard computer running ROS 2 Jazzy on JetPack 7.2.1 in 25 W mode. See [Jetson](jetson.md). | On the rover |
 | Teensy 4.1 | Microcontroller connected to the Jetson over USB serial; handles motor signals, encoder counting and the 250 ms hardware watchdog | On the rover |
-| Six Gimson GR-WM4 worm gear motors | Six-wheel skid-steer drive, each fitted with a Hall-effect quadrature encoder | Wheels |
-| Three Sabertooth 2x32 motor controllers | Drive the six wheel motors from Teensy Packet Serial signals | On the rover |
-| Bucket ladder with 24 V geared BLDC motor | Lowers into the sand, collects regolith and raises clear | Front of the rover |
+| Six Gimson GR-WM4 worm gear motors | Six-wheel skid-steer drive, each fitted with a Hall-effect quadrature encoder (magnetic wheel-rotation sensor) | Wheels |
+| Three Sabertooth 2x32 motor controllers | Drive the six wheel motors from Teensy Packet Serial (addressed binary UART) signals | On the rover |
+| Bucket ladder with 24 V geared BLDC motor | Brushless DC drive that lowers into the sand, collects regolith and raises clear | Front of the rover |
 | Dump bed and door with 24 V linear actuators | Empties collected sand onto the berm | Rear of the rover |
-| Two Luxonis OAK-D Pro cameras | Front and rear active stereo depth, colour video, hardware H.264 encoding and built-in IMU | Front and rear |
+| Two Luxonis OAK-D Pro cameras | Front and rear active stereo depth, colour video, hardware H.264 (compressed video) encoding and built-in IMU | Front and rear |
 | Ouster OS1-128 LiDAR | 360-degree 3D point cloud, surface reflectivity and 6-axis IMU | On the rover |
 | Latching E-stop and energy logger | Cuts battery power to all controllers and active subsystems, and records total energy. See [E-stop](rules.md#e-stop). | On the rover |
 | LiPo batteries | Drive, mechanism and compute power | On the rover |
@@ -69,7 +78,9 @@ flowchart LR
     nav -->|telemetry| comms
 ```
 
-Follow the loop from left to right. [Sensors](system/sensors.md) converts the physical environment into images, point clouds and inertial readings. [Perception](system/perception.md) uses those scans to mark boulders, craters and walls, while [Localisation](system/localisation.md) combines wheel odometry, the IMU, LiDAR scans and the beacon to estimate where the rover sits. [Navigation and mission](system/navigation-and-mission.md) combines the pose and hazard map to follow a safe route and sequence digging and dumping. Its commands enter [Teleop and rover control](system/teleop-and-control.md), where a command selector chooses between autonomy and the gamepad arriving through [Comms and mission control](system/comms.md). Comms returns compressed camera video and read-only telemetry to mission control.
+Follow the loop from left to right. [Sensors](system/sensors.md) converts the physical environment into images, point clouds and inertial readings. [Perception](system/perception.md) uses those scans to mark boulders, craters and walls, while [Localisation](system/localisation.md) combines wheel odometry, the IMU, LiDAR scans and the beacon to estimate where the rover sits.
+
+[Navigation and mission](system/navigation-and-mission.md) combines the pose and hazard map to follow a safe route and sequence digging and dumping. Its commands enter [Teleop and rover control](system/teleop-and-control.md), where a command selector chooses between autonomy and the gamepad arriving through [Comms and mission control](system/comms.md). Comms returns compressed camera video and read-only telemetry to mission control.
 
 ## Subsystems
 
@@ -90,7 +101,7 @@ Seven competition rules shape the architecture across every subsystem:
 - No hard-coded arena dimensions, and provisional wall sensing: the 2027 draft rulebook forbids using arena walls, while the organisers' 4 November email states that mapping the walls live as obstacles for autonomy and navigation is expected to be allowed in the final rulebook provided arena dimensions are not hard-coded. See [Navigation and sensing](rules.md#navigation-and-sensing) and [Organiser clarifications](rules.md#organiser-clarifications-provisional).
 - No GPS and no compasses: software reads gyroscope and accelerometer data only, and any magnetometer is switched off or ignored. See [Not allowed](rules.md#not-allowed).
 - 4,000 kbps average link limit: raw LiDAR point clouds stay on the Jetson, and cameras compress operator video to H.264 in hardware. See [Communications](rules.md#communications).
-- Onboard cameras earn points: using zero arena cameras scores 120 points, so front and rear OAK-D Pro feeds provide all operator views. See [Scoring](rules.md#scoring).
+- Onboard cameras earn points: using zero arena cameras scores up to 120 points (example weighting in the draft rulebook), so front and rear OAK-D Pro feeds provide all operator views. See [Scoring](rules.md#scoring).
 - Hands-free autonomy: during an autonomous attempt, nobody in mission control touches controls or sends orientation data or obstacle positions to the rover. See [Hands-free rules](rules.md#hands-free-rules).
 - Hardware E-stop isolation: one push disconnects batteries from all controllers and active subsystems, and resetting the button must never restart motion on its own. See [E-stop](rules.md#e-stop).
 - Mass, energy and time in the denominator: berm scores divide volume per minute by rover mass and by total energy used, rewarding low mass, low compute power and short cycle times. See [Scoring](rules.md#scoring).
