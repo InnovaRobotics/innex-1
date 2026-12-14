@@ -13,3 +13,15 @@
       refine: true
       sharpening: 0.25
       debug: false
+
+/oak_front/apriltag_node:
+  ros__parameters:
+    tag:
+      ids: [0]
+      frames: [beacon_tag_front]
+
+/oak_rear/apriltag_node:
+  ros__parameters:
+    tag:
+      ids: [0]
+      frames: [beacon_tag_rear]
