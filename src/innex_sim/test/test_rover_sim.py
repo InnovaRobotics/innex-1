@@ -68,8 +68,9 @@ def wait_for(condition, timeout, message):
 
 def echo_once(env, topic, field):
     def attempt():
-        result = subprocess.run(['ros2', 'topic', 'echo', '--once', '--field', field, topic],
-                                env=env, capture_output=True, text=True, timeout=CLI_TIMEOUT)
+        result = subprocess.run(
+            ['ros2', 'topic', 'echo', '--once', '--no-lost-messages', '--field', field, topic],
+            env=env, capture_output=True, text=True, timeout=CLI_TIMEOUT)
         return result if result.returncode == 0 else None
 
     return wait_for(attempt, SPAWN_TIMEOUT, f'no message on {topic}').stdout
