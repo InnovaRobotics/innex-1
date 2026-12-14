@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="joy"
+       default="true"
+       description="Start game_controller_node. Set false when innex_teleop is running." />
+
+  <node pkg="joy"
+        exec="game_controller_node"
+        name="game_controller_node"
+        if="$(var joy)">
+    <param name="autorepeat_rate" value="20.0" type="float" />
+  </node>
+
+  <node pkg="innex_ladder"
+        exec="ladder_controller"
+        name="ladder_controller"
+        output="screen" />
+
+  <node pkg="innex_ladder"
+        exec="fake_ladder"
+        name="fake_ladder"
+        output="screen">
+    <param from="$(find-pkg-share innex_ladder)/config/fake_ladder.yaml" />
+  </node>
+
+  <node pkg="innex_ladder"
+        exec="ladder_joy"
+        name="ladder_joy"
+        output="screen">
+    <param from="$(find-pkg-share innex_ladder)/config/ladder_joy.yaml" />
+  </node>
+</launch>
