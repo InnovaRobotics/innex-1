@@ -8,7 +8,7 @@
         exec="game_controller_node"
         name="game_controller_node"
         if="$(var joy)">
-    <param name="autorepeat_rate" value="20.0" type="double" />
+    <param name="autorepeat_rate" value="20.0" type="float" />
   </node>
 
   <node pkg="innex_ladder"

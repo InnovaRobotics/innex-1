@@ -9,6 +9,7 @@ from rclpy.node import Node
 from std_msgs.msg import Float32, String
 
 UPDATE_PERIOD_S = 0.1
+POSITION_TIMEOUT_S = 0.5
 VALID_COMMANDS = ('lower', 'raise', 'chain')
 
 
@@ -22,6 +23,7 @@ class LadderController(Node):
         self.command = None
         self.command_time = self.get_clock().now()
         self.position = 0.0
+        self.position_time = None
         self.ladder = LadderState.UP
         self.last_ladder = None
         self.last_chain = None
@@ -54,14 +56,21 @@ class LadderController(Node):
     def position_callback(self, msg):
         """Remember the latest position reported by the motor."""
         self.position = msg.data
+        self.position_time = self.get_clock().now()
 
     def update(self):
         """Decide, publish the drive words, then work out and publish state."""
         now = self.get_clock().now()
         age = (now - self.command_time).nanoseconds / 1e9
+        position_fresh = (
+            self.position_time is not None
+            and (now - self.position_time).nanoseconds / 1e9 <= POSITION_TIMEOUT_S
+        )
 
+        # Never authorise the chain if position feedback has stopped (Safety rule 5).
+        ladder_for_rules = self.ladder if position_fresh else LadderState.STOPPED
         ladder_drive, chain_drive = decide_drive(
-            self.command, age, self.ladder)
+            self.command, age, ladder_for_rules)
 
         if (self.command == 'chain' and age <= COMMAND_TIMEOUT_S
                 and chain_drive == 'stop'):
@@ -69,7 +78,9 @@ class LadderController(Node):
                 'Chain command ignored: ladder is not in position.',
                 throttle_duration_sec=1.0)
 
-        if ladder_drive == 'lower' and self.position < 1.0:
+        if not position_fresh:
+            self.ladder = LadderState.STOPPED
+        elif ladder_drive == 'lower' and self.position < 1.0:
             self.ladder = LadderState.LOWERING
         elif ladder_drive == 'raise' and self.position > 0.0:
             self.ladder = LadderState.RAISING
