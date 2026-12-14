@@ -1,6 +1,8 @@
 """A pretend motor that stands in for the real ladder motors."""
 
+from innex_ladder.qos import COMMAND_QOS
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Float32, String
 
@@ -29,9 +31,9 @@ class FakeLadder(Node):
         self.last_chain_running = False
 
         self.ladder_drive_subscription = self.create_subscription(
-            String, '/ladder/drive', self.ladder_drive_callback, 10)
+            String, '/ladder/drive', self.ladder_drive_callback, COMMAND_QOS)
         self.chain_drive_subscription = self.create_subscription(
-            String, '/chain/drive', self.chain_drive_callback, 10)
+            String, '/chain/drive', self.chain_drive_callback, COMMAND_QOS)
         self.position_publisher = self.create_publisher(
             Float32, '/ladder/position', 10)
 
@@ -86,7 +88,7 @@ def main(args=None):
     node = FakeLadder()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

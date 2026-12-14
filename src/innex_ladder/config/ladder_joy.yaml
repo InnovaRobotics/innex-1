@@ -1,4 +1,3 @@
-
 ladder_joy:
   ros__parameters:
     rb_button: 10

@@ -2,7 +2,9 @@
 
 from innex_ladder.ladder_logic import COMMAND_TIMEOUT_S, decide_drive
 from innex_ladder.ladder_rules import ChainState, LadderState
+from innex_ladder.qos import COMMAND_QOS
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Float32, String
 
@@ -14,7 +16,7 @@ class LadderController(Node):
     """Decides what to tell the motors, and reports the state."""
 
     def __init__(self):
-        """Set up the memory, the four topics and the timer."""
+        """Set up the memory, the topics and the timer."""
         super().__init__('ladder_controller')
 
         self.command = None
@@ -25,14 +27,14 @@ class LadderController(Node):
         self.last_chain = None
 
         self.command_subscription = self.create_subscription(
-            String, '/ladder/command', self.command_callback, 10)
+            String, '/ladder/command', self.command_callback, COMMAND_QOS)
         self.position_subscription = self.create_subscription(
             Float32, '/ladder/position', self.position_callback, 10)
 
         self.ladder_drive_publisher = self.create_publisher(
-            String, '/ladder/drive', 10)
+            String, '/ladder/drive', COMMAND_QOS)
         self.chain_drive_publisher = self.create_publisher(
-            String, '/chain/drive', 10)
+            String, '/chain/drive', COMMAND_QOS)
         self.ladder_state_publisher = self.create_publisher(
             String, '/ladder/state', 10)
         self.chain_state_publisher = self.create_publisher(
@@ -101,7 +103,7 @@ def main(args=None):
     node = LadderController()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
