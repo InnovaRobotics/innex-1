@@ -51,7 +51,7 @@ Notice the decision step at the bottom of the loop. Under the provisional 4 Nove
 
 Before starting an autonomous run, `mission_executive` verifies readiness once: `/odometry/local`, `/odometry/global`, and `/ouster/imu` are arriving at rate, the `map -> odom -> base_link` transform chain is fresh, pose covariance sits within threshold, and camera and LiDAR topics are active. Refusing to start when a check fails prevents missing transforms or silent sensors from masquerading as path-planning defects.
 
-During a run, loose sand or sensor shadows can still stall progress. A **recovery** is a short fallback action (clearing stale costmap cells, backing up 0.4 m, or pausing for a fresh scan) bounded by strict retry and time limits. Reaching those limits stops all motors and reports `FAILED` on `/mission/stage` so the operator can announce failure and resume manual control without draining the battery in a rut.
+During a run, loose sand or sensor shadows can still stall progress. A **recovery** is a short fallback action (clearing stale costmap cells locally around a blocked pose with Nav2's `ClearCostmapAroundPose` without wiping valid craters elsewhere, backing up 0.4 m, or pausing for a fresh scan) bounded by strict retry and time limits. Reaching those limits stops all motors and reports `FAILED` on `/mission/stage` so the operator can announce failure and resume manual control without draining the battery in a rut.
 
 ## Hands-free boundaries
 

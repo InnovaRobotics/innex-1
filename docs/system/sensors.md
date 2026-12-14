@@ -10,7 +10,7 @@ Sensors convert the physical arena into timestamped measurements that the rest o
 
 A raw distance or pixel array on its own is unusable on a moving rover. Every sensor message carries three pieces of metadata alongside its payload.
 
-The **timestamp** records the instant the sensor captured the physical scene. Suppose the rover turns at 0.4 rad/s while a LiDAR scan takes 250 ms to travel over Ethernet and receives a timestamp on arrival instead of capture: that quarter-second delay rotates every boulder in the scan by nearly 6 degrees, shifting a rock four metres away by 40 cm on the map.
+The **timestamp** records the instant the sensor captured the physical scene. Suppose the rover turns at 0.4 rad/s while a LiDAR scan takes 250 ms to travel over Ethernet and receives a timestamp on arrival instead of capture: that quarter-second delay rotates every boulder in the scan by nearly 6 degrees, shifting a rock four metres away by 40 cm on the map. On the OAK-D Pro cameras, `innex_video` derives every `Image`, `CameraInfo`, and `CompressedVideo` stamp from DepthAI's host-synced hardware capture clock (`frame.getTimestamp()` against `dai.Clock.now()`) and reads factory intrinsics from device EEPROM via `device.readCalibration()` instead of stamping on host callback arrival.
 
 The **frame** specifies where the sensor sits on the chassis and which way its axes point. `robot_state_publisher` broadcasts those offsets from the shared xacro model (see [Simulation](simulation.md)). If the front camera mounts 5 cm to the left of its URDF coordinates, every AprilTag fix and depth point carries that constant 5 cm offset.
 
@@ -42,7 +42,7 @@ Because inspection enforces a `0.75 m` stowed height limit ([Before we compete](
 
 Suppose a camera publishes 15 or 30 depth frames per second and CPU load briefly delays an obstacle detector. If the middleware buffers every missed frame and retransmits dropped packets in sequence, the detector processes two-second-old images while the rover rolls forward.
 
-In ROS 2 Jazzy, **quality of service (QoS)** profiles control how each topic trades delivery guarantees against latency. The standard sensor data profile uses best-effort reliability (dropping lost packets instead of waiting for retransmissions) and a queue depth of 5, discarding older frames once five newer ones arrive.
+In ROS 2 Jazzy, **quality of service (QoS)** profiles control how each topic trades delivery guarantees against latency. The standard sensor data profile uses best-effort reliability (dropping lost packets instead of waiting for retransmissions) and a queue depth of 5, discarding older frames once five newer ones arrive. One exception is large uncompressed local camera images (`1280x720` `bgr8`, `2.76 MB`), which Fast DDS splits into 64 kB UDP fragments where losing a single fragment discards the whole image; keeping those local Jetson RGB topics `RELIABLE` with `KEEP_LAST` depth 1 (paired with `apriltag_ros`'s `qos_profile: default`) avoids fragment drops while preventing stale frames from queuing.
 
 One mismatch causes silent connection failures: a best-effort publisher and a reliable subscriber do not connect, and ROS 2 prints no error in many command-line tools. Whenever a sensor topic delivers zero messages, inspect both ends with:
 
