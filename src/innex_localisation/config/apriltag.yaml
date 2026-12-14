@@ -1,0 +1,27 @@
+/**:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.20
+    max_hamming: 0
+    qos_profile: default
+    pose_estimation_method: pnp
+    detector:
+      threads: 2
+      decimate: 1.0
+      blur: 0.0
+      refine: true
+      sharpening: 0.25
+      debug: false
+
+/oak_front/apriltag_node:
+  ros__parameters:
+    tag:
+      ids: [0]
+      frames: [beacon_tag_front]
+
+/oak_rear/apriltag_node:
+  ros__parameters:
+    tag:
+      ids: [0]
+      frames: [beacon_tag_rear]
