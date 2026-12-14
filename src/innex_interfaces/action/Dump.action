@@ -1,0 +1,15 @@
+float32 hold_duration_s
+float32 max_duration_s
+bool enable_vibration
+---
+bool success
+string reason            # completed, timeout, canceled, estop
+float32 elapsed_s
+---
+uint8 STAGE_OPENING_DOOR=0
+uint8 STAGE_RAISING_BED=1
+uint8 STAGE_HOLDING=2
+uint8 STAGE_LOWERING_BED=3
+uint8 STAGE_CLOSING_DOOR=4
+uint8 stage
+float32 elapsed_s
