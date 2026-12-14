@@ -28,6 +28,7 @@
   <test_depend>foxglove_msgs</test_depend>
   <test_depend>innex_video</test_depend>
   <test_depend>nav_msgs</test_depend>
+  <test_depend>python3-yaml</test_depend>
   <test_depend>ros2launch</test_depend>
   <test_depend>ros2run</test_depend>
   <test_depend>ros2topic</test_depend>

@@ -35,9 +35,9 @@ ros2 launch innex_sim moon_yard.launch.xml x:=1.5 y:=3.0 yaw:=0.5
 
 The Gazebo `DiffDrive` system drives all six wheels as a skid steer. It limits the rover to 0.4 m/s and 0.8 rad/s. The limiter acts on changes in velocity, so speeding up forwards and slowing down in reverse are limited to 0.3 m/s², and slowing down forwards and speeding up in reverse to 0.5 m/s². Turning is limited to 0.6 rad/s². These are starting values until a wheel test on blocks measures the real rover.
 
-The wheels have dry friction with no slip compliance, so the rover holds its position on a slope and when it stands still. The friction coefficient is 1 in the rolling direction and 0.5 along the axle. A six-wheel skid steer drags its front and rear wheels sideways to turn, so `DiffDrive` uses a calibrated effective wheel separation (`0.717 m` against the `0.675 m` geometric track) to keep `/odom` yaw aligned with true heading.
+The wheels have dry friction with no slip compliance, so the rover holds its position on a slope and when it stands still. The friction coefficient is 1 in the rolling direction and 0.5 along the axle. A six-wheel skid steer drags its front and rear wheels sideways to turn, so `DiffDrive` uses a calibrated effective wheel separation (`0.717 m` against the `0.675 m` geometric track) to keep `/wheel/odom` yaw aligned with true heading.
 
-The `/odom` topic starts at zero where the rover spawns, so it's relative to the spawn pose, not the arena frame.
+The `/wheel/odom` topic starts at zero where the rover spawns, so it's relative to the spawn pose, not the arena frame. Pass `publish_sim_odom_tf:=false` when `ekf_local` owns the `odom` to `base_link` transform.
 
 Drive the rover with a game controller (`innex_teleop`), or from a keyboard in a second terminal with `ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -p frame_id:=base_link -p speed:=0.25 -p turn:=0.4`.
 
@@ -45,9 +45,11 @@ Drive the rover with a game controller (`innex_teleop`), or from a keyboard in a
 |---|---|---|---|
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | to `cmd_vel_watchdog` | Velocity command in `base_link`. |
 | `/cmd_vel_watchdog/cmd_vel` | `geometry_msgs/msg/TwistStamped` | to Gazebo | The commands that reach Gazebo. Only `cmd_vel_watchdog` publishes here. `ros_gz_bridge` keeps only the latest command. |
-| `/odom` | `nav_msgs/msg/Odometry` | from Gazebo | Wheel odometry in the `odom` frame. |
-| `/tf` | `tf2_msgs/msg/TFMessage` | from Gazebo | The `odom` to `base_link` transform. |
-| `/joint_states` | `sensor_msgs/msg/JointState` | from Gazebo | Wheel joint positions and velocities. |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | from Gazebo | Wheel odometry in the `odom` frame. |
+| `/tf` | `tf2_msgs/msg/TFMessage` | from Gazebo | The `odom` to `base_link` transform (when `publish_sim_odom_tf:=true`). |
+| `/joint_states` | `sensor_msgs/msg/JointState` | from Gazebo | Wheel and placeholder mechanism joint positions and velocities. |
+| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | from Gazebo | Simulated Ouster OS1-128 LiDAR point cloud in `os_sensor`. |
+| `/ouster/imu` | `sensor_msgs/msg/Imu` | from Gazebo | Simulated 6-axis Ouster IMU in `os_imu`. |
 | `/clock` | `rosgraph_msgs/msg/Clock` | from Gazebo | Simulation time. |
 
 `robot_state_publisher` publishes the transforms from `base_link` to the wheels, using the simulation clock.

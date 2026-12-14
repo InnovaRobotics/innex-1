@@ -15,7 +15,7 @@ import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import CameraInfo, Image, Imu, JointState, PointCloud2
 import struct
 from tf2_ros import Buffer, TransformListener
 
@@ -27,6 +27,9 @@ WHEEL_JOINTS = (
     'front_left_wheel_joint', 'front_right_wheel_joint',
     'middle_left_wheel_joint', 'middle_right_wheel_joint',
     'rear_left_wheel_joint', 'rear_right_wheel_joint',
+)
+MECHANISM_JOINTS = (
+    'ladder_lift_joint', 'dump_bed_joint', 'dump_door_joint',
 )
 COMMAND_RATE = 10.0
 FRONT_AXLE_X = 0.5385
@@ -80,7 +83,7 @@ def place_rover(env, x, y, z=0.05):
 
 
 def odom_yaw(env):
-    text = echo_once(env, '/odom', 'pose.pose.orientation')
+    text = echo_once(env, '/wheel/odom', 'pose.pose.orientation')
     z, w = (float(re.search(rf'^{axis}: (\S+)', text, re.MULTILINE).group(1)) for axis in 'zw')
     return 2.0 * math.atan2(z, w)
 
@@ -125,7 +128,7 @@ def sim(tmp_path_factory):
         env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         wait_for(lambda: read_pose(env), SPAWN_TIMEOUT, 'the rover did not spawn')
-        echo_once(env, '/odom', 'child_frame_id')
+        echo_once(env, '/wheel/odom', 'child_frame_id')
 
         def settled():
             first = read_pose(env)
@@ -156,10 +159,36 @@ def test_rover_settles_in_start_zone(sim):
     assert abs(pitch) < 0.05
 
 
-def test_joint_states_has_wheel_joints(sim):
-    names = echo_once(sim.env, '/joint_states', 'name')
-    for joint in WHEEL_JOINTS:
-        assert joint in names
+def test_joint_states_has_wheel_and_mechanism_joints(sim):
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_joint_state_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    states = []
+    node.create_subscription(JointState, '/joint_states', states.append, 10)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and not states:
+            executor.spin_once(timeout_sec=0.1)
+        assert states, 'no message on /joint_states'
+        positions = dict(zip(states[0].name, states[0].position))
+        for joint in WHEEL_JOINTS:
+            assert joint in positions
+        for joint in MECHANISM_JOINTS:
+            assert joint in positions
+            assert abs(positions[joint]) < 0.05, f'{joint} drifted to {positions[joint]:.3f} rad'
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
+
+
+def test_wheel_odom_frames(sim):
+    frame_id = echo_once(sim.env, '/wheel/odom', 'header.frame_id').splitlines()[0].strip()
+    child_frame_id = echo_once(sim.env, '/wheel/odom', 'child_frame_id').splitlines()[0].strip()
+    assert frame_id == 'odom'
+    assert child_frame_id == 'base_link'
 
 
 def test_front_camera_publishes(sim):
@@ -172,6 +201,88 @@ def test_rear_camera_publishes(sim):
     topic = '/oak_rear/rgb/image_raw'
     frame_id = echo_once(sim.env, topic, 'header.frame_id').splitlines()[0].strip()
     assert frame_id == 'oak_rear_rgb_camera_optical_frame'
+
+
+def test_oak_depth_publishes_without_points(sim):
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_depth_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    depth_images = {}
+    depth_infos = {}
+    rgb_infos = {}
+    for role in ('front', 'rear'):
+        node.create_subscription(
+            Image, f'/oak_{role}/depth/image_raw',
+            lambda msg, r=role: depth_images.setdefault(r, msg), 1)
+        node.create_subscription(
+            CameraInfo, f'/oak_{role}/depth/camera_info',
+            lambda msg, r=role: depth_infos.setdefault(r, msg), 1)
+        node.create_subscription(
+            CameraInfo, f'/oak_{role}/rgb/camera_info',
+            lambda msg, r=role: rgb_infos.setdefault(r, msg), 1)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and (
+            len(depth_images) < 2 or len(depth_infos) < 2 or len(rgb_infos) < 2
+        ):
+            executor.spin_once(timeout_sec=0.1)
+        assert set(depth_images) == {'front', 'rear'}, f'missing depth images: {set(depth_images)}'
+        assert set(depth_infos) == {'front', 'rear'}, f'missing depth camera_info: {set(depth_infos)}'
+        assert set(rgb_infos) == {'front', 'rear'}, f'missing rgb camera_info: {set(rgb_infos)}'
+        for role in ('front', 'rear'):
+            expected_frame = f'oak_{role}_rgb_camera_optical_frame'
+            img = depth_images[role]
+            assert img.header.frame_id == expected_frame
+            assert img.encoding == '32FC1'
+            assert img.width == 864 and img.height == 480
+            samples = [
+                struct.unpack_from('<f', img.data, i)[0]
+                for i in range(0, len(img.data), 4 * 97)
+            ]
+            finite = [d for d in samples if math.isfinite(d) and d > 0.0]
+            assert finite, f'oak_{role} depth image had no finite positive depths'
+
+            for info in (depth_infos[role], rgb_infos[role]):
+                assert info.header.frame_id == expected_frame
+                assert info.width == 864 and info.height == 480
+                assert info.k[0] > 0.0
+
+        topics = {name for name, _ in node.get_topic_names_and_types()}
+        assert '/oak_front/points' not in topics
+        assert '/oak_rear/points' not in topics
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
+
+
+def test_ouster_imu_publishes(sim):
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_imu_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    messages = []
+    node.create_subscription(Imu, '/ouster/imu', messages.append, qos_profile_sensor_data)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and not messages:
+            executor.spin_once(timeout_sec=0.1)
+        assert messages, 'no message on /ouster/imu'
+        imu = messages[0]
+        assert imu.header.frame_id == 'os_imu'
+        assert math.isfinite(imu.angular_velocity.z)
+        assert 7.0 < imu.linear_acceleration.z < 12.0
+
+        topics_and_types = node.get_topic_names_and_types()
+        for name, types in topics_and_types:
+            assert 'sensor_msgs/msg/MagneticField' not in types, f'unexpected magnetometer topic {name}'
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
 
 
 def test_front_and_rear_video_publish_h264_keyframes(sim):
@@ -244,11 +355,21 @@ def test_odom_to_base_link_transform(sim):
     executor.add_node(node)
     buffer = Buffer()
     TransformListener(buffer, node, spin_thread=False)
+    required_frames = (
+        ('odom', 'base_link'),
+        ('base_link', 'os_imu'),
+        ('base_link', 'bucket_ladder_link'),
+        ('base_link', 'dump_bed_link'),
+        ('base_link', 'dump_door_link'),
+    )
     try:
         deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not buffer.can_transform('odom', 'base_link', Time()):
+        while time.monotonic() < deadline and not all(
+            buffer.can_transform(parent, child, Time()) for parent, child in required_frames
+        ):
             executor.spin_once(timeout_sec=0.1)
-        assert buffer.can_transform('odom', 'base_link', Time())
+        for parent, child in required_frames:
+            assert buffer.can_transform(parent, child, Time()), f'missing TF {parent} -> {child}'
     finally:
         executor.shutdown()
         node.destroy_node()
@@ -273,7 +394,7 @@ def test_rover_stops_when_commands_stop(sim):
     executor.add_node(node)
     odometry = []
     node.create_subscription(
-        Odometry, '/odom',
+        Odometry, '/wheel/odom',
         lambda message: odometry.append((time.monotonic(), message.twist.twist.linear.x,
                                          message.pose.pose.position)), 10)
 
