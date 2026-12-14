@@ -15,6 +15,7 @@ import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo, Image, Imu, JointState, PointCloud2
 import struct
 from tf2_ros import Buffer, TransformListener
@@ -92,26 +93,51 @@ def angle_between(start, end):
     return (end - start + math.pi) % (2.0 * math.pi) - math.pi
 
 
-def drive(env, linear_x, duration, angular_z=0.0):
+def drive(env, linear_x, duration, angular_z=0.0, settle=0.0):
     context = rclpy.Context()
     rclpy.init(context=context, domain_id=int(env['ROS_DOMAIN_ID']))
     node = rclpy.create_node('test_driver', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    sim_now = [None]
+    node.create_subscription(
+        Clock, '/clock',
+        lambda msg: sim_now.__setitem__(0, msg.clock.sec + msg.clock.nanosec * 1e-9), 10)
     publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
     command = TwistStamped()
     command.header.frame_id = 'base_link'
+
+    def wait_for_clock():
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while sim_now[0] is None and time.monotonic() < deadline:
+            executor.spin_once(timeout_sec=0.05)
+        assert sim_now[0] is not None, 'no message on /clock'
+        return sim_now[0]
+
     try:
         wait_for(publisher.get_subscription_count, SPAWN_TIMEOUT, 'nothing subscribed to /cmd_vel')
+        start = wait_for_clock()
         command.twist.linear.x = linear_x
         command.twist.angular.z = angular_z
-        deadline = time.monotonic() + duration
-        while time.monotonic() < deadline:
-            publisher.publish(command)
-            time.sleep(1.0 / COMMAND_RATE)
+        next_pub = 0.0
+        wall_deadline = time.monotonic() + SPAWN_TIMEOUT
+        while sim_now[0] - start < duration and time.monotonic() < wall_deadline:
+            if time.monotonic() >= next_pub:
+                publisher.publish(command)
+                next_pub = time.monotonic() + 1.0 / COMMAND_RATE
+            executor.spin_once(timeout_sec=0.02)
     finally:
         command.twist.linear.x = 0.0
         command.twist.angular.z = 0.0
         publisher.publish(command)
-        time.sleep(1.0 / COMMAND_RATE)
+        if settle > 0.0 and sim_now[0] is not None:
+            stop_at = sim_now[0]
+            wall_deadline = time.monotonic() + SPAWN_TIMEOUT
+            while sim_now[0] - stop_at < settle and time.monotonic() < wall_deadline:
+                executor.spin_once(timeout_sec=0.02)
+        else:
+            time.sleep(1.0 / COMMAND_RATE)
+        executor.shutdown()
         node.destroy_node()
         rclpy.shutdown(context=context)
 
@@ -185,10 +211,24 @@ def test_joint_states_has_wheel_and_mechanism_joints(sim):
 
 
 def test_wheel_odom_frames(sim):
-    frame_id = echo_once(sim.env, '/wheel/odom', 'header.frame_id').splitlines()[0].strip()
-    child_frame_id = echo_once(sim.env, '/wheel/odom', 'child_frame_id').splitlines()[0].strip()
-    assert frame_id == 'odom'
-    assert child_frame_id == 'base_link'
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_wheel_odom_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    messages = []
+    node.create_subscription(Odometry, '/wheel/odom', messages.append, 10)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and not messages:
+            executor.spin_once(timeout_sec=0.1)
+        assert messages, 'no message on /wheel/odom'
+        assert messages[0].header.frame_id == 'odom'
+        assert messages[0].child_frame_id == 'base_link'
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
 
 
 def test_front_camera_publishes(sim):
@@ -378,8 +418,7 @@ def test_odom_to_base_link_transform(sim):
 
 def test_rover_drives_forward(sim):
     start = read_pose(sim.env)
-    drive(sim.env, 0.25, 2.5)
-    time.sleep(1.5)
+    drive(sim.env, 0.25, 2.5, settle=1.5)
     end = read_pose(sim.env)
     assert 0.45 <= end[0] - start[0] <= 0.72
     assert abs(end[1] - start[1]) < 0.1
@@ -443,8 +482,7 @@ def test_rover_turns_as_far_as_its_odometry_says(sim):
     place_rover(sim.env, *OPEN_GROUND)
     time.sleep(2.0)
     truth_start, odom_start = read_pose(sim.env)[5], odom_yaw(sim.env)
-    drive(sim.env, 0.0, 4.0, angular_z=0.4)
-    time.sleep(2.0)
+    drive(sim.env, 0.0, 4.0, angular_z=0.4, settle=2.0)
     truth = angle_between(truth_start, read_pose(sim.env)[5])
     odom = angle_between(odom_start, odom_yaw(sim.env))
     assert odom > 0.5
