@@ -37,6 +37,26 @@
       </inertial>
     </link>
 
+    <!-- IMU frame matching ouster_ros naming (6-axis only, no magnetometer) -->
+    <joint name="${prefix}_imu_joint" type="fixed">
+      <parent link="${prefix}"/>
+      <child link="os_imu"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <link name="os_imu"/>
+
+    <!-- Gazebo Harmonic 6-axis IMU Sensor -->
+    <gazebo reference="${prefix}">
+      <sensor name="os_imu" type="imu">
+        <gz_frame_id>os_imu</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+        <visualize>false</visualize>
+        <topic>${topic}/imu</topic>
+      </sensor>
+    </gazebo>
+
     <!-- Gazebo Harmonic GPU LiDAR Sensor -->
     <xacro:if value="${sim_lidar}">
       <gazebo reference="${prefix}">

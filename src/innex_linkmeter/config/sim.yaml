@@ -6,7 +6,7 @@ link_meter:
       - /oak_rear/rgb/image_raw
       - /oak_rear/rgb/camera_info
       - /ouster/points
-      - /odom
+      - /wheel/odom
       - /tf
       - /joint_states
     limit_kbps: 3600.0

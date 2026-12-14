@@ -56,6 +56,30 @@
       <odom_publish_frequency>50</odom_publish_frequency>
     </plugin>
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>ladder_lift_joint</joint_name>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>5.0</p_gain>
+      <cmd_max>0.5</cmd_max>
+      <cmd_min>-0.5</cmd_min>
+      <initial_position>0.0</initial_position>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>dump_bed_joint</joint_name>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>5.0</p_gain>
+      <cmd_max>0.5</cmd_max>
+      <cmd_min>-0.5</cmd_min>
+      <initial_position>0.0</initial_position>
+    </plugin>
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>dump_door_joint</joint_name>
+      <use_velocity_commands>true</use_velocity_commands>
+      <p_gain>5.0</p_gain>
+      <cmd_max>1.0</cmd_max>
+      <cmd_min>-1.0</cmd_min>
+      <initial_position>0.0</initial_position>
+    </plugin>
   </gazebo>
 
 </robot>

@@ -1,0 +1,15 @@
+float32 max_duration_s
+float32 drive_speed_mps
+float32 chain_duty
+---
+bool success
+string reason            # completed, timeout, stalled, canceled, estop
+float32 elapsed_s
+---
+uint8 STAGE_LOWERING=0
+uint8 STAGE_DIGGING=1
+uint8 STAGE_RAISING=2
+uint8 STAGE_RECOVERING=3
+uint8 stage
+float32 elapsed_s
+uint8 stall_count

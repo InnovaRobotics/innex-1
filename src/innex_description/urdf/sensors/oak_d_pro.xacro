@@ -54,15 +54,15 @@
 
     <link name="${prefix}_rgb_camera_optical_frame"/>
 
-    <!-- Gazebo Harmonic Camera Sensor -->
+    <!-- Gazebo Harmonic RGB-D Camera Sensor -->
     <xacro:if value="${sim_cameras}">
       <gazebo reference="${prefix}_frame">
-        <sensor name="${prefix}" type="camera">
+        <sensor name="${prefix}" type="rgbd_camera">
           <gz_frame_id>${prefix}_frame</gz_frame_id>
           <always_on>1</always_on>
           <update_rate>${rate}</update_rate>
           <visualize>true</visualize>
-          <topic>${actual_topic_prefix}/image_raw</topic>
+          <topic>${actual_topic_prefix}</topic>
           <camera>
             <horizontal_fov>${horizontal_fov}</horizontal_fov>
             <image>
@@ -74,8 +74,13 @@
               <near>0.1</near>
               <far>30.0</far>
             </clip>
+            <depth_camera>
+              <clip>
+                <near>0.2</near>
+                <far>10.0</far>
+              </clip>
+            </depth_camera>
             <optical_frame_id>${prefix}_rgb_camera_optical_frame</optical_frame_id>
-            <camera_info_topic>${actual_topic_prefix}/camera_info</camera_info_topic>
           </camera>
         </sensor>
       </gazebo>

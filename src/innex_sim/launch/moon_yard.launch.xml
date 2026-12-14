@@ -9,6 +9,9 @@
   <arg name="lidar"
        default="true"
        description="Start the simulated Ouster LiDAR sensor." />
+  <arg name="publish_sim_odom_tf"
+       default="true"
+       description="Bridge Gazebo DiffDrive odom to base_link TF. Set false when ekf_local runs." />
   <arg name="x"
        default="1.0"
        description="Rover spawn x in the arena frame, in metres." />
@@ -33,6 +36,11 @@
 
   <node pkg="ros_gz_bridge" exec="parameter_bridge" output="screen" on_exit="shutdown">
     <param name="config_file" value="$(find-pkg-share innex_sim)/config/bridge.yaml" />
+  </node>
+
+  <node pkg="ros_gz_bridge" exec="parameter_bridge" name="odom_tf_bridge"
+        if="$(var publish_sim_odom_tf)" output="screen">
+    <param name="config_file" value="$(find-pkg-share innex_sim)/config/bridge_odom_tf.yaml" />
   </node>
 
   <include file="$(find-pkg-share innex_description)/launch/description.launch.xml">

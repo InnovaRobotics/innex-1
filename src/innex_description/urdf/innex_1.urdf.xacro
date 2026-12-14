@@ -23,7 +23,10 @@
   <xacro:property name="track" value="0.675"/>
 
   <!-- will get proper masses when rover is weighed -->
-  <xacro:property name="chassis_mass" value="51.0"/>
+  <xacro:property name="chassis_mass" value="47.5"/>
+  <xacro:property name="ladder_mass" value="2.0"/>
+  <xacro:property name="dump_bed_mass" value="1.0"/>
+  <xacro:property name="dump_door_mass" value="0.5"/>
   <xacro:property name="wheel_mass" value="1.14"/>
 
   <material name="carbon">
@@ -97,7 +100,7 @@
   <xacro:macro name="ladder_bucket" params="idx s_pos">
     <xacro:property name="ladder_angle" value="${36 * pi / 180}"/>
     <visual name="ladder_bucket_${idx}">
-      <origin xyz="${0.37 + s_pos * cos(ladder_angle) + 0.056 * sin(ladder_angle)} 0 ${-0.02 - s_pos * sin(ladder_angle) + 0.056 * cos(ladder_angle)}" rpy="0 ${ladder_angle} 0"/>
+      <origin xyz="${0.31 + s_pos * cos(ladder_angle) + 0.056 * sin(ladder_angle)} 0 ${-0.22 - s_pos * sin(ladder_angle) + 0.056 * cos(ladder_angle)}" rpy="0 ${ladder_angle} 0"/>
       <geometry>
         <box size="0.042 ${ladder_width - 0.006} 0.032"/>
       </geometry>
@@ -172,24 +175,6 @@
     <xacro:rounded_cross_edge edge_name="front_bottom" x_sign="1" z_sign="-1"/>
     <xacro:rounded_cross_edge edge_name="rear_top" x_sign="-1" z_sign="1"/>
     <xacro:rounded_cross_edge edge_name="rear_bottom" x_sign="-1" z_sign="-1"/>
-    <visual name="dump_bed">
-      <origin xyz="-0.19 0 -0.14" rpy="0 ${-10.62 * pi / 180} 0"/>
-      <geometry>
-        <box size="0.640 0.324 0.110"/>
-      </geometry>
-      <material name="bed"/>
-    </visual>
-    <visual name="bucket_ladder">
-      <origin xyz="0.37 0 -0.02" rpy="0 ${36 * pi / 180} 0"/>
-      <geometry>
-        <box size="0.760 ${ladder_width} 0.085"/>
-      </geometry>
-      <material name="panel"/>
-    </visual>
-    <xacro:ladder_bucket idx="0" s_pos="-0.24"/>
-    <xacro:ladder_bucket idx="1" s_pos="-0.08"/>
-    <xacro:ladder_bucket idx="2" s_pos="0.08"/>
-    <xacro:ladder_bucket idx="3" s_pos="0.24"/>
     <xacro:lidar_strut strut_name="fl" x_sign="1" y_sign="1"/>
     <xacro:lidar_strut strut_name="fr" x_sign="1" y_sign="-1"/>
     <xacro:lidar_strut strut_name="rl" x_sign="-1" y_sign="1"/>
@@ -223,6 +208,80 @@
       <origin xyz="0 0 -0.08"/>
       <mass value="${chassis_mass}"/>
       <xacro:box_inertia mass="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+    </inertial>
+  </link>
+
+  <!-- Placeholder movable mechanism joints (replaced once final CAD lands) -->
+  <joint name="ladder_lift_joint" type="revolute">
+    <parent link="chassis"/>
+    <child link="bucket_ladder_link"/>
+    <origin xyz="0.06 0 0.20" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.0" upper="0.6" effort="50.0" velocity="0.5"/>
+  </joint>
+
+  <link name="bucket_ladder_link">
+    <visual name="bucket_ladder">
+      <origin xyz="0.31 0 -0.22" rpy="0 ${36 * pi / 180} 0"/>
+      <geometry>
+        <box size="0.760 ${ladder_width} 0.085"/>
+      </geometry>
+      <material name="panel"/>
+    </visual>
+    <xacro:ladder_bucket idx="0" s_pos="-0.24"/>
+    <xacro:ladder_bucket idx="1" s_pos="-0.08"/>
+    <xacro:ladder_bucket idx="2" s_pos="0.08"/>
+    <xacro:ladder_bucket idx="3" s_pos="0.24"/>
+    <inertial>
+      <origin xyz="0.31 0 -0.22" rpy="0 ${36 * pi / 180} 0"/>
+      <mass value="${ladder_mass}"/>
+      <xacro:box_inertia mass="${ladder_mass}" x="0.760" y="${ladder_width}" z="0.085"/>
+    </inertial>
+  </link>
+
+  <joint name="dump_bed_joint" type="revolute">
+    <parent link="chassis"/>
+    <child link="dump_bed_link"/>
+    <origin xyz="-0.51 0 -0.20" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.0" upper="0.8" effort="50.0" velocity="0.5"/>
+  </joint>
+
+  <link name="dump_bed_link">
+    <visual name="dump_bed">
+      <origin xyz="0.32 0 0.06" rpy="0 ${-10.62 * pi / 180} 0"/>
+      <geometry>
+        <box size="0.640 0.324 0.110"/>
+      </geometry>
+      <material name="bed"/>
+    </visual>
+    <inertial>
+      <origin xyz="0.32 0 0.06" rpy="0 ${-10.62 * pi / 180} 0"/>
+      <mass value="${dump_bed_mass}"/>
+      <xacro:box_inertia mass="${dump_bed_mass}" x="0.640" y="0.324" z="0.110"/>
+    </inertial>
+  </link>
+
+  <joint name="dump_door_joint" type="revolute">
+    <parent link="dump_bed_link"/>
+    <child link="dump_door_link"/>
+    <origin xyz="0.0 0 0.06" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0.0" upper="1.57" effort="20.0" velocity="1.0"/>
+  </joint>
+
+  <link name="dump_door_link">
+    <visual name="dump_door">
+      <origin xyz="0 0 -0.055"/>
+      <geometry>
+        <box size="0.015 0.324 0.110"/>
+      </geometry>
+      <material name="panel"/>
+    </visual>
+    <inertial>
+      <origin xyz="0 0 -0.055"/>
+      <mass value="${dump_door_mass}"/>
+      <xacro:box_inertia mass="${dump_door_mass}" x="0.015" y="0.324" z="0.110"/>
     </inertial>
   </link>
 

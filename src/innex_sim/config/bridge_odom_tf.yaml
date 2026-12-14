@@ -1,0 +1,5 @@
+- ros_topic_name: /tf
+  gz_topic_name: /model/innex_1/tf
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: gz.msgs.Pose_V
+  direction: GZ_TO_ROS

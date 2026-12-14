@@ -109,10 +109,10 @@ def test_oak_d_pro_cameras(robot):
 
         sensor = robot.find(f'gazebo[@reference="{prefix}_frame"]/sensor[@name="{prefix}"]')
         assert sensor is not None
-        assert sensor.get('type') == 'camera'
-        assert sensor.find('topic').text == f'{prefix}/image_raw'
+        assert sensor.get('type') == 'rgbd_camera'
+        assert sensor.find('topic').text == prefix
         assert sensor.find('camera/optical_frame_id').text == f'{prefix}_rgb_camera_optical_frame'
-        assert sensor.find('camera/camera_info_topic').text == f'{prefix}/camera_info'
+        assert sensor.find('camera/depth_camera/clip/near') is not None
 
 
 def test_ouster_os1_lidar(robot):
@@ -120,8 +120,13 @@ def test_ouster_os1_lidar(robot):
     joints = {joint.get('name'): joint for joint in robot.findall('joint')}
 
     assert 'os_sensor' in links
+    assert 'os_imu' in links
     assert 'os_lidar' not in links
     assert 'os_sensor_lidar_joint' not in joints
+
+    imu_joint = joints['os_sensor_imu_joint']
+    assert imu_joint.find('parent').get('link') == 'os_sensor'
+    assert imu_joint.find('child').get('link') == 'os_imu'
 
     sensor_joint = joints['os_sensor_joint']
     assert sensor_joint.find('parent').get('link') == 'chassis'
@@ -152,12 +157,36 @@ def test_ouster_os1_lidar(robot):
     assert int(sensor.find('lidar/scan/vertical/samples').text) == 128
     assert int(sensor.find('lidar/scan/horizontal/samples').text) == 512
 
+    imu = robot.find('gazebo[@reference="os_sensor"]/sensor[@name="os_imu"]')
+    assert imu is not None
+    assert imu.get('type') == 'imu'
+    assert imu.find('topic').text == 'ouster/imu'
+    assert imu.find('gz_frame_id').text == 'os_imu'
+    assert not robot.findall('.//sensor[@type="magnetometer"]')
+
+
+def test_mechanism_placeholder_joints(robot):
+    joints = {joint.get('name'): joint for joint in robot.findall('joint')}
+    expected = {'ladder_lift_joint', 'dump_bed_joint', 'dump_door_joint'}
+    for name in expected:
+        joint = joints[name]
+        assert joint.get('type') == 'revolute'
+        limit = joint.find('limit')
+        assert float(limit.get('lower')) < float(limit.get('upper'))
+
+    controllers = robot.findall(
+        'gazebo/plugin[@name="gz::sim::systems::JointPositionController"]')
+    assert {plugin.find('joint_name').text for plugin in controllers} == expected
+    for plugin in controllers:
+        assert float(plugin.find('initial_position').text) == pytest.approx(0.0)
+
 
 def test_oak_d_pro_sensors_can_be_disabled():
     urdf = xacro.process_file(
         str(URDF_XACRO), mappings={'sim_cameras': 'false'}).toxml()
     robot = ET.fromstring(urdf)
 
+    assert not robot.findall('gazebo/sensor[@type="rgbd_camera"]')
     assert not robot.findall('gazebo/sensor[@type="camera"]')
 
 
@@ -168,3 +197,4 @@ def test_ouster_lidar_sensor_can_be_disabled():
 
     assert 'os_sensor' in {link.get('name') for link in robot.findall('link')}
     assert not robot.findall('gazebo/sensor[@type="gpu_lidar"]')
+    assert robot.find('gazebo[@reference="os_sensor"]/sensor[@name="os_imu"]') is not None
