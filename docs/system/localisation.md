@@ -38,7 +38,7 @@ INNEX-1 reads the Ouster OS1-128's magnetometer-free 6-axis IMU directly (see [C
 
 ### LiDAR odometry
 
-To track motion without relying on wheel grip, `kiss_icp` compares consecutive Ouster OS1-128 point clouds captured 100 ms apart and aligns the rigid wooden pit walls between them using **iterative closest point (ICP)**. The translation and rotation required to lock the walls together gives the rover's motion over that interval, independent of tyre slip and without hard-coding arena dimensions.
+To track motion without relying on wheel grip, `kiss_icp` compares consecutive Ouster OS1-128 point clouds captured 100 ms apart and aligns the rigid wooden pit walls between them using **iterative closest point (ICP)**. The translation and rotation required to lock the walls together gives the rover's motion over that interval, independent of tyre slip and without hard-coding arena dimensions. Because `kiss_icp` publishes poses on `kiss/odometry` (remapped to `/lidar/odom`) with an empty zero `twist` field, both EKF nodes differentiate consecutive poses (`odom1_differential: true`) and apply a Mahalanobis outlier gate (`odom1_pose_rejection_threshold`) so dust-induced scan jumps cannot corrupt the estimate.
 
 Two limits remain: small alignment errors accumulate over long drives, and a rectangular pit looks identical when rotated 180 degrees, so wall scans alone cannot tell the start end from the excavation end.
 
@@ -46,7 +46,7 @@ Two limits remain: small alignment errors accumulate over long drives, and a rec
 
 To orient the rover to the arena zones and cancel long-term drift, localisation uses one fixed external reference: the beacon mounted on the frame near the start zone, facing the construction zone.
 
-Markers of known physical size, called **fiducials**, sit on that single flat beacon face. Because an AprilTag detector knows the exact width of the printed black-and-white square, the tag's apparent size and perspective tilt in a camera image give the 3D distance and angle from the lens to the beacon. Retroreflective strips on the same face provide high-intensity returns for the Ouster LiDAR as well.
+Markers of known physical size, called **fiducials**, sit on that single flat beacon face. Because an AprilTag detector knows the exact width of the printed black-and-white square, the tag's apparent size and perspective tilt in a camera image give the 3D distance and angle from the lens to the beacon. A single flat square tag suffers planar PnP perspective ambiguity at shallow angles or long range, which can flip estimated yaw between frames; arranging multiple `36h11` markers as a rigid bundle (`tag_bundles`) eliminates that flip, while per-camera child frame names (`beacon_tag_front`, `beacon_tag_rear`) keep front and rear detections from colliding on `/tf`. Retroreflective strips on the same face provide high-intensity returns for the Ouster LiDAR as well.
 
 Camera AprilTag detections lose accuracy at the far end of the pit: from the centre of the excavation zone, the beacon sits roughly 6.6 m away at about 71 degrees off its face normal, where flat tags appear narrow. Combining local wheel-plus-IMU motion, global beacon sightings near the start and construction zones, and slip-free LiDAR wall odometry covers the whole arena while keeping a working fallback if wall rules change.
 
@@ -95,7 +95,7 @@ flowchart LR
     update --> predict
 ```
 
-Because turning introduces sine and cosine terms (`d * cos(theta)`, `d * sin(theta)`), an **extended Kalman filter (EKF)** linearises around the current pose on each tick. INNEX-1 runs two `robot_localization` `ekf_node` instances: `ekf_local` (`world_frame: odom`) fuses continuous wheel, IMU, and LiDAR velocities into `odom -> base_link`, and `ekf_global` (`world_frame: map`) adds `/localisation/beacon_pose` to publish `map -> odom`.
+Because turning introduces sine and cosine terms (`d * cos(theta)`, `d * sin(theta)`), an **extended Kalman filter (EKF)** linearises around the current pose on each tick. INNEX-1 runs two `robot_localization` `ekf_node` instances: `ekf_local` (`world_frame: odom`) fuses wheel speed, IMU yaw rate, and differential `kiss_icp` pose deltas (`odom1_differential: true`) into `odom -> base_link`, and `ekf_global` (`world_frame: map`) adds `/localisation/beacon_pose` (`pose0`) to publish `map -> odom`. Because an EKF linearised at zero yaw behaves poorly when the rover starts facing up to 180 degrees away, `beacon_pose_node` waits for a multi-frame consensus beacon fix, calls `ekf_global`'s `/set_pose` service once to seed the initial pose, and then streams `/localisation/beacon_pose` behind `pose0_rejection_threshold`.
 
 ## Failure modes
 

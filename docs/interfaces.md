@@ -62,10 +62,10 @@ flowchart LR
     oak -->|"10 Hz depth"| haz
     ekfs -->|"TF + /odometry/*"| nav
     haz -->|"/perception/*"| nav
-    nav -->|"/cmd_vel/auto"| mux
+    nav -->|"/cmd_vel/nav"| mux
     miss -->|"/navigate_to_pose"| nav
     miss -->|"/excavate, /dump"| mech
-    mech -->|"/mechanism_cmd/auto"| mux
+    mech -->|"/cmd_vel/excavate, /mechanism_cmd/auto"| mux
     oak -->|"H.264 video"| fb
     ekfs -->|"/odometry/global, /tf"| fb
     nav -->|"1 Hz costmap"| fb
@@ -82,7 +82,8 @@ This boundary connects teleop and autonomy to the physical rover (`innex_drive_b
 ```mermaid
 flowchart LR
     teleop["innex_teleop"] -->|"/cmd_vel/teleop"| mux["command_mux<br/>(autonomy_mode: false/true)"]
-    auto_vel["Nav2 / Excavate"] -->|"/cmd_vel/auto"| mux
+    nav_vel["Nav2 velocity_smoother"] -->|"/cmd_vel/nav"| mux
+    exc_vel["mechanism_actions (/excavate)"] -->|"/cmd_vel/excavate"| mux
     teleop_m["Manual mechanism teleop"] -->|"/mechanism_cmd/teleop"| mux
     actions["mechanism_actions<br/>(/excavate, /dump)"] -->|"/mechanism_cmd/auto"| mux
     launcher["Laptop launcher"] -->|"/autonomy_mode (SetBool)"| mux
@@ -96,21 +97,22 @@ flowchart LR
     bridge -->|"/mechanism_state"| actions
 ```
 
-`command_mux` is a single ~60-line node on the Jetson with one boolean state, `autonomy_mode`, which starts `false` (teleop). It has no external dependencies on separate safety or status nodes.
+`command_mux` is a single ~80-line node on the Jetson with one boolean mode, `autonomy_mode`, which starts `false` (teleop). It enforces [Safety rule 4](../REVIEW.md#safety) so every velocity topic has one publisher and only one source reaches `/cmd_vel` at any instant:
 
-- When `autonomy_mode` is `false`, `command_mux` forwards `/cmd_vel/teleop` to `/cmd_vel` and `/mechanism_cmd/teleop` to `/mechanism_cmd`, and ignores both `auto` topics.
-- When `autonomy_mode` is `true`, `command_mux` forwards `/cmd_vel/auto` to `/cmd_vel` and `/mechanism_cmd/auto` to `/mechanism_cmd`, and ignores both `teleop` topics to enforce [Hands-free rules](rules.md#hands-free-rules).
-- On every transition of `autonomy_mode`, `command_mux` immediately publishes a zero `TwistStamped` on `/cmd_vel` and a zero `MechanismCommand` on `/mechanism_cmd`.
-- During pure teleop development (before any autonomy node publishes), `innex_teleop` can continue publishing directly to `/cmd_vel`; `command_mux` slots in once a second publisher exists.
+- When `autonomy_mode` is `false`, `command_mux` forwards `/cmd_vel/teleop` to `/cmd_vel` and `/mechanism_cmd/teleop` to `/mechanism_cmd`, and ignores `/cmd_vel/nav`, `/cmd_vel/excavate`, and `/mechanism_cmd/auto`.
+- When `autonomy_mode` is `true`, `command_mux` ignores both `teleop` topics to enforce [Hands-free rules](rules.md#hands-free-rules), forwards `/mechanism_cmd/auto` to `/mechanism_cmd`, and selects one autonomous drive source for `/cmd_vel`: `/cmd_vel/excavate` while an `/excavate` Action is actively streaming creep commands (within a 500 ms activity window) and `/cmd_vel/nav` otherwise.
+- On every transition of `autonomy_mode` or active drive source, `command_mux` immediately publishes a zero `TwistStamped` on `/cmd_vel` and a zero `MechanismCommand` on `/mechanism_cmd`.
+- During pure teleop development (before any autonomy node publishes), `innex_teleop` can continue publishing directly to `/cmd_vel`; `command_mux` slots in once a second drive producer is added.
 
-`command_mux` is the sole publisher on `/cmd_vel` and `/mechanism_cmd` whenever autonomy is enabled (`ros2 topic info /cmd_vel -v` reports one publisher).
+`command_mux` is the sole publisher on `/cmd_vel` and `/mechanism_cmd` whenever autonomy is enabled (`ros2 topic info /cmd_vel -v`, `/cmd_vel/nav`, and `/cmd_vel/excavate` each report one publisher).
 
 ### Topics and services
 
 | Interface | ROS type | Producer | Consumer | QoS | Notes |
 |---|---|---|---|---|---|
 | `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `RELIABLE`, depth 10; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; silent when LB is released |
-| `/cmd_vel/auto` | `geometry_msgs/msg/TwistStamped` | Nav2, `Excavate` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
+| `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
+| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; low-speed forward dig creep only, keeping Chunk 1 testable without Nav2 |
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber |
 | `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | Manual mechanism teleop | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while enable button is held |
 | `/mechanism_cmd/auto` | `innex_interfaces/msg/MechanismCommand` | `mechanism_actions` | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while an Action runs |
@@ -235,7 +237,10 @@ Teensy to Jetson (`ST` v2, 26 bytes):
 
 Firmware hardware rules:
 
-- Drive all three Sabertooth 2x32 boards over one Teensy hardware UART TX in Packet Serial mode (addresses 128, 129, 130). Resend Command 14 (200 ms serial timeout) whenever `motor_power_ok` transitions from false to true, because Command 14 does not persist across power cycles.
+- Drive all three Sabertooth 2x32 boards over one Teensy hardware UART TX in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). Sabertooth 2x32 accepts two Packet Serial command sets on the same UART line:
+  - USB Sabertooth Packet Serial (preferred for 2x32): 10-byte CRC-protected frames with 12-bit motor precision and optional current, voltage and temperature read-back. Set the hardware serial timeout with Command `40` (`Set`), command value `64` (`Timeout` in milliseconds, for example `200` ms, targeting `M*`; `0` falls back to the DEScribe EEPROM setting, negative disables).
+  - Legacy Packet Serial (fallback): 4-byte frames with a 7-bit checksum and 8-bit motor precision. Set the hardware serial timeout with Command `14` (`Serial Timeout`) in `100 ms` units (data byte `2` for `200 ms`; `0` disables).
+  - Configure a `200 ms` non-volatile serial timeout in DEScribe EEPROM on every board as a power-on safety net, and resend the active timeout command (`40` or `14`) whenever `motor_power_ok` transitions from `false` to `true`, because runtime Command `14` does not persist across power cycles.
 - Detect motor-bus power loss on the Teensy (`motor_power_ok == false`), latch `estop_latched = true` in `DriveCore`, and refuse non-zero targets after E-stop release until `motor_power_ok` is true and an all-zero frame with `rearm_ack` arrives (see [E-stop](rules.md#e-stop)).
 
 ### Simulation parity (`innex_sim`)
@@ -267,22 +272,22 @@ flowchart LR
     wheel -->|"/wheel/odom (vx)"| ekf_g["ekf_global<br/>(world_frame: map, 2D)"]
     imu["ouster_ros / Gazebo IMU"] -->|"/ouster/imu (vyaw, 6-axis)"| ekf_l
     imu -->|"/ouster/imu (vyaw, 6-axis)"| ekf_g
-    ouster["ouster_ros (512x10)"] -->|"/ouster/points"| kiss["kiss_icp<br/>(max_range: 10 m, voxel 0.15-0.25 m)"]
-    kiss -->|"/lidar/odom (odom1)"| ekf_l
-    kiss -->|"/lidar/odom (odom1)"| ekf_g
+    ouster["ouster_ros (512x10)"] -->|"/ouster/points"| kiss["kiss_icp<br/>(kiss/odometry -> /lidar/odom)"]
+    kiss -->|"/lidar/odom (odom1, diff x,y,yaw)"| ekf_l
+    kiss -->|"/lidar/odom (odom1, diff x,y,yaw)"| ekf_g
 
-    oak["OAK-D front & rear<br/>(5 Hz RGB + CameraInfo)"] --> tag["apriltag_ros<br/>(36h11, PnP)"]
-    tag --> beacon["beacon_pose_node<br/>(distance/angle covariance)"]
-    beacon -->|"/localisation/beacon_pose"| ekf_g
+    oak["OAK-D front & rear<br/>(5 Hz RGB + CameraInfo)"] --> tag["apriltag_ros<br/>(36h11 bundles, per-cam TF)"]
+    tag --> beacon["beacon_pose_node<br/>(consensus /set_pose + cov)"]
+    beacon -->|"/set_pose (once) +<br/>/localisation/beacon_pose"| ekf_g
 
     ekf_l -->|"TF: odom -> base_link<br/>/odometry/local"| nav["Chunk 4: Nav2 controller"]
     ekf_g -->|"TF: map -> odom<br/>/odometry/global"| plan["Chunk 4: Nav2 planner & Mission"]
 ```
 
-- `ekf_local` (`robot_localization` `ekf_node`, `world_frame: odom`, `two_d_mode: true`) is the sole publisher of `odom -> base_link` on `/tf`. It fuses continuous velocity inputs only (`vx` from `/wheel/odom`, `vyaw` from `/ouster/imu`, and `/lidar/odom` from `kiss_icp`), so local steering past obstacles never jumps.
-- `ekf_global` (`robot_localization` `ekf_node`, `world_frame: map`, `two_d_mode: true`) is the sole publisher of `map -> odom` on `/tf`. It fuses the same continuous inputs plus `/localisation/beacon_pose` (`x`, `y`, `yaw`), smoothing out camera jitter on AprilTag sightings and coasting on local motion whenever the beacon is out of view.
-- `ekf_global` sets `initial_estimate_covariance` high (for example `10.0` on `x`, `y` and `yaw`) instead of `robot_localization`'s `1e-9` default. The first clean beacon sighting snaps `map -> odom` to the random start-zone pose immediately, and downstream readiness checks tell whether the rover is localised by checking covariance on `/odometry/global`.
-- `kiss_icp` runs as a first-class `odom1` input on `/lidar/odom` with `publish_odom_tf: false`, `max_range: 10.0` and a `0.15` to `0.25 m` voxel size to keep CPU use low on the 25 W Jetson Orin Nano Super. Keeping it as `odom1` inside the EKF preserves a live fallback on wheels and gyroscope if digging dust blinds the LiDAR or if wall rules change.
+- `ekf_local` (`robot_localization` `ekf_node`, `world_frame: odom`, `two_d_mode: true`) is the sole publisher of `odom -> base_link` on `/tf`. It fuses `vx` from `/wheel/odom`, `vyaw` from `/ouster/imu`, and differential `x, y, yaw` deltas from `/lidar/odom` (`odom1_differential: true`), keeping local steering past obstacles smooth and continuous.
+- `ekf_global` (`robot_localization` `ekf_node`, `world_frame: map`, `two_d_mode: true`) is the sole publisher of `map -> odom` on `/tf`. It fuses the same continuous inputs plus `/localisation/beacon_pose` (`pose0`: `x`, `y`, `yaw`), smoothing camera jitter on AprilTag sightings and coasting on local motion whenever the beacon is out of view.
+- `beacon_pose_node` waits for a multi-frame consensus beacon sighting (for example, 3 consecutive frames with `hamming == 0` agreeing within tight pose bounds), calls `ekf_global`'s `/set_pose` service (`robot_localization/srv/SetPose`) once to initialise `(x, y, yaw)` cleanly, and then streams `/localisation/beacon_pose` with `pose0_rejection_threshold` (Mahalanobis distance gate) enabled in `ekf_global`. Seeding the filter through `/set_pose` prevents 180-degree initial yaw EKF linearisation errors when judges place the rover at a random cardinal heading, and downstream readiness checks confirm localisation by inspecting `/odometry/global` covariance.
+- `kiss_icp` remaps its default `kiss/odometry` topic to `/lidar/odom` (and `pointcloud_topic` to `/ouster/points`) with `publish_odom_tf: false`, `max_range: 10.0` and a `0.15` to `0.25 m` voxel size to keep CPU use low on the 25 W Jetson Orin Nano Super. Because `kiss_icp` leaves `Odometry.twist` empty (all zeros), both EKFs must fuse `x`, `y`, and `yaw` with `odom1_differential: true` (so `robot_localization` differentiates consecutive poses into velocities) plus `odom1_pose_rejection_threshold` to reject dust-induced scan-matching jumps while preserving a live wheel-and-gyroscope fallback.
 
 ### Topics and frames
 
@@ -290,9 +295,10 @@ flowchart LR
 |---|---|---|---|---|---|
 | `/ouster/imu` | `sensor_msgs/msg/Imu` | `ouster_ros` / Gazebo IMU | `ekf_local`, `ekf_global`, `hazard_detector` | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: os_imu`; 6-axis only (`vyaw` fused in EKF; gravity roll/pitch used for cloud levelling; no magnetometer) |
 | `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` / Gazebo `gpu_lidar` | `kiss_icp`, Perception (Chunk 3) | Sensor data (`BEST_EFFORT`, depth 5) | `lidar_mode: 512x10`; `proc_mask: IMU\|PCL` on hardware; never bridged to Foxglove |
-| `/oak_front/rgb/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo | `apriltag_ros` | Sensor data (`BEST_EFFORT`, depth 5) | Stays local on the Jetson; low rate (for example 5 Hz) suffices for beacon fixes |
-| `/localisation/beacon_pose` | `geometry_msgs/msg/PoseWithCovarianceStamped` | `beacon_pose_node` | `ekf_global` | `RELIABLE`, `VOLATILE`, depth 5 | `frame_id: map`; rejects `hamming > 0` or steep viewing angles; scales covariance with distance |
-| `/lidar/odom` | `nav_msgs/msg/Odometry` | `kiss_icp` | `ekf_local`, `ekf_global` (`odom1`) | `RELIABLE`, `VOLATILE`, depth 10 | `publish_odom_tf: false`; cropped to 10 m and voxel-downsampled |
+| `/oak_front/rgb/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo | `apriltag_ros` | Pub: `RELIABLE`, `KEEP_LAST` depth 1; Sub: `qos_profile: default` (`RELIABLE`) | Stays local on the Jetson (`~5 Hz`, rectified `1280x720` `bgr8`); `RELIABLE` depth 1 avoids Fast DDS 64 kB UDP fragment loss on `2.76 MB` frames and matches Gazebo `ros_gz_bridge` |
+| `/localisation/beacon_pose` | `geometry_msgs/msg/PoseWithCovarianceStamped` | `beacon_pose_node` | `ekf_global` (`pose0`) | `RELIABLE`, `VOLATILE`, depth 5 | `frame_id: map`; streamed after one-shot `/set_pose`; `pose0_rejection_threshold` gates single-frame outliers |
+| `/set_pose` (service) | `robot_localization/srv/SetPose` | `beacon_pose_node` | `ekf_global` | Default service QoS | Called once after multi-frame consensus beacon fix to seed initial `(x, y, yaw)` cleanly |
+| `/lidar/odom` | `nav_msgs/msg/Odometry` | `kiss_icp` (remapped from `kiss/odometry`) | `ekf_local`, `ekf_global` (`odom1`) | `RELIABLE`, `VOLATILE`, depth 1 | `publish_odom_tf: false`; empty `twist`, fused via `odom1_differential: true` (`x, y, yaw`) + `odom1_pose_rejection_threshold` |
 | `/odometry/local` | `nav_msgs/msg/Odometry` | `ekf_local` | Nav2 local controller, diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link` |
 | `/odometry/global` | `nav_msgs/msg/Odometry` | `ekf_global` | Nav2 planner, Mission Executive, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: map`, `child_frame_id: base_link`; covariance reports localisation readiness |
 
@@ -305,7 +311,11 @@ flowchart LR
 
 - Add a Gazebo Harmonic `<sensor type="imu">` on an `os_imu` link inside `src/innex_description/urdf/sensors/ouster_os1.xacro`, and bridge `/ouster/imu` in `src/innex_sim/config/bridge.yaml`.
 - Configure `ros-jazzy-ouster-ros` with `lidar_mode: 512x10`, `proc_mask: IMU|PCL`, and `pub_static_tf: true` (so the Ouster's factory-calibrated `os_sensor -> os_lidar` and `os_sensor -> os_imu` transforms broadcast automatically).
-- Use `ros-jazzy-apriltag-ros` (`family: 36h11`, `pose_estimation_method: "pnp"`) rather than DepthAI's AprilTag node, because on RVC2 (OAK-D Pro Myriad X) cameras DepthAI runs AprilTag detection on the host CPU anyway while `apriltag_ros` gives full sim-to-real parity.
+- Run `apriltag_ros` (not DepthAI's host-CPU AprilTag node on RVC2 Myriad X) in each camera namespace (`/oak_front`, `/oak_rear`) with `family: 36h11`, `pose_estimation_method: "pnp"`, and `max_hamming: 0`:
+  - Remap `image_rect` to `rgb/image_raw`, `camera_info` to `rgb/camera_info`, and `detections` to `apriltag/detections`.
+  - Match `qos_profile` to the camera publisher: use `qos_profile: default` (`RELIABLE`) with our `RELIABLE` depth-1 `innex_video` and Gazebo `ros_gz_bridge` streams (if a `BEST_EFFORT` camera publisher is attached instead, set `qos_profile: sensor_data` so DDS never fails to connect silently).
+  - Assign distinct TF child frame names per camera (`beacon_tag_front` and `beacon_tag_rear`, or per-camera bundle names `beacon_bundle_front` and `beacon_bundle_rear`) via `tag.ids` and `tag.frames` (or `tag_bundles.bundle_names`) so simultaneous front and rear sightings never violate TF's single-parent tree rule by both broadcasting `tag36h11:0`.
+  - Adopt a multi-tag `36h11` `tag_bundles` layout on the beacon face to eliminate single-tag planar PnP yaw flipping (AprilTag issue `#71`; Mateos 2020). Note that Ubuntu 24.04 `apt` ships `ros-jazzy-apriltag-ros` `3.4.0`, which predates upstream PR `#60` (`tag_bundles`); enabling `tag_bundles` requires building `christianrauch/apriltag_ros` from source (post-`d1a4fe7`) until a `3.5.0+` Jazzy apt release lands, or fusing multiple individual `36h11` tags inside `beacon_pose_node` while on apt `3.4.0`.
 
 ### Open checks for Chunk 2
 
@@ -329,8 +339,7 @@ flowchart LR
 
     haz -->|"/perception/boulders<br/>(marking: true)"| vox["Nav2 voxel_layer<br/>(boulders + live walls)"]
     haz -->|"/perception/clearing<br/>(clearing: true)"| vox
-    haz -->|"/perception/craters<br/>(marking: true)"| crat["Nav2 crater_layer<br/>(ObstacleLayer)"]
-    haz -->|"/perception/ground_clear<br/>(clearing: true, flat sand < 2.5 m)"| crat
+    haz -->|"/perception/craters<br/>(marking: true, clearing: false)"| crat["Nav2 crater_layer<br/>(ObstacleLayer + ClearCostmapAroundPose)"]
 
     vox --> inf["Nav2 inflation_layer"]
     crat --> inf
@@ -341,8 +350,9 @@ flowchart LR
 Only one process can open each USB OAK-D Pro device at a time. Extend `innex_video` into the single OAK-D camera node per device so one DepthAI v3 pipeline produces all three streams simultaneously:
 
 - On-chip H.264 `CompressedVideo` on `/oak_{front,rear}/video` (for Foxglove).
-- Low-rate rectified colour (`~5 Hz`) on `/oak_{front,rear}/rgb/image_raw` and `camera_info` (for `apriltag_ros` in Chunk 2).
+- Low-rate undistorted colour (`~5 Hz`, `1280x720` `bgr8`, `enableUndistortion=True`) on `/oak_{front,rear}/rgb/image_raw` and `camera_info` (for `apriltag_ros` in Chunk 2).
 - On-chip `StereoDepth` (`640x400`, `10 Hz`) on `/oak_{front,rear}/depth/image_raw` and `camera_info` (for `hazard_detector`).
+- Hardware capture timestamps and calibration: stamp every `CompressedVideo`, `Image`, and `CameraInfo` message from DepthAI's host-synced hardware capture clock (`frame.getTimestamp()` relative to `dai.Clock.now()`, shifted onto the ROS clock, never host callback arrival time `time.time_ns()`), and populate `CameraInfo` from factory EEPROM calibration (`device.readCalibration().getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, width, height)`, refined per frame with `frame.getTransformation().getIntrinsicMatrix()` when valid, with zero distortion coefficients `D` and `P = [K | 0]` for undistorted streams).
 
 In Gazebo Harmonic, switch `src/innex_description/urdf/sensors/oak_d_pro.xacro` from `<sensor type="camera">` to `<sensor type="rgbd_camera">` and bridge `depth_image` and `camera_info` in `src/innex_sim/config/bridge_cameras.yaml`. Do not bridge Gazebo's `/points` topic, because Gazebo Harmonic `gz-sensors` issue `#545` rotates `rgbd_camera` point clouds out of the ROS optical frame. Computing 3D points inside `hazard_detector` from `depth_image` plus `camera_info` avoids that bug and lets `hazard_detector` downsample 4 by 4 pixels before projection to save Jetson CPU.
 
@@ -365,7 +375,7 @@ References for the crater geometry: Matthies and Rankin (NASA JPL, 1998/2007, ne
 Nav2 uses two built-in `nav2_costmap_2d` layers with `track_unknown_space: true` (keeping `free`, `hazard` and `unknown` distinct):
 
 - `voxel_layer` (`nav2_costmap_2d::VoxelLayer`) marks boulders and live walls from `/perception/boulders` (`marking: true, clearing: false`) and clears temporary digging dust using downsampled rays on `/perception/clearing` (`marking: false, clearing: true`).
-- `crater_layer` (`nav2_costmap_2d::ObstacleLayer`) marks inverted crater points from `/perception/craters` (`marking: true, clearing: false`) and clears them only using confirmed flat-sand OAK-D points on `/perception/ground_clear` (`|z - ground_z| < 0.05 m`, range `< 2.5 m`). Keeping craters out of the Ouster clearing layer prevents horizontal LiDAR beams passing overhead from erasing craters.
+- `crater_layer` (`nav2_costmap_2d::ObstacleLayer`) marks inverted crater points from `/perception/craters` with `marking: true, clearing: false` and performs no continuous raytrace clearing. Because Nav2's `ObstacleLayer::raytraceFreespace` clears every costmap cell along the 2D line from the sensor origin to a clearing endpoint, clearing against flat-sand points beyond a crater erases the crater sitting in between. To recover from stale or false crater marks around a blocked pose without wiping the rest of the pit, use Nav2 Jazzy's `ClearCostmapAroundPose` recovery (`global_costmap/clear_around_pose_global_costmap`, Nav2 PR `#5309` / Jazzy backport `#5318`). If continuous crater clearing is ever added later, emit only column-monotone prefix flat-sand points that stop strictly before the first gap or drop in each depth-image column.
 
 ### Topics
 
@@ -374,8 +384,7 @@ Nav2 uses two built-in `nav2_costmap_2d` layers with `track_unknown_space: true`
 | `/oak_front/depth/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo `rgbd_camera` | `hazard_detector` | Sensor data (`BEST_EFFORT`, depth 5) | Optical frame; `16UC1` (mm) or `32FC1` (m); never bridge Gazebo `/points` |
 | `/perception/boulders` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: true, clearing: false`) | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: base_link`; body/ladder cropped; positive obstacles + live walls |
 | `/perception/clearing` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | Downsampled Ouster + OAK-D rays to clear temporary dust |
-| `/perception/craters` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `crater_layer` (`marking: true, clearing: false`) | Sensor data (`BEST_EFFORT`, depth 5) | Below-ground points inverted to `z = +0.20 m` plus flat-rim gap detections |
-| `/perception/ground_clear` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `crater_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | Confirmed flat sand (`|z - ground_z| < 0.05 m`, `< 2.5 m`) only |
+| `/perception/craters` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `crater_layer` (`marking: true, clearing: false`) | Sensor data (`BEST_EFFORT`, depth 5) | Below-ground points inverted to `z = +0.20 m` plus flat-rim gap detections; cleared only via `ClearCostmapAroundPose` recovery |
 
 ### Open checks for Chunk 3
 
@@ -390,10 +399,10 @@ Navigation uses `ros-jazzy-navigation2` with zero custom C++ plugins, and missio
 
 - Footprint: define INNEX-1's exact rectangular polygon in `global_costmap` and `local_costmap` (chassis length `1.21 m` plus `0.15 m` front bucket ladder and `0.675 m` track width, plus small padding) rather than a circular `robot_radius`.
 - Mapless global costmap: omit `static_layer` and run `global_costmap` with `global_frame: map`, `robot_base_frame: base_link`, `rolling_window: true`, `track_unknown_space: true`, `resolution: 0.05` and a generic `14 m` by `14 m` window. This covers the entire arena from any corner without hard-coding pit dimensions.
-- Costmap plugins: `["voxel_layer", "crater_layer", "inflation_layer"]` wired to the four Chunk 3 topics.
+- Costmap plugins: `["voxel_layer", "crater_layer", "inflation_layer"]` wired to the three Chunk 3 topics (`/perception/boulders`, `/perception/clearing`, `/perception/craters`).
 - Planner: `nav2_smac_planner::SmacPlannerHybrid` with `motion_model_for_search: "REEDS_SHEPP"`, `allow_unknown: true`, and a low `reverse_penalty` (around `1.1`) so reversing across the obstacle zone to dump is preferred over high-slip 180-degree spot turns.
-- Controller and recoveries: `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController` with `allow_reversing: true`, `use_rotate_to_heading: true` (supported alongside reversing from Nav2 Jazzy PR `#4140`), and `use_cancel_deceleration: true` (Nav2 Jazzy PR `#4441`), paired with Nav2's built-in `behavior_server` recoveries (costmap clear, short backup, wait) under strict retry and time limits.
-- Stamped velocity: set `enable_stamped_cmd_vel: true` explicitly on `controller_server`, `behavior_server` and `velocity_smoother` (Nav2 Jazzy defaults to `false`), and remap `velocity_smoother`'s output to `/cmd_vel/auto`. Leave `collision_monitor` off initially and enable it in YAML later only if field tests call for a near-field stop polygon.
+- Controller and recoveries: `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController` with `allow_reversing: true`, `use_rotate_to_heading: true` (supported alongside reversing from Nav2 Jazzy PR `#4140`), and `use_cancel_deceleration: true` (Nav2 Jazzy PR `#4441`), paired with Nav2's built-in `behavior_server` recoveries (`ClearCostmapAroundPose`, short backup, wait) under strict retry and time limits.
+- Stamped velocity: set `enable_stamped_cmd_vel: true` explicitly on `controller_server`, `behavior_server` and `velocity_smoother` (Nav2 Jazzy defaults to `false`), and remap `velocity_smoother`'s output to `/cmd_vel/nav` so Nav2 is the sole publisher on that topic. Leave `collision_monitor` off initially and enable it in YAML later only if field tests call for a near-field stop polygon.
 
 ### Mission executive (`mission_executive`)
 
@@ -422,7 +431,8 @@ flowchart TD
 | Interface | ROS type | Producer | Consumer | QoS | Notes |
 |---|---|---|---|---|---|
 | `/navigate_to_pose` (Action) | `nav2_msgs/action/NavigateToPose` | `mission_executive` | Nav2 `bt_navigator` | Standard Action QoS | Beacon-anchored poses in `map` frame |
-| `/cmd_vel/auto` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother`, `Excavate` | `command_mux` | Pub: `RELIABLE`, depth 1 | `enable_stamped_cmd_vel: true` across Nav2 |
+| `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1 | `enable_stamped_cmd_vel: true` across Nav2; sole publisher on this topic |
+| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1 | Sole publisher for low-speed digging creep; arbitrated by `command_mux` |
 | `/excavate` and `/dump` (Actions) | `innex_interfaces/action/Excavate`, `Dump` | `mission_executive` / laptop launcher | `mechanism_actions` | Standard Action QoS | Shared directly with Chunk 1 |
 | `/mission/start` (Service) | `std_srvs/srv/Trigger` | Laptop launcher GUI (`Start Full Autonomy`) | `mission_executive` | Default service QoS | Starts the cycle once `/autonomy_mode` is `true` |
 | `/mission/stage` | `std_msgs/msg/String` | `mission_executive` | Foxglove (read-only) | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Active stage and transition or failure reason |
