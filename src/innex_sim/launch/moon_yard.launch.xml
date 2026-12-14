@@ -39,7 +39,7 @@
   </node>
 
   <node pkg="ros_gz_bridge" exec="parameter_bridge" name="odom_tf_bridge"
-        if="$(var publish_sim_odom_tf)" output="screen" on_exit="shutdown">
+        if="$(var publish_sim_odom_tf)" output="screen">
     <param name="config_file" value="$(find-pkg-share innex_sim)/config/bridge_odom_tf.yaml" />
   </node>
 
