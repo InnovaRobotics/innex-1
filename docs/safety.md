@@ -15,13 +15,14 @@ Check that:
 
 - If anything unexpected happens, press the E-stop.
 - Keep your hands away from the wheels and the excavator.
-- Send commands faster than the rover-side timeout. Never send one command and leave it running.
+- Send commands faster than the rover-side timeout (500 ms on the Jetson, 250 ms on the Teensy; see [Stop at three layers](system/teleop-and-control.md#stop-at-three-layers)). Never send one command and leave it running.
 - Do not disable or lengthen the rover-side timeout.
 - When the run ends, send a zero command.
 
 ## Flashing
 
-Take precautions when you flash the Jetson or the Teensy.
+1. Flash the Jetson or the Teensy only when someone asks and a second person is present.
+2. Before you flash the Teensy, put the rover on blocks with its wheels off the ground, or disconnect battery power from all motor controllers. Uninitialised pins during a reset do not keep motor controllers off.
 
 ## If something goes wrong
 

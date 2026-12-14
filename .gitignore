@@ -18,6 +18,7 @@ __pycache__/
 !.vscode/extensions.json
 .idea/
 .DS_Store
+*:Zone.Identifier
 
 # Local environment
 .env
@@ -35,6 +36,4 @@ bags/
 *.gv
 *.pdf
 !docs/**/*.pdf
-
-# Ignore Windows Zone.Identifier files
-*:Zone.Identifier
+site/dist/

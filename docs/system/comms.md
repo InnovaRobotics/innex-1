@@ -1,72 +1,43 @@
 # Comms and mission control
 
-The operator sees and drives the rover over the link. This page covers the router, the link between the laptop and the Jetson, and what the operator sees in mission control.
+Everything the operator sees inside mission control and every gamepad command sent to the rover crosses this wireless link. Comms and mission control cover the GL.iNet GL-A1300 router, network transport between the mission control laptop and the Jetson, and the Foxglove operator display. Nothing in this subsystem makes steering or autonomy decisions; it carries video, telemetry and commands reliably within the competition's 4,000 kbps average data-rate limit.
 
-## Requirements
+[`innex_video`](../../src/innex_video/README.md) encodes front and rear OAK-D Pro streams into H.264 on each camera's Myriad X (onboard vision) chip, publishes `/oak_front/video` and `/oak_rear/video` as `foxglove_msgs/msg/CompressedVideo` (packed H.264 frames), and streams them through `foxglove_bridge` on port `8765`. Router addresses (`192.168.8.1` and `192.168.8.10`) are documented in [Jetson](../jetson.md#rover-router).
 
-- Carry operator commands from the laptop to the Jetson.
-- Carry video and telemetry from the rover to the laptop.
-- Keep the average data rate at or below 4,000 kbps over a whole run.
-- Let ROS 2 on the laptop and on the Jetson find each other and keep talking.
-- Stop the rover when the link goes quiet, and show the operator that it has stopped.
-- Pass the comm check.
+**Status:** `innex_video` H.264 streaming and `foxglove_bridge` read-only whitelists are built in `src/`; full topic budgets are specified in [Software interfaces](../interfaces.md).
 
-Nothing in this subsystem makes driving decisions. It carries messages. The other subsystems decide what to send.
+## Bandwidth budget
 
-## Rules
+Four thousand kilobits per second looks generous until you calculate uncompressed sensor rates. A single raw 1280 × 720 colour camera stream at 30 frames per second produces roughly 330,000 kbps, more than eighty times the total competition allowance. One 128-beam Ouster LiDAR scan contains tens of thousands of 3D points and repeats 10 times per second.
 
-- [Communications](../rules.md#communications): a dual-band router, the assigned network name, a broadcast SSID, WPA2 or WPA3, and an average of 4,000 kbps or less with no peak limit.
-- [Comm check](../rules.md#comm-check): 15 minutes on Wi-Fi channel 1. Show every wireless part, control the robot wirelessly, and turn off the router's 2.4 GHz band.
-- [Mission control](../rules.md#mission-control): use only data and video from the robot and the arena camera monitors.
-- [Hands-free rules](../rules.md#hands-free-rules): during an autonomous attempt, watch telemetry only. Send no commands, orientation data or obstacle locations.
-- [Scoring](../rules.md#scoring): each arena camera you use costs points. Rover video gives the operator the view.
-- [Undefined in v1.0](../rules.md#undefined-in-v10): the 2026 rulebook leaves arena comms, and comms between the arena and mission control, as "TBD".
+Raw point clouds and depth maps therefore stay on the Jetson where perception and localisation process them, while operator cameras compress video to **H.264** in hardware. Instead of sending full images on every frame, H.264 transmits one complete reference image (**keyframe**) once per second with stream headers, and in the frames between sends only the pixel blocks that changed. Running that encoder on each camera's Myriad X chip keeps two clear operator feeds comfortably inside the link budget while using zero Jetson CPU time.
 
-## The 4,000 kbps budget
+Because the rule limits the *average* rate across a run instead of short peaks, brief bitrate increases while turning across textured sand are allowed, though sustained link congestion still delays `/cmd_vel` packets. Three traffic types share the 4,000 kbps allowance:
 
-The rules limit the average rate over a run, not the peak. Short bursts above 4,000 kbps are allowed. A long burst can still delay command messages on a busy link. Three things use the budget:
+- Front and rear H.264 video (`/oak_front/video` and `/oak_rear/video`), which accounts for most of the bandwidth.
+- Compact status telemetry: rover pose, odometry, watchdog and Teensy armed state, and autonomous step status.
+- ROS 2 node discovery announcements.
 
-- Video. It is usually the largest user. Two cameras double it.
-- Telemetry and displays: status, pose, and any map or point cloud preview. A raw point cloud is far too large to send. One scan from a 128-beam LiDAR holds tens of thousands of points, and scans repeat several times a second.
-- Discovery traffic. ROS 2 machines announce themselves and search for each other. This traffic grows with every node and topic on the link.
+Always measure average link throughput across a full 20-minute rehearsal instead of scaling up a two-minute bench test, so reconnection bursts or unthrottled diagnostic topics do not push the run average over 4,000 kbps.
 
-Raw images and point clouds stay on the Jetson, where the software uses them. The operator sees compressed video. The OAK-D Pro cameras encode H.264 on the camera, so the Jetson does not spend its own processing power on it.
+## Wireless discovery
 
-Measure the average rate over a full run. A short test can miss a slow rise in traffic.
+By default, ROS 2's **DDS** (Data Distribution Service) middleware discovers nodes across computers by sending UDP multicast packets to every device on the local network. Multicast works reliably over Ethernet on a bench and fails unpredictably over Wi-Fi, because wireless routers routinely throttle or drop multicast traffic. When discovery packets drop, topics disappear mid-run or fail to connect at startup.
 
-## DDS discovery across machines
+INNEX-1 separates operator display traffic from gamepad command transport to avoid multicast failures:
 
-ROS 2 uses DDS, a middleware. When nodes start, DDS finds them with multicast announcements on the local network. Multicast works well on a wired network and badly on Wi-Fi, where routers often drop or throttle it. The symptom is that topics appear and disappear, or that a topic from one machine never reaches the other.
+- For video and telemetry flowing to Foxglove, `foxglove_bridge` opens one TCP WebSocket (`ws://192.168.8.10:8765`). In `video.launch.xml`, `topic_whitelist` exposes only `/oak_(front|rear)/video` plus telemetry so Foxglove never pulls raw point clouds over Wi-Fi, while setting `client_topic_whitelist`, `service_whitelist`, and `param_whitelist` to `(?!)` keeps the UI strictly read-only during hands-free runs.
+- For `/cmd_vel` gamepad commands sent from the laptop to the Jetson, ROS 2 Jazzy provides two multicast-free options: unicast static discovery peers configured with the fixed `192.168.8.x` addresses ([Improved dynamic discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html)), or [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh) routing over TCP.
 
-Two fixes are common. You can give each machine a fixed address and list the other machine as a discovery peer. Or you can use a different middleware, such as `rmw_zenoh`. The Jazzy tutorial on [improved dynamic discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html) covers the first option.
+## Comm check and operator display
 
-## The comm check
+Competition wireless inspection has a strict 15-minute limit on Wi-Fi channel 1 (20 MHz), including a live 2.4 GHz shut-off test; follow the full checklist in [Comm check](../rules.md#comm-check) and [Rover router](../jetson.md#rover-router).
 
-The comm check follows a fixed procedure, so you can rehearse it. While you wait in the queue, set your equipment to channel 1. Keep all wireless equipment off until your check starts. At the station:
-
-1. Show the judges every wireless part.
-2. Control the rover from the laptop, over the wireless link.
-3. Turn off 2.4 GHz on the router.
-
-If you use Bluetooth or another non-Wi-Fi radio, bring printed datasheets. If the check takes more than 15 minutes, the team is disqualified.
-
-## What the operator sees
-
-In mission control, the operator uses only data and video from the robot. The arena camera monitors give situational awareness only. Arena team members cannot tell mission control about rocks, craters or other conditions. The dashboard must therefore show everything the operator needs to drive, and to judge the state of a dig or a dump.
-
-## Open questions
-
-1. Does operator video go through ROS and Foxglove, or through a separate video stream?
-2. Which topics cross the link, and at what rates?
-3. Do we use tuned DDS discovery settings, or `rmw_zenoh`?
-4. How do we measure the average link use over a full 20-minute run?
-5. Where does the router sit? Does the rover need its own client bridge? The rules leave arena comms undefined, so ask the organisers.
-6. What does the operator dashboard show during teleop, and during a hands-free attempt?
+During a run, arena teammates cannot relay obstacle positions to mission control, and running without arena cameras earns up to 120 points (example weighting in [Scoring](../rules.md#scoring)). The Foxglove layout therefore carries full situational awareness on its own: front video framing the bucket ladder, rear video framing the dump chute and berm, plus link health, Teensy armed state, and active control mode.
 
 ## Further reading
 
-- [foxglove_bridge](https://index.ros.org/p/foxglove_bridge/)
-- [Foxglove Image panel](https://docs.foxglove.dev/docs/visualization/panels/image)
-- [Improved dynamic discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html)
-- [rmw_zenoh](https://github.com/ros2/rmw_zenoh)
-- [depthai-ros](https://docs.luxonis.com/software/ros/depthai-ros/)
+- [Software interfaces](../interfaces.md) and [Competition rules: Communications](../rules.md#communications)
+- [`innex_video` README](../../src/innex_video/README.md) and [Jetson router setup](../jetson.md#rover-router)
+- [foxglove_bridge](https://index.ros.org/p/foxglove_bridge/) and [Foxglove Image panel](https://docs.foxglove.dev/docs/visualization/panels/image)
+- [Improved dynamic discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html) and [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh)
