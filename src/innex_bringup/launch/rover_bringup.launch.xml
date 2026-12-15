@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="description" default="true" description="Start robot_state_publisher with rover URDF." />
+  <arg name="drive" default="true" description="Start innex_drive_bridge for Teensy drive control." />
+  <arg name="video" default="true" description="Start OAK-D Pro video relays and Foxglove Bridge." />
+  <arg name="control" default="true" description="Start innex_control (Pod 1)." />
+  <arg name="localisation" default="true" description="Start innex_localisation (Pod 2)." />
+  <arg name="perception" default="true" description="Start innex_perception (Pod 3)." />
+  <arg name="navigation" default="true" description="Start innex_navigation (Pod 4)." />
+
+  <include file="$(find-pkg-share innex_description)/launch/description.launch.xml"
+           if="$(var description)">
+    <arg name="use_sim_time" value="false" />
+    <arg name="sim_cameras" value="false" />
+    <arg name="sim_lidar" value="false" />
+  </include>
+
+  <include file="$(find-pkg-share innex_drive_bridge)/launch/drive_bridge.launch.xml"
+           if="$(var drive)" />
+
+  <include file="$(find-pkg-share innex_video)/launch/video.launch.xml"
+           if="$(var video)" />
+
+  <include file="$(find-pkg-share innex_control)/launch/control.launch.xml"
+           if="$(var control)">
+    <arg name="use_sim_time" value="false" />
+  </include>
+
+  <include file="$(find-pkg-share innex_localisation)/launch/localisation.launch.xml"
+           if="$(var localisation)">
+    <arg name="use_sim_time" value="false" />
+  </include>
+
+  <include file="$(find-pkg-share innex_perception)/launch/perception.launch.xml"
+           if="$(var perception)">
+    <arg name="use_sim_time" value="false" />
+  </include>
+
+  <include file="$(find-pkg-share innex_navigation)/launch/navigation.launch.xml"
+           if="$(var navigation)">
+    <arg name="use_sim_time" value="false" />
+  </include>
+</launch>

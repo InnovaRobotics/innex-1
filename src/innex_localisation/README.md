@@ -1,10 +1,13 @@
 # innex_localisation
 
-Runs `apriltag_ros` on the rectified camera topics published by `innex_video` (real OAK-D Pro) or `innex_sim` (Gazebo Harmonic).
+Owned by Pod 2, implementing [Chunk 2: Localisation](../../docs/interfaces.md#chunk-2-localisation).
+
+Runs `apriltag_ros` on the rectified camera topics published by `innex_video` (real OAK-D Pro) or `innex_sim` (Gazebo Harmonic). Add `robot_localization` and `ouster_ros` to `package.xml` when wiring EKF and Ouster configs; keep `kiss_icp` out of `package.xml` because it is not in Ubuntu 24.04 `rosdep`.
 
 ## Launch
 
 ```bash
+ros2 launch innex_localisation localisation.launch.xml
 ros2 launch innex_localisation apriltag.launch.xml
 ```
 

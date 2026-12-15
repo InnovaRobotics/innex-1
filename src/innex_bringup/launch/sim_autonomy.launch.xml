@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="sim" default="true" description="Start Gazebo Harmonic moon_yard simulation." />
+  <arg name="gui" default="true" description="Open the Gazebo GUI window." />
+  <arg name="video" default="true" description="Start simulated cameras, relays, and Foxglove Bridge." />
+  <arg name="lidar" default="true" description="Start simulated Ouster LiDAR." />
+  <arg name="publish_sim_odom_tf"
+       default="true"
+       description="Bridge Gazebo odom -> base_link TF. Set to false when ekf_local publishes it." />
+  <arg name="control" default="true" description="Start innex_control (Pod 1)." />
+  <arg name="localisation" default="true" description="Start innex_localisation (Pod 2)." />
+  <arg name="perception" default="true" description="Start innex_perception (Pod 3)." />
+  <arg name="navigation" default="true" description="Start innex_navigation (Pod 4)." />
+
+  <include file="$(find-pkg-share innex_sim)/launch/moon_yard.launch.xml"
+           if="$(var sim)">
+    <arg name="gui" value="$(var gui)" />
+    <arg name="video" value="$(var video)" />
+    <arg name="lidar" value="$(var lidar)" />
+    <arg name="publish_sim_odom_tf" value="$(var publish_sim_odom_tf)" />
+  </include>
+
+  <include file="$(find-pkg-share innex_control)/launch/control.launch.xml"
+           if="$(var control)">
+    <arg name="use_sim_time" value="true" />
+  </include>
+
+  <include file="$(find-pkg-share innex_localisation)/launch/localisation.launch.xml"
+           if="$(var localisation)">
+    <arg name="use_sim_time" value="true" />
+  </include>
+
+  <include file="$(find-pkg-share innex_perception)/launch/perception.launch.xml"
+           if="$(var perception)">
+    <arg name="use_sim_time" value="true" />
+  </include>
+
+  <include file="$(find-pkg-share innex_navigation)/launch/navigation.launch.xml"
+           if="$(var navigation)">
+    <arg name="use_sim_time" value="true" />
+  </include>
+</launch>

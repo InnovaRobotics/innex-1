@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<launch>
+  <arg name="use_sim_time"
+       default="false"
+       description="Use simulation clock from /clock when running with Gazebo." />
+  <arg name="apriltag"
+       default="true"
+       description="Start front and rear AprilTag detectors." />
+
+  <include file="$(find-pkg-share innex_localisation)/launch/apriltag.launch.xml"
+           if="$(var apriltag)">
+    <arg name="camera_ns" value="/oak_front" />
+    <arg name="use_sim_time" value="$(var use_sim_time)" />
+  </include>
+
+  <include file="$(find-pkg-share innex_localisation)/launch/apriltag.launch.xml"
+           if="$(var apriltag)">
+    <arg name="camera_ns" value="/oak_rear" />
+    <arg name="use_sim_time" value="$(var use_sim_time)" />
+  </include>
+</launch>
