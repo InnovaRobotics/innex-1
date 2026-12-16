@@ -22,11 +22,11 @@ Sensor rays interact differently with a 35 cm boulder than with a 45 cm crater:
 
 A boulder rises above the level sand, so rays strike its front face from several metres away and return a dense cluster of elevated 3D points. Obstacles that rise above ground level are called **positive obstacles**. Detecting them is direct: fit a local ground plane or elevation grid to the surrounding sand and mark point clusters standing above a height threshold.
 
-A crater works in the opposite way. Because the cameras (0.70 m high) and the provisional LiDAR riser (0.94 m high) view the floor at a shallow angle, the near lip of a crater blocks the line of sight to its interior. Instead of returning recessed floor points, the sensor records flat sand, the near rim, and then an empty region with no returns. Drops below ground level are called **negative obstacles**.
+A crater works in the opposite way. Because the cameras (0.70 m high) and the fixed front-left corner Ouster mount (0.66 m base, 0.70 m optical origin) view the floor at a shallow angle, the near lip of a crater blocks the line of sight to its interior. Instead of returning recessed floor points, the sensor records flat sand, the near rim, and then an empty region with no returns. Drops below ground level are called **negative obstacles**.
 
 Missing returns on sand have more than one possible cause: a 45 cm crater, the geometric shadow behind a boulder, a dark patch absorbing infrared light, or ground beyond the active-stereo projector's range. Misclassifying in either direction carries a cost: missing a real crater incurs a 30-point penalty if a wheel enters it, while marking every empty gap as a crater blocks valid routes across flat sand.
 
-Viewing distance changes which sensor sees each hazard. Far ahead of the rover, LiDAR scan rings spread apart on the floor and meet the sand at shallow angles. Within 2.42 m of the central Ouster mount, the lowest LiDAR ring passes above flat ground altogether (see [Sensors](sensors.md#lidar-field-of-view)). Pairing the Ouster for mid-range boulders and walls with downward-pitched front and rear OAK-D Pro depth cameras for near-field craters covers both ranges.
+Viewing distance changes which sensor sees each hazard. Far ahead of the rover, LiDAR scan rings spread apart on the floor and meet the sand at shallow angles. Within 1.80 m of the front-left corner Ouster mount, the lowest LiDAR ring passes above flat ground altogether (see [Sensors](sensors.md#lidar-field-of-view)). Pairing the Ouster for mid-range boulders and walls with downward-pitched front and rear OAK-D Pro depth cameras for near-field craters and the rear-right chassis shadow covers both ranges.
 
 ## Occupancy and memory
 
