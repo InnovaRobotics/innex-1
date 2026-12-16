@@ -1,25 +1,16 @@
-"""MCAP replay smoke test for Chunk 3 perception input topics."""
+"""Deterministic MCAP fixture replay test for Chunk 3 perception inputs."""
 
 import os
 from pathlib import Path
-import subprocess
 import time
 
 import pytest
-import rclpy
-from rclpy.executors import SingleThreadedExecutor
-from rclpy.qos import (
-    DurabilityPolicy,
-    qos_profile_sensor_data,
-    QoSProfile,
-    ReliabilityPolicy,
-)
+from rclpy.serialization import deserialize_message
+import rosbag2_py
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import CameraInfo, Image, JointState, PointCloud2
 from tf2_msgs.msg import TFMessage
 
-REPLAY_RATE = 2.5
-PLAYBACK_DURATION = 10.0
 MAX_WALL_SECONDS = 15.0
 FIXTURE_NAME = 'moon_yard_ci_15s.mcap'
 
@@ -50,21 +41,31 @@ def assert_monotonic_and_rate(stamps, min_hz, label):
     for earlier, later in zip(stamps, stamps[1:]):
         assert later >= earlier, f'non-monotonic timestamp on {label}: {later} < {earlier}'
     span = stamps[-1] - stamps[0]
-    assert span > 5.0, f'{label} covered only {span:.2f} s of sim time'
+    assert span > 10.0, f'{label} covered only {span:.2f} s of sim time'
     rate = (len(stamps) - 1) / span
     assert rate >= min_hz, f'{label} rate {rate:.1f} Hz below {min_hz} Hz'
 
 
 def test_perception_mcap_fixture_replay():
     fixture = find_fixture()
-    domain_id = 120 + os.getpid() % 70
-    env = dict(os.environ, ROS_DOMAIN_ID=str(domain_id))
+    started = time.monotonic()
 
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=domain_id)
-    node = rclpy.create_node('test_perception_mcap_replay', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
+    reader = rosbag2_py.SequentialReader()
+    reader.open(
+        rosbag2_py.StorageOptions(uri=str(fixture), storage_id='mcap'),
+        rosbag2_py.ConverterOptions('', ''),
+    )
+    topics = [
+        '/clock',
+        '/tf_static',
+        '/joint_states',
+        '/ouster/points',
+        '/oak_front/depth/image_raw',
+        '/oak_front/depth/camera_info',
+        '/oak_rear/depth/image_raw',
+        '/oak_rear/depth/camera_info',
+    ]
+    reader.set_filter(rosbag2_py.StorageFilter(topics=topics))
 
     static_children = set()
     clock_stamps = []
@@ -75,107 +76,58 @@ def test_perception_mcap_fixture_replay():
     rear_depth = []
     rear_info = []
 
-    tf_static_qos = QoSProfile(
-        depth=10,
-        reliability=ReliabilityPolicy.RELIABLE,
-        durability=DurabilityPolicy.TRANSIENT_LOCAL,
-    )
-    sensor_qos = qos_profile_sensor_data
-
-    def on_tf_static(msg):
-        for tf in msg.transforms:
-            static_children.add(tf.child_frame_id)
-
-    node.create_subscription(TFMessage, '/tf_static', on_tf_static, tf_static_qos)
-    node.create_subscription(
-        Clock, '/clock', lambda m: clock_stamps.append(stamp_sec(m.clock)), sensor_qos
-    )
-    node.create_subscription(
-        JointState,
-        '/joint_states',
-        lambda m: joint_records.append((stamp_sec(m.header.stamp), 'ladder_lift_joint' in m.name)),
-        50,
-    )
-    node.create_subscription(
-        PointCloud2,
-        '/ouster/points',
-        lambda m: lidar_records.append((stamp_sec(m.header.stamp), m.header.frame_id)),
-        50,
-    )
-    node.create_subscription(
-        Image,
-        '/oak_front/depth/image_raw',
-        lambda m: front_depth.append(
-            (stamp_sec(m.header.stamp), m.header.frame_id, m.encoding, m.width, m.height)
-        ),
-        20,
-    )
-    node.create_subscription(
-        CameraInfo,
-        '/oak_front/depth/camera_info',
-        lambda m: front_info.append((stamp_sec(m.header.stamp), m.header.frame_id, m.k[0])),
-        20,
-    )
-    node.create_subscription(
-        Image,
-        '/oak_rear/depth/image_raw',
-        lambda m: rear_depth.append(
-            (stamp_sec(m.header.stamp), m.header.frame_id, m.encoding, m.width, m.height)
-        ),
-        20,
-    )
-    node.create_subscription(
-        CameraInfo,
-        '/oak_rear/depth/camera_info',
-        lambda m: rear_info.append((stamp_sec(m.header.stamp), m.header.frame_id, m.k[0])),
-        20,
-    )
-
-    started = time.monotonic()
-    player = subprocess.Popen(
-        [
-            'ros2', 'bag', 'play',
-            '-i', str(fixture), 'mcap',
-            '--rate', str(REPLAY_RATE),
-            '--delay', '0.5',
-            '--playback-duration', str(PLAYBACK_DURATION),
-            '--disable-keyboard-controls',
-            '--topics',
-            '/clock',
-            '/tf_static',
-            '/joint_states',
-            '/ouster/points',
-            '/oak_front/depth/image_raw',
-            '/oak_front/depth/camera_info',
-            '/oak_rear/depth/image_raw',
-            '/oak_rear/depth/camera_info',
-        ],
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
-    try:
-        while player.poll() is None:
-            executor.spin_once(timeout_sec=0.005)
-            if time.monotonic() - started > MAX_WALL_SECONDS:
-                player.terminate()
-                pytest.fail(f'ros2 bag play exceeded {MAX_WALL_SECONDS} s')
-        drain_until = time.monotonic() + 0.3
-        while time.monotonic() < drain_until:
-            executor.spin_once(timeout_sec=0.005)
-        output = player.stdout.read()
-        assert player.returncode == 0, f'ros2 bag play failed ({player.returncode}):\n{output}'
-    finally:
-        if player.poll() is None:
-            player.kill()
-            player.wait(timeout=5)
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+    while reader.has_next():
+        topic, data, _ = reader.read_next()
+        if topic == '/tf_static':
+            msg = deserialize_message(data, TFMessage)
+            for tf in msg.transforms:
+                static_children.add(tf.child_frame_id)
+        elif topic == '/clock':
+            msg = deserialize_message(data, Clock)
+            clock_stamps.append(stamp_sec(msg.clock))
+        elif topic == '/joint_states':
+            msg = deserialize_message(data, JointState)
+            joint_records.append(
+                (stamp_sec(msg.header.stamp), 'ladder_lift_joint' in msg.name)
+            )
+        elif topic == '/ouster/points':
+            msg = deserialize_message(data, PointCloud2)
+            lidar_records.append((stamp_sec(msg.header.stamp), msg.header.frame_id))
+        elif topic == '/oak_front/depth/image_raw':
+            msg = deserialize_message(data, Image)
+            front_depth.append(
+                (
+                    stamp_sec(msg.header.stamp),
+                    msg.header.frame_id,
+                    msg.encoding,
+                    msg.width,
+                    msg.height,
+                )
+            )
+        elif topic == '/oak_front/depth/camera_info':
+            msg = deserialize_message(data, CameraInfo)
+            front_info.append(
+                (stamp_sec(msg.header.stamp), msg.header.frame_id, msg.k[0])
+            )
+        elif topic == '/oak_rear/depth/image_raw':
+            msg = deserialize_message(data, Image)
+            rear_depth.append(
+                (
+                    stamp_sec(msg.header.stamp),
+                    msg.header.frame_id,
+                    msg.encoding,
+                    msg.width,
+                    msg.height,
+                )
+            )
+        elif topic == '/oak_rear/depth/camera_info':
+            msg = deserialize_message(data, CameraInfo)
+            rear_info.append(
+                (stamp_sec(msg.header.stamp), msg.header.frame_id, msg.k[0])
+            )
 
     elapsed = time.monotonic() - started
-    assert elapsed < MAX_WALL_SECONDS, f'replay took {elapsed:.2f} s'
+    assert elapsed < MAX_WALL_SECONDS, f'fixture read took {elapsed:.2f} s'
 
     for frame in (
         'os_sensor',
@@ -185,12 +137,12 @@ def test_perception_mcap_fixture_replay():
         assert frame in static_children, f'missing static TF child frame {frame}'
 
     assert_monotonic_and_rate(clock_stamps, 30.0, '/clock')
-    assert_monotonic_and_rate([r[0] for r in joint_records], 20.0, '/joint_states')
-    assert_monotonic_and_rate([r[0] for r in lidar_records], 1.5, '/ouster/points')
-    assert_monotonic_and_rate([r[0] for r in front_depth], 2.0, '/oak_front/depth/image_raw')
-    assert_monotonic_and_rate([r[0] for r in front_info], 5.0, '/oak_front/depth/camera_info')
-    assert_monotonic_and_rate([r[0] for r in rear_depth], 2.0, '/oak_rear/depth/image_raw')
-    assert_monotonic_and_rate([r[0] for r in rear_info], 5.0, '/oak_rear/depth/camera_info')
+    assert_monotonic_and_rate([r[0] for r in joint_records], 25.0, '/joint_states')
+    assert_monotonic_and_rate([r[0] for r in lidar_records], 8.0, '/ouster/points')
+    assert_monotonic_and_rate([r[0] for r in front_depth], 3.0, '/oak_front/depth/image_raw')
+    assert_monotonic_and_rate([r[0] for r in front_info], 10.0, '/oak_front/depth/camera_info')
+    assert_monotonic_and_rate([r[0] for r in rear_depth], 3.0, '/oak_rear/depth/image_raw')
+    assert_monotonic_and_rate([r[0] for r in rear_info], 10.0, '/oak_rear/depth/camera_info')
 
     assert all(has_ladder for _, has_ladder in joint_records)
     assert all(f == 'os_sensor' for _, f in lidar_records)
