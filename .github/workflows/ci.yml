@@ -30,7 +30,10 @@ jobs:
           rosdep update --rosdistro jazzy
           rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
           # python3-av is an Ubuntu package with no rosdep key.
-          apt-get install -y --no-install-recommends python3-av xvfb
+          apt-get install -y --no-install-recommends curl python3-av xvfb
+
+      - name: Fetch MCAP test fixtures
+        run: ./scripts/fetch_fixtures.sh
 
       - name: Build
         run: |
