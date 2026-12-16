@@ -86,6 +86,7 @@
               <max>${max_range}</max>
               <resolution>0.01</resolution>
             </range>
+            <visibility_mask>268435454</visibility_mask>
           </lidar>
         </sensor>
       </gazebo>

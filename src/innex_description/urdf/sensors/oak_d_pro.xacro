@@ -80,6 +80,7 @@
                 <far>10.0</far>
               </clip>
             </depth_camera>
+            <visibility_mask>268435454</visibility_mask>
             <optical_frame_id>${prefix}_rgb_camera_optical_frame</optical_frame_id>
           </camera>
         </sensor>

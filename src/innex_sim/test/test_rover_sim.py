@@ -7,7 +7,7 @@ import time
 from typing import NamedTuple
 
 from foxglove_msgs.msg import CompressedVideo
-from geometry_msgs.msg import TwistStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from innex_video.video_messages import nal_types
 from nav_msgs.msg import Odometry
 import pytest
@@ -226,6 +226,28 @@ def test_wheel_odom_frames(sim):
         assert messages, 'no message on /wheel/odom'
         assert messages[0].header.frame_id == 'odom'
         assert messages[0].child_frame_id == 'base_link'
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
+
+
+def test_ground_truth_pose_publishes(sim):
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_ground_truth_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    messages = []
+    node.create_subscription(PoseStamped, '/sim/ground_truth_pose', messages.append, 10)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and not messages:
+            executor.spin_once(timeout_sec=0.1)
+        assert messages, 'no message on /sim/ground_truth_pose'
+        pose = messages[-1].pose.position
+        truth = read_pose(sim.env)
+        assert math.hypot(pose.x - truth[0], pose.y - truth[1]) < 0.05
     finally:
         executor.shutdown()
         node.destroy_node()
@@ -508,3 +530,51 @@ def test_rover_holds_with_a_wheel_on_a_slope(sim):
     time.sleep(6.0)
     end = read_pose(sim.env)
     assert math.hypot(end[0] - settled[0], end[1] - settled[1]) < 0.01
+
+
+def test_excavation_zone_visual_does_not_occlude_crater_3(sim):
+    crater = CRATERS[2]
+    place_rover(sim.env, crater.x - 2.2, crater.y)
+    time.sleep(2.0)
+    rover = read_pose(sim.env)
+
+    context = rclpy.Context()
+    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('test_crater_3_depth_listener', context=context)
+    executor = SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    depth_msgs = []
+    info_msgs = []
+    node.create_subscription(Image, '/oak_front/depth/image_raw', depth_msgs.append, 1)
+    node.create_subscription(CameraInfo, '/oak_front/depth/camera_info', info_msgs.append, 1)
+    try:
+        deadline = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < deadline and (len(depth_msgs) < 2 or not info_msgs):
+            executor.spin_once(timeout_sec=0.1)
+        assert depth_msgs and info_msgs, 'missing front depth image or camera_info'
+        img = depth_msgs[-1]
+        info = info_msgs[-1]
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown(context=context)
+
+    fx, cx, fy, cy = info.k[0], info.k[2], info.k[4], info.k[5]
+    cp, sp = math.cos(0.2618), math.sin(0.2618)
+    crater_z = []
+    for v in range(0, img.height, 2):
+        row_offset = v * img.step
+        for u in range(img.width // 4, 3 * img.width // 4, 2):
+            d = struct.unpack_from('<f', img.data, row_offset + u * 4)[0]
+            if not (math.isfinite(d) and 0.3 < d < 5.0):
+                continue
+            x_opt = (u - cx) * d / fx
+            y_opt = (v - cy) * d / fy
+            wx = rover[0] + 0.5755 + cp * d - sp * y_opt
+            wy = rover[1] - x_opt
+            wz = rover[2] + 0.695 - sp * d - cp * y_opt
+            if math.hypot(wx - crater.x, wy - crater.y) < crater.diameter * 0.45:
+                crater_z.append(wz)
+
+    assert crater_z, 'no front depth returns landed inside crater_3'
+    assert min(crater_z) < -0.05, f'crater_3 appears occluded (min z = {min(crater_z):.4f} m)'
