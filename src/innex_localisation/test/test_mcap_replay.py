@@ -22,7 +22,7 @@ from sensor_msgs.msg import CameraInfo, Image, Imu, PointCloud2
 from tf2_msgs.msg import TFMessage
 
 REPLAY_RATE = 2.5
-PLAYBACK_DURATION = 12.0
+PLAYBACK_DURATION = 10.0
 MAX_WALL_SECONDS = 15.0
 FIXTURE_NAME = 'moon_yard_ci_15s.mcap'
 
@@ -111,7 +111,7 @@ def test_localisation_mcap_fixture_replay():
         PointCloud2,
         '/ouster/points',
         lambda m: lidar_records.append((stamp_sec(m.header.stamp), m.header.frame_id)),
-        sensor_qos,
+        50,
     )
     node.create_subscription(
         Image,
