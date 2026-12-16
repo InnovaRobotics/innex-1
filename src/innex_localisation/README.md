@@ -18,3 +18,14 @@ ros2 launch innex_localisation apriltag.launch.xml camera_ns:=/oak_rear
 ros2 launch innex_localisation apriltag.launch.xml params_file:=/path/to/apriltag.yaml
 ros2 launch innex_localisation apriltag.launch.xml use_sim_time:=true
 ```
+
+## Offline MCAP replay
+
+Download the deterministic Moon Yard fixture into `bags/fixtures/` and replay it without Gazebo (pass `--full` to also fetch the 74-second competition-cycle bag):
+
+```bash
+./scripts/fetch_fixtures.sh
+ros2 bag play -i bags/fixtures/moon_yard_ci_15s.mcap mcap
+```
+
+Open `bags/fixtures/moon_yard_ci_15s.mcap` (or `moon_yard_cycle.mcap`) directly in Foxglove Desktop to inspect the recorded sensor streams, or launch `foxglove_bridge` alongside `ros2 bag play` to view live localisation outputs.
