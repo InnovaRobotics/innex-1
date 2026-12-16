@@ -81,7 +81,7 @@ def test_mapless_costmaps_and_chunk3_layers() -> None:
     assert global_cm['rolling_window'] is True
     assert global_cm['track_unknown_space'] is True
     assert global_cm['publish_frequency'] <= 1.0
-    assert global_cm['width'] >= 14 and global_cm['height'] >= 14
+    assert global_cm['width'] >= 20 and global_cm['height'] >= 20
     assert 'static_layer' not in global_cm['plugins']
 
     local_cm = params['local_costmap']['local_costmap']['ros__parameters']
@@ -137,6 +137,9 @@ def test_navigation_launch_remaps_and_defaults() -> None:
 
     args = {el.attrib['name']: el.attrib.get('default') for el in root.findall('arg')}
     assert args['publish_sim_map_tf'] == 'false'
+    assert args['sim_x'] == '0.0'
+    assert args['sim_y'] == '0.0'
+    assert args['sim_yaw'] == '0.0'
     assert args['cmd_vel_out'] == '/cmd_vel/nav'
     assert args['odom_topic'] == '/odometry/local'
 

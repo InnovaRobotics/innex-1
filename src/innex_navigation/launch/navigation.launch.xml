@@ -22,10 +22,10 @@
        default="false"
        description="Publish a static map -> odom TF for sim tests without ekf_global." />
   <arg name="sim_x"
-       default="1.0"
+       default="0.0"
        description="Sim rover spawn x in map frame (m) when publish_sim_map_tf is true." />
   <arg name="sim_y"
-       default="3.4"
+       default="0.0"
        description="Sim rover spawn y in map frame (m) when publish_sim_map_tf is true." />
   <arg name="sim_yaw"
        default="0.0"
