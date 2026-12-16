@@ -16,6 +16,7 @@ def test_bridge_yaml_uses_wheel_odom_and_separates_tf():
     assert '/wheel/odom' in ros_topics
     assert '/ouster/imu' in ros_topics
     assert '/ouster/points' in ros_topics
+    assert '/sim/ground_truth_pose' in ros_topics
     assert '/odom' not in ros_topics
     assert '/tf' not in ros_topics
 
