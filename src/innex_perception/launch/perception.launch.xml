@@ -3,4 +3,15 @@
   <arg name="use_sim_time"
        default="false"
        description="Use simulation clock from /clock when running with Gazebo." />
+  <arg name="params_file"
+       default="$(find-pkg-share innex_perception)/config/hazard_detector.yaml"
+       description="YAML parameter file for hazard_detector." />
+
+  <node pkg="innex_perception"
+        exec="hazard_detector"
+        name="hazard_detector"
+        output="screen">
+    <param from="$(var params_file)" />
+    <param name="use_sim_time" value="$(var use_sim_time)" />
+  </node>
 </launch>

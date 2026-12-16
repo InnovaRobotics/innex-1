@@ -1,0 +1,68 @@
+hazard_detector:
+  ros__parameters:
+    base_frame: base_link
+    ladder_joint_name: ladder_lift_joint
+
+    lidar_topic: /ouster/points
+    imu_topic: /ouster/imu
+    joint_states_topic: /joint_states
+    front_depth_topic: /oak_front/depth/image_raw
+    front_camera_info_topic: /oak_front/depth/camera_info
+    rear_depth_topic: /oak_rear/depth/image_raw
+    rear_camera_info_topic: /oak_rear/depth/camera_info
+    boulders_topic: /perception/boulders
+    clearing_topic: /perception/clearing
+    enable_depth: true
+
+    # Rover body crop box in base_link (chassis + wheels + Ouster riser, with margin)
+    body_min_x: -0.70
+    body_max_x: 0.72
+    body_min_y: -0.43
+    body_max_y: 0.43
+    body_min_z: -0.15
+    body_max_z: 1.05
+
+    # Bucket ladder crop box interpolated by ladder_lift_joint (0.0 stowed -> 0.6 rad lowered)
+    ladder_stowed_min_x: 0.50
+    ladder_stowed_max_x: 0.76
+    ladder_min_y: -0.14
+    ladder_max_y: 0.14
+    ladder_stowed_min_z: 0.12
+    ladder_max_z: 0.68
+    ladder_lowered_max_x: 0.92
+    ladder_lowered_min_z: -0.12
+    ladder_max_joint_rad: 0.6
+
+    # Sensor ranges and ground estimation
+    min_range_m: 0.45
+    max_lidar_range_m: 10.0
+    max_depth_range_m: 5.0
+    ground_min_range_m: 0.8
+    ground_max_range_m: 5.0
+    ground_band_min_z: -0.12
+    ground_band_max_z: 0.08
+    ground_clamp_min_z: -0.08
+    ground_clamp_max_z: 0.08
+    min_ground_points: 20
+
+    # Positive obstacle height thresholds relative to estimated ground_z
+    min_obstacle_height_m: 0.10
+    max_obstacle_height_m: 1.20
+
+    # Single auditable wall stage (provisional clarification allows live walls)
+    allow_wall_obstacles: true
+    wall_height_threshold_m: 0.45
+    wall_column_voxel_size_m: 0.25
+
+    # Output voxel downsampling and OAK-D depth subsampling
+    boulder_voxel_size_m: 0.05
+    clearing_voxel_size_m: 0.15
+    clearing_min_z_offset_m: -0.15
+    clearing_max_z_offset_m: 0.10
+    depth_stride: 4
+    depth_min_range_m: 0.25
+    depth_max_range_m: 5.0
+
+    # Gravity-only IMU levelling (never uses magnetometer/compass)
+    imu_smoothing_alpha: 0.2
+    max_tilt_rad: 0.6

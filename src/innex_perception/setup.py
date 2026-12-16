@@ -23,4 +23,9 @@ setup(
     description='Terrain hazard and obstacle perception for INNEX-1.',
     license='Apache-2.0',
     extras_require={'test': ['pytest']},
+    entry_points={
+        'console_scripts': [
+            'hazard_detector = innex_perception.hazard_detector:main',
+        ],
+    },
 )
