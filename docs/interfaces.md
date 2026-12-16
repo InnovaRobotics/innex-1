@@ -358,7 +358,7 @@ In Gazebo Harmonic, switch `src/innex_description/urdf/sensors/oak_d_pro.xacro` 
 
 ### Hazard filtering and crater detection inside `hazard_detector`
 
-`hazard_detector` fuses `/ouster/points` (mid-range boulders and live walls beyond the provisional 2.42 m LiDAR ground dead zone at the 0.94 m simulation riser) with both front and rear OAK-D depth images (near-field boulders and craters for forward digging and reverse berm alignment):
+`hazard_detector` fuses `/ouster/points` (mid-range boulders and live walls beyond the 1.80 m LiDAR ground dead zone at the fixed front-left corner mount, `0.66 m` base / `0.70 m` optical origin) with both front and rear OAK-D depth images (near-field boulders and craters for forward digging and reverse berm alignment):
 
 1. Body and ladder crop box: removes points inside INNEX-1's chassis and 15 cm overhanging bucket ladder in `base_link`, using `/joint_states` so the crop volume adjusts when the ladder lowers.
 2. Modular wall stage: controlled by one parameter (`allow_wall_obstacles`, defaulting to `true` under the provisional 4 November clarification). Live wall hits pass straight into `/perception/boulders` without hard-coding arena dimensions anywhere; if the final 2027 rulebook restricts walls, wall handling sits in one auditable stage.
