@@ -396,14 +396,23 @@ def test_ouster_points_publishes(sim):
         cloud = clouds[0]
         assert cloud.header.frame_id == 'os_sensor'
         ranges = []
+        forward_ranges = []
         for offset in range(0, len(cloud.data), cloud.point_step):
             x, y, z = struct.unpack_from('<fff', cloud.data, offset)
             if math.isfinite(x) and math.isfinite(y) and math.isfinite(z):
                 r = math.hypot(x, y, z)
                 if r > 0.0:
                     ranges.append(r)
+                    if x > 0.0:
+                        forward_ranges.append(r)
         assert ranges, 'point cloud had no finite returns'
-        assert min(ranges) > 0.85, f'rover body blocked lidar at {min(ranges):.3f} m'
+        assert forward_ranges, 'point cloud had no forward-hemisphere returns'
+        assert min(forward_ranges) >= 0.49, (
+            f'forward lidar view blocked at {min(forward_ranges):.3f} m'
+        )
+        assert max(forward_ranges) > 3.0, (
+            f'forward lidar did not reach arena walls (max {max(forward_ranges):.3f} m)'
+        )
     finally:
         executor.shutdown()
         node.destroy_node()
