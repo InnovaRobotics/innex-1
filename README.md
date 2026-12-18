@@ -35,9 +35,17 @@ If you are setting up a workstation for the first time, follow [ONBOARDING.md](O
 
 | Path | What it does |
 |---|---|
-| [`src/innex_description`](src/innex_description/README.md) | Six-wheel URDF/xacro robot model, sensor mounts and Gazebo plugins |
-| [`src/innex_sim`](src/innex_sim/README.md) | Gazebo Harmonic Moon Yard arena, simulated sensors and `500 ms` `/cmd_vel` watchdog |
+| [`src/innex_interfaces`](src/innex_interfaces/package.xml) | Shared mechanism messages and `/excavate` and `/dump` Action definitions |
+| [`src/innex_description`](src/innex_description/README.md) | Six-wheel URDF/xacro robot model, sensor mounts, placeholder mechanism joints and Gazebo plugins |
+| [`src/innex_sim`](src/innex_sim/README.md) | Gazebo Harmonic Moon Yard arena, simulated Ouster IMU/LiDAR and OAK-D RGB-D sensors, `500 ms` `/cmd_vel` watchdog, ground-truth bridge and MCAP replay fixtures |
+| [`src/innex_bringup`](src/innex_bringup/README.md) | Top-level simulation and hardware XML launch files with independent boolean pod toggles |
 | [`src/innex_teleop`](src/innex_teleop/README.md) | Gamepad driver and `/cmd_vel` publisher with dead-man enable button |
 | [`src/innex_drive_bridge`](src/innex_drive_bridge/README.md) | Jetson node translating `/cmd_vel` into `18`-byte USB serial wheel frames with a `500 ms` watchdog |
-| [`src/innex_video`](src/innex_video/README.md) | Hardware H.264 camera streaming from front and rear OAK-D Pro units to Foxglove |
+| [`src/innex_video`](src/innex_video/README.md) | Hardware H.264 and rectified RGB camera streaming from front and rear OAK-D Pro units to Foxglove |
+| [`src/innex_linkmeter`](src/innex_linkmeter/README.md) | Link-budget throughput monitor for checking the `4,000 kbps` average limit |
+| [`src/innex_ladder`](src/innex_ladder/README.md) | Standalone bucket-ladder teleop prototype and fake-actuator test harness |
+| [`src/innex_control`](src/innex_control/README.md) | Pod 1 package for Chunk 1 (`command_mux`, `mechanism_actions` and `sim_mechanism_bridge`) |
+| [`src/innex_localisation`](src/innex_localisation/README.md) | Pod 2 package for Chunk 2 (`apriltag_ros` per-camera launch/config, `localisation.launch.xml`, EKF and LiDAR odometry) |
+| [`src/innex_perception`](src/innex_perception/README.md) | Pod 3 package for Chunk 3 (`hazard_detector` for boulders, craters and walls) |
+| [`src/innex_navigation`](src/innex_navigation/README.md) | Pod 4 package for Chunk 4 (Nav2 configuration and `mission_executive`) |
 | [`firmware/teensy_drive`](firmware/teensy_drive/README.md) | Teensy 4.1 serial receiver, sequence checker and `250 ms` hardware watchdog |

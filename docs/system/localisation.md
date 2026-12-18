@@ -4,7 +4,7 @@ Before the rover can steer around a boulder or back up to the berm, its software
 
 [Navigation and mission](navigation-and-mission.md) uses the pose to plan and follow routes across the arena, and [Perception](perception.md) uses it to place detected boulders and craters onto the arena floor. To compute the estimate, localisation reads wheel encoder counts from [Teleop and rover control](teleop-and-control.md) alongside IMU data, camera images and LiDAR point clouds from [Sensors](sensors.md).
 
-**Status:** Agreed design (see [Chunk 2 in Software interfaces](../interfaces.md#chunk-2-localisation) for exact topics and QoS); Ouster and OAK-D drivers are in progress.
+**Status:** `src/innex_localisation` (`apriltag_ros` front/rear per-camera TF config and `localisation.launch.xml`) and Gazebo Chunk 2 sensor feeds (`/wheel/odom`, `/ouster/imu`, `/ouster/points`, OAK-D RGB, and MCAP replay fixtures) are built on `main`; `ouster_ros`, `kiss_icp`, `beacon_pose_node`, and dual EKF configs follow [Chunk 2 in Software interfaces](../interfaces.md#chunk-2-localisation).
 
 | Sensor layer | ROS 2 package / node | Topic | Role |
 | --- | --- | --- | --- |
