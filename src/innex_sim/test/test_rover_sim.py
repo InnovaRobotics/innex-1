@@ -1,6 +1,8 @@
 import math
 import os
+from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import time
@@ -148,7 +150,14 @@ def sim(tmp_path_factory):
     env = dict(os.environ)
     env['ROS_DOMAIN_ID'] = str(100 + os.getpid() % 100)
     env['GZ_PARTITION'] = f'innex_sim_test_{os.getpid()}'
-    log = (tmp_path_factory.mktemp('launch') / 'launch.log').open('w')
+    artifact_env = os.environ.get('INNEX_SIM_ARTIFACT_DIR')
+    if artifact_env:
+        artifact_dir = Path(artifact_env)
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        artifact_dir = tmp_path_factory.mktemp('launch')
+    log = (artifact_dir / 'launch.log').open('w')
+    bag_process = None
     process = subprocess.Popen(
         ['ros2', 'launch', 'innex_sim', 'moon_yard.launch.xml', 'gui:=false',
          'video:=true'],
@@ -156,6 +165,16 @@ def sim(tmp_path_factory):
     try:
         wait_for(lambda: read_pose(env), SPAWN_TIMEOUT, 'the rover did not spawn')
         echo_once(env, '/wheel/odom', 'child_frame_id')
+        if artifact_env and shutil.which('ros2'):
+            bag_out = artifact_dir / 'sim_smoke'
+            if bag_out.exists():
+                shutil.rmtree(bag_out)
+            bag_process = subprocess.Popen(
+                ['ros2', 'bag', 'record', '-s', 'mcap', '-o', str(bag_out),
+                 '/clock', '/cmd_vel_safe', '/wheel/odom', '/tf', '/tf_static',
+                 '/sim/ground_truth_pose'],
+                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True)
 
         def settled():
             first = read_pose(env)
@@ -165,6 +184,15 @@ def sim(tmp_path_factory):
 
         yield Sim(env, wait_for(settled, SPAWN_TIMEOUT, 'the rover did not settle'))
     finally:
+        if bag_process is not None:
+            try:
+                os.killpg(bag_process.pid, signal.SIGINT)
+                bag_process.wait(timeout=10)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                try:
+                    os.killpg(bag_process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
         subprocess.run(['ros2', 'daemon', 'stop'], env=env, capture_output=True, timeout=CLI_TIMEOUT)
         os.killpg(process.pid, signal.SIGTERM)
         try:

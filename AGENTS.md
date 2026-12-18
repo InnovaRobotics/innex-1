@@ -6,7 +6,7 @@
 2. If the documentation does not answer the question, search upstream issues and forums with Exa (`web_search_exa` and `web_fetch_exa`).
 3. State what you confirmed and what you could not confirm.
 4. State what done means for the task before you start.
-5. Done includes a build and the relevant tests.
+5. Done includes `./scripts/verify.sh` (`--sim` for URDF, launch, or sim changes; `--docs` for doc changes) and executable evidence for every behavioural, geometry, or performance claim.
 
 ## Versions
 
@@ -28,9 +28,11 @@ Read the matching reference before changing packages, topics, frames, or launch 
 
 ## Engineering and communication
 
-- Use the repo skills in `.agents/skills/` (`ros2-engineering-skills`, `walkthrough`, `teaching-prose`, and `technical-docs`).
+- Use the repo skills in `.agents/skills/` (`ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose`, and `technical-docs`).
 - Keep changes minimal and direct. Prefer deleting wrappers and using built-in ROS 2 primitives over adding custom glue code.
-- Write standard node launch files in XML (`*.launch.xml`) with `ament_xmllint` checks rather than Python unless a launch genuinely requires the Python API.
+- Keep launch files flat with independent boolean toggles and no startup readiness orchestrators. Reserve `on_exit="shutdown"` strictly for safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`).
+- Write standard node launch files in XML (`*.launch.xml`) with `ament_xmllint` checks instead of Python unless a launch genuinely requires the Python API.
+- Never weaken tests, delete golden protocol vectors, or lengthen watchdog timeouts to make a check pass.
 - For multi-file changes, build and test commit by commit and walk through code one file at a time in plain, connected British English prose instead of walls of bullet points.
 
 ## Jetson

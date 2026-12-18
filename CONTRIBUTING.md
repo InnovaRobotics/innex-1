@@ -16,7 +16,7 @@ Name each branch after its issue. Use the branch name that Linear suggests, or u
 
 1. Create a branch from `main`.
 2. Keep each pull request to one feature or one fix.
-3. Run `colcon build` and `colcon test` on the Ubuntu machine.
+3. Run `./scripts/verify.sh` on the Ubuntu machine (`./scripts/verify.sh --sim` if you edited URDF, launch files, or simulation code) and paste the raw summary into **Testing**.
 4. Open the pull request. Fill in both headings of the template.
 5. Wait for the **Build and test** check to pass. It runs `colcon build` and `colcon test` on GitHub.
 6. Get one approval from someone who did not write the change.
@@ -40,7 +40,7 @@ Two guides explain the reasoning: Chris Beams' [How to write a Git commit messag
 
 You can use AI tools. You decide how you use them.
 
-This repository ships shared agent rules in [AGENTS.md](AGENTS.md) and auto-discovered skills in `.agents/skills/` (`ros2-engineering-skills`, `walkthrough`, `teaching-prose` and `technical-docs`), which Devin, Claude Code, Codex, Cursor and Copilot load automatically when you open the repo. See [AI coding agents](docs/ai/overview.md) for setup and workflows.
+This repository ships shared agent rules in [AGENTS.md](AGENTS.md) and auto-discovered skills in `.agents/skills/` (`ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose` and `technical-docs`), which Devin, Claude Code, Codex, Cursor and Copilot load automatically when you open the repo. See [AI coding agents](docs/ai/overview.md) for setup and workflows.
 
 You are responsible for every line you submit. You must be able to explain what your code does and why it works. Before you open a pull request on AI-written code, ask your agent to walk through the files with you one at a time so you can explain every line and test in review.
 

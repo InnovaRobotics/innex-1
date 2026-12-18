@@ -13,6 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  teensy-and-rules:
+    name: Teensy native tests and rule linter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install Python test tools and PlatformIO
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/pio-venv"
+          "${RUNNER_TEMP}/pio-venv/bin/pip" install --quiet pytest platformio
+
+      - name: Run static repository rule linter
+        run: |
+          "${RUNNER_TEMP}/pio-venv/bin/pytest" -v tests/test_repo_rules.py
+
+      - name: Run Teensy DriveCore native tests
+        working-directory: firmware/teensy_drive
+        run: |
+          "${RUNNER_TEMP}/pio-venv/bin/pio" test -e native
+
   build-and-test:
     name: Build and test
     runs-on: ubuntu-24.04
@@ -41,8 +62,19 @@ jobs:
           colcon build --base-paths src
 
       - name: Test under Xvfb, because the sim sensors need a display
+        env:
+          INNEX_SIM_ARTIFACT_DIR: ${{ github.workspace }}/sim_diagnostics
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
           xvfb-run -a colcon test --base-paths src --event-handlers console_direct+
           colcon test-result --verbose
+
+      - name: Upload simulation diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-diagnostics
+          path: ${{ github.workspace }}/sim_diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
