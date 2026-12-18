@@ -9,6 +9,7 @@ Your comments help a person decide. Your comments do not approve or block a pull
 - Review only the lines that the pull request adds or changes. Do not report problems in code that it does not touch.
 - Check the change against what the description says it does.
 - Report a problem only when you are sure it is real. A false finding is worse than a missed one.
+- Treat automated bot findings (such as Devin Review) as advisory. Reject comments about physically improbable edge cases that add defensive complexity instead of fixing a real risk.
 - Cite a rule for each Blocking or Warning finding. The rules are in this file, [AGENTS.md](AGENTS.md), [docs/safety.md](docs/safety.md), [docs/jetson.md](docs/jetson.md) and [docs/rules.md](docs/rules.md).
 
 Do not report:
