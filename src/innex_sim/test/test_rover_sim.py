@@ -171,7 +171,7 @@ def sim(tmp_path_factory):
                 shutil.rmtree(bag_out)
             bag_process = subprocess.Popen(
                 ['ros2', 'bag', 'record', '-s', 'mcap', '-o', str(bag_out),
-                 '/clock', '/cmd_vel', '/wheel/odom', '/tf', '/tf_static',
+                 '/clock', '/cmd_vel_safe', '/wheel/odom', '/tf', '/tf_static',
                  '/sim/ground_truth_pose'],
                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True)
