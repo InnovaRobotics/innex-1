@@ -255,10 +255,16 @@ Keep Foxglove strictly read-only (`client_topic_whitelist`, `service_whitelist` 
 
 ### Open hardware checks before coding Teensy v2
 
-- Confirm how many of the six Gimson motor encoders wire into Teensy 4.1's four hardware `QuadEncoder` channels, and record ticks per wheel revolution (`INX-170`).
-- Confirm motor controllers and limit-switch/sensor feedback for the bucket ladder BLDC, ladder lift, dump bed and dump door.
-- Confirm the switched motor-bus sense pin on Teensy (`motor_power_ok`) downstream of the red E-stop.
-- Update `kPrototypeLimitMrad` from the block test (`INX-142`).
+Mechanical and Electrical sign-offs in the following table lock the physical boundary ahead of PDR and Teensy v2 firmware work:
+
+| Boundary | Subsystem | Baseline in repo | Needed before PDR / hardware code |
+|---|---|---|---|
+| Wheel quadrature encoders | Drive / Teensy | `QuadEncoder` (`4` hardware channels on Teensy 4.1) | Confirm how the six Gimson motor encoders map onto four hardware channels, `5 V` to `3.3 V` level shifting, and ticks per wheel revolution (`INX-170`) |
+| Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1000` (`1.0 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
+| Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Confirm motor controllers, stall sensing, and fail-safe limit-switch wiring (NO or NC, pull-ups) for bucket ladder BLDC, ladder lift, dump bed, and dump door |
+| E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |
+| Sensor mounts and beacon | Mechanical / Localisation | Fixed front-left corner Ouster (`0.66 m` base), OAK-D Pro at `0.70 m` pitched `15 deg` | Confirm assembled `base_link` extrinsics and calibration tolerances, physical beacon mount coordinates, and AprilTag edge size (`INX-153`, `INX-159`) |
+| Arena network and Wi-Fi transport | Comms / Jetson | Router `192.168.8.1`, Jetson Wi-Fi `.10` / Ethernet `.11` | Confirm Ouster static Ethernet subnet and freeze Wi-Fi ROS 2 discovery transport (`rmw_zenoh_cpp` or static unicast DDS, `INX-226`) |
 
 ## Chunk 2: Localisation
 
@@ -443,6 +449,22 @@ flowchart TD
 - Calibrate the exact rectangular `footprint` polygon once the bucket ladder CAD is added to `innex_1.urdf.xacro`, and tune `inflation_radius` and `cost_scaling_factor` in `innex_sim`.
 - Tune `SmacPlannerHybrid` `minimum_turning_radius` and `reverse_penalty` in `innex_sim` so reversing works cleanly while still allowing start-zone manoeuvring inside 2 m by 2 m.
 - Set the cycle-continuation time and energy cutoff in `mission_executive` once real cycle durations and Wh per cycle are measured and the final 2027 scoring multipliers publish.
+
+## Failure modes and degraded behaviour
+
+Each pod package launches independently behind a plain boolean argument in `innex_bringup`, with zero startup readiness orchestrators. Only safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`, `innex_teleop`) carry `on_exit="shutdown"`, so a fault in a camera, video relay, or autonomy node never collapses the drive stack.
+
+| Fault | Affected path | Expected degraded behaviour |
+|---|---|---|
+| Front or rear OAK-D drops | Video relay, AprilTag, near-field depth | Remaining camera and Ouster stay live; teleop driving and watchdogs stay active without shutting down bringup |
+| Ouster LiDAR drops | `kiss_icp`, mid-range perception | `ekf_local` and `ekf_global` fall back to wheel speed and IMU yaw rate; `mission_executive` readiness blocks or aborts autonomous legs cleanly |
+| AprilTag unseen across the far end of the pit | `beacon_pose_node` | `ekf_global` coasts on continuous wheel, IMU, and differential `kiss_icp` deltas and re-applies beacon fixes through `pose0_rejection_threshold` on return |
+| Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
+| Wi-Fi drops during hands-free autonomy | Laptop Foxglove and launcher | Autonomy continues onboard the Jetson because Foxglove is read-only and no laptop heartbeat is required during hands-free execution |
+| Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout |
+| Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until `motor_power_ok` returns and an all-zero frame with `rearm_ack` arrives |
+| Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | `/perception/clearing` raytraces temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |
+| High wheel slip or stalled bucket ladder | Drive traction or `/excavate` Action | `kiss_icp` and IMU prevent wheel-only heading drift; `/excavate` monitors `chain_stalled` and `max_duration_s`, retracts clear to `ladder_at_up`, and returns `stalled` or `timeout` |
 
 ## Full-stack footprint summary
 

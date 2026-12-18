@@ -16,6 +16,16 @@
 
 Do not use answers written for Humble, Fortress or JetPack 6.
 
+## Architecture map
+
+Read the matching reference before changing packages, topics, frames, or launch files, and update the same doc in the pull request when a contract changes:
+
+- [docs/system-design.md](docs/system-design.md): hardware layout, subsystem loop, and coordinate frames.
+- [docs/interfaces.md](docs/interfaces.md): ROS 2 topics, QoS profiles, Actions, Teensy protocol, failure modes, and open hardware sign-offs.
+- [docs/rules.md](docs/rules.md) and [docs/safety.md](docs/safety.md): competition constraints, banned sensors, E-stop, and run safety.
+- [docs/jetson.md](docs/jetson.md): SSH routes, 25 W power rule, and competition router setup.
+- [REVIEW.md](REVIEW.md): blocking safety, competition, ROS 2, and firmware review rules.
+
 ## Engineering and communication
 
 - Use the repo skills in `.agents/skills/` (`ros2-engineering-skills`, `walkthrough`, `teaching-prose`, and `technical-docs`).
