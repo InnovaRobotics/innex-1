@@ -6,9 +6,11 @@ import re
 import struct
 import subprocess
 
+from hypothesis import given, settings, strategies as st
 from innex_drive_bridge.protocol import (
     decode,
     encode,
+    FRAME_SIZE,
     LIMIT_MRAD_S,
     MAX_WHEEL_RAD_S,
     wheel_targets,
@@ -105,9 +107,76 @@ def test_invalid_velocity(value):
 
 
 def test_golden_frame_and_signed_roundtrip():
-    """Match the golden CRC vector in firmware/teensy_drive/tools/test_protocol.py."""
-    assert encode(1, 0, 0).hex() == '44520100010000000000000000000000be37'
-    assert decode(encode(0xFFFFFFFF, -300, 400)) == (0xFFFFFFFF, -300, 400)
+    """Match every valid and invalid frame in the shared C++/Python vector file."""
+    repo_root = Path(__file__).resolve().parents[3]
+    vector_file = repo_root / 'firmware' / 'teensy_drive' / 'test' / 'protocol_vectors.txt'
+    valid_count = 0
+    invalid_count = 0
+
+    for raw_line in vector_file.read_text().splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split()
+        if parts[0] == 'valid':
+            seq, left, right = int(parts[1]), int(parts[2]), int(parts[3])
+            expected_hex = parts[4]
+            encoded = encode(seq, left, right)
+            assert encoded.hex() == expected_hex
+            assert decode(bytes.fromhex(expected_hex)) == (seq, left, right)
+            valid_count += 1
+        elif parts[0] == 'invalid':
+            with pytest.raises(ValueError):
+                decode(bytes.fromhex(parts[2]))
+            invalid_count += 1
+        else:
+            pytest.fail(f'Unknown vector entry: {line}')
+
+    assert valid_count >= 6
+    assert invalid_count >= 7
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    seq=st.integers(min_value=0, max_value=0xFFFFFFFF),
+    left=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
+    right=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
+)
+def test_fuzz_valid_roundtrip(seq, left, right):
+    """Round-trip any valid sequence and wheel target pair cleanly."""
+    frame = encode(seq, left, right)
+    assert len(frame) == FRAME_SIZE
+    assert decode(frame) == (seq, left, right)
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    seq=st.integers(min_value=0, max_value=0xFFFFFFFF),
+    left=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
+    right=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
+    bit=st.integers(min_value=0, max_value=FRAME_SIZE * 8 - 1),
+)
+def test_fuzz_single_bit_flip_rejected(seq, left, right, bit):
+    """Reject any single-bit corruption in a valid 18-byte frame."""
+    corrupted = bytearray(encode(seq, left, right))
+    corrupted[bit // 8] ^= 1 << (bit % 8)
+    with pytest.raises(ValueError):
+        decode(bytes(corrupted))
+
+
+@settings(max_examples=100, deadline=None)
+@given(raw=st.binary(min_size=0, max_size=64))
+def test_fuzz_arbitrary_bytes_never_crash_decode(raw):
+    """Never crash on arbitrary byte streams; any accepted frame must obey limits."""
+    try:
+        seq, left, right = decode(raw)
+    except ValueError:
+        return
+    assert len(raw) == FRAME_SIZE
+    assert 0 <= seq <= 0xFFFFFFFF
+    assert -LIMIT_MRAD_S <= left <= LIMIT_MRAD_S
+    assert -LIMIT_MRAD_S <= right <= LIMIT_MRAD_S
+    assert encode(seq, left, right) == raw
 
 
 @pytest.mark.parametrize('args', [

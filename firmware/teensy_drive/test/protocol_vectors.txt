@@ -1,0 +1,21 @@
+# Shared Teensy drive protocol golden vectors (18-byte frames, CRC-16/CCITT-FALSE).
+# Verified by both firmware/teensy_drive/test/test_drive_core/test_main.cpp and
+# src/innex_drive_bridge/test/test_protocol.py so Python and C++ cannot drift.
+#
+# Valid vectors:   valid <seq> <left_mrad_s> <right_mrad_s> <36-hex-chars>
+# Invalid vectors: invalid <reason> <hex-chars>
+
+valid 1 0 0 44520100010000000000000000000000be37
+valid 2 1000 1000 4452010002000000e8030000e803000039dc
+valid 3 -1000 -1000 445201000300000018fcffff18fcffff8174
+valid 42 -300 400 445201002a000000d4feffff900100000e9c
+valid 4294967295 250 -250 44520100fffffffffa00000006ffffff0f78
+valid 0 0 0 44520100000000000000000000000000cb34
+
+invalid bad_magic 45520100010000000000000000000000be37
+invalid bad_version 445202000100000000000000000000001dba
+invalid bad_reserved 44520101010000000000000000000000dd72
+invalid bad_crc 44520100010000000000000000000000be36
+invalid left_over_limit 445201000a000000e9030000000000003bd8
+invalid right_under_limit 445201000b0000000000000017fcffff4aeb
+invalid truncated 44520100010000000000000000000000be
