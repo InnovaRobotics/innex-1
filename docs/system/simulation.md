@@ -5,13 +5,13 @@ Testing autonomy or control software directly on a 58.5 kg rover with six geared
 Two packages implement the model and virtual arena:
 
 - [`innex_description`](../../src/innex_description/README.md) defines the six-wheel xacro/URDF robot model, sensor frames (`oak_front_frame`, `oak_rear_frame`, `os_sensor`) and Gazebo plugins.
-- [`innex_sim`](../../src/innex_sim/README.md) defines the 7.9 m × 4.4 m Moon Yard world, `moon_yard.launch.xml`, the 500 ms `cmd_vel_watchdog` node, simulated H.264 camera relays (`video:=true`) and Ouster point-cloud bridging (`lidar:=true`).
+- [`innex_sim`](../../src/innex_sim/README.md) defines the 7.9 m × 4.4 m Moon Yard world, `moon_yard.launch.xml`, the 500 ms `cmd_vel_watchdog` node, `/wheel/odom` and `/sim/ground_truth_pose` bridges, Ouster LiDAR and 6-axis IMU bridging (`lidar:=true`), simulated OAK-D RGB-D and H.264 camera relays (`video:=true`), and an offline MCAP replay fixture harness (`scripts/fetch_fixtures.sh`).
 
-**Status:** Built in `src/innex_description` and `src/innex_sim`; upcoming Chunk 2/3 sim bridges (Ouster IMU and OAK-D `rgbd_camera` depth) are tracked in [Software interfaces](../interfaces.md#required-sim-and-driver-updates).
+**Status:** Built in `src/innex_description` and `src/innex_sim` with Chunk 2 and Chunk 3 sensor parity (Ouster IMU, OAK-D `rgbd_camera` depth, `/wheel/odom`, `/sim/ground_truth_pose`, movable placeholder mechanism joints, and MCAP replay fixtures); `sim_mechanism_bridge` is specified in [Software interfaces](../interfaces.md#simulation-parity-innex_sim).
 
 ## Sim-to-real boundary
 
-Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both target the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/wheel/odom` alongside `/odometry/local` and `/odometry/global`, `/tf`, `/joint_states`, `/ouster/points`, `/oak_front/video`, and `/oak_rear/video`; Gazebo's `DiffDrive` publishes raw wheel odometry on `/odom` until Chunk 2 remaps it to `/wheel/odom`). Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
+Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both target the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/wheel/odom` alongside `/odometry/local` and `/odometry/global`, `/tf`, `/joint_states`, `/ouster/points`, `/ouster/imu`, `/oak_front/video`, `/oak_rear/video`, and `/oak_*/{rgb,depth}/image_raw`). Setting `publish_sim_odom_tf:=false` in `moon_yard.launch.xml` disables Gazebo's `odom -> base_link` TF bridge whenever `ekf_local` owns that transform. Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
 
 At the same time, Gazebo omits two physical effects that always require hardware verification:
 

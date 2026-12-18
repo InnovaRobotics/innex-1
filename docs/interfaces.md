@@ -4,10 +4,10 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
-| Chunk 1 | Teleop mux, drive bridge (`DR` v1 -> v2), mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_teleop`, `innex_drive_bridge` (`DR` v1), and `teensy_drive` built; `command_mux`, `mechanism_actions`, and `DR` v2 planned |
-| Chunk 2 | Ouster IMU/LiDAR, `kiss_icp`, `apriltag_ros`, dual EKF | [Localisation](system/localisation.md) | Agreed design; Ouster and OAK-D hardware drivers in progress |
-| Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` H.264 built; depth and `hazard_detector` planned |
-| Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | Agreed design |
+| Chunk 1 | Teleop mux, drive bridge (`DR` v1 -> v2), mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` (`DR` v1), `teensy_drive`, `innex_ladder`, `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and `DR` v2 planned |
+| Chunk 2 | Ouster IMU/LiDAR, `kiss_icp`, `apriltag_ros`, dual EKF | [Localisation](system/localisation.md) | `innex_localisation` (`apriltag_ros` + `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros`, `kiss_icp`, `beacon_pose_node`, and dual EKF configs planned |
+| Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
+| Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
 
 ## Physical architecture overview
 
@@ -245,8 +245,8 @@ Firmware hardware rules:
 
 ### Simulation parity (`innex_sim`)
 
-- Bridge Gazebo `DiffDrive` odometry to `/wheel/odom`, and gate Gazebo's `/model/innex_1/tf` bridge behind a launch argument (`publish_sim_odom_tf`, `true` for teleop-only tests and `false` whenever `ekf_node` runs).
-- Actuate the ladder lift, dump bed and dump door joints in Gazebo Harmonic with `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` and `<cmd_max>`), bridged via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`).
+- Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf` (`true` for teleop-only tests and `false` whenever `ekf_local` runs). `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
+- `ladder_lift_joint`, `dump_bed_joint`, and `dump_door_joint` use Gazebo Harmonic's `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` holding stowed `0.0` at spawn). Bridge their `/model/innex_1/joint/*/0/cmd_pos` topics via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`) when adding `sim_mechanism_bridge`.
 - Run `sim_mechanism_bridge` with the same 500 ms steady-clock watchdog as `cmd_vel_watchdog`: integrate active `/mechanism_cmd` into bounded joint position targets, hold position on zero or timeout, and publish `/mechanism_state` from `/joint_states`.
 
 ### Operator laptop launcher
@@ -309,7 +309,7 @@ flowchart LR
 
 ### Required sim and driver updates
 
-- Add a Gazebo Harmonic `<sensor type="imu">` on an `os_imu` link inside `src/innex_description/urdf/sensors/ouster_os1.xacro`, and bridge `/ouster/imu` in `src/innex_sim/config/bridge.yaml`.
+- Gazebo Harmonic publishes `/ouster/imu` from a 6-axis `<sensor type="imu">` on the `os_imu` link inside `src/innex_description/urdf/sensors/ouster_os1.xacro`, bridged in `src/innex_sim/config/bridge.yaml`.
 - Configure `ros-jazzy-ouster-ros` with `lidar_mode: 512x10`, `proc_mask: IMU|PCL`, and `pub_static_tf: true` (so the Ouster's factory-calibrated `os_sensor -> os_lidar` and `os_sensor -> os_imu` transforms broadcast automatically).
 - Run `apriltag_ros` (not DepthAI's host-CPU AprilTag node on RVC2 Myriad X) in each camera namespace (`/oak_front`, `/oak_rear`) with `family: 36h11`, `pose_estimation_method: "pnp"`, and `max_hamming: 0`:
   - Remap `image_rect` to `rgb/image_raw`, `camera_info` to `rgb/camera_info`, and `detections` to `apriltag/detections`.
@@ -354,7 +354,7 @@ Only one process can open each USB OAK-D Pro device at a time. Extend `innex_vid
 - On-chip `StereoDepth` (`640x400`, `10 Hz`) on `/oak_{front,rear}/depth/image_raw` and `camera_info` (for `hazard_detector`).
 - Hardware capture timestamps and calibration: stamp every `CompressedVideo`, `Image`, and `CameraInfo` message from DepthAI's host-synced hardware capture clock (`frame.getTimestamp()` relative to `dai.Clock.now()`, shifted onto the ROS clock, never host callback arrival time `time.time_ns()`), and populate `CameraInfo` from factory EEPROM calibration (`device.readCalibration().getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, width, height)`, refined per frame with `frame.getTransformation().getIntrinsicMatrix()` when valid, with zero distortion coefficients `D` and `P = [K | 0]` for undistorted streams).
 
-In Gazebo Harmonic, switch `src/innex_description/urdf/sensors/oak_d_pro.xacro` from `<sensor type="camera">` to `<sensor type="rgbd_camera">` and bridge `depth_image` and `camera_info` in `src/innex_sim/config/bridge_cameras.yaml`. Do not bridge Gazebo's `/points` topic, because Gazebo Harmonic `gz-sensors` issue `#545` rotates `rgbd_camera` point clouds out of the ROS optical frame. Computing 3D points inside `hazard_detector` from `depth_image` plus `camera_info` avoids that bug and lets `hazard_detector` downsample 4 by 4 pixels before projection to save Jetson CPU.
+In Gazebo Harmonic, `src/innex_description/urdf/sensors/oak_d_pro.xacro` uses `<sensor type="rgbd_camera">` and `src/innex_sim/config/bridge_cameras.yaml` bridges RGB `image`, `depth_image`, and `camera_info`. Gazebo's `/points` topic stays unbridged because Gazebo Harmonic `gz-sensors` issue `#545` rotates `rgbd_camera` point clouds out of the ROS optical frame. Computing 3D points inside `hazard_detector` from `depth_image` plus `camera_info` avoids that bug and lets `hazard_detector` downsample 4 by 4 pixels before projection to save Jetson CPU.
 
 ### Hazard filtering and crater detection inside `hazard_detector`
 
