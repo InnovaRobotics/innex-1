@@ -11,6 +11,7 @@ hazard_detector:
     rear_depth_topic: /oak_rear/depth/image_raw
     rear_camera_info_topic: /oak_rear/depth/camera_info
     boulders_topic: /perception/boulders
+    craters_topic: /perception/craters
     ouster_clearing_topic: /perception/clearing/ouster
     front_clearing_topic: /perception/clearing/oak_front
     rear_clearing_topic: /perception/clearing/oak_rear
@@ -75,3 +76,26 @@ hazard_detector:
     imu_accel_alpha: 0.003
     imu_accel_norm_tolerance: 0.4
     max_tilt_rad: 0.26
+
+    # Negative obstacle (crater) detection: Rule A (below-ground) + Rule B (JPL/CMU gap)
+    enable_craters: true
+    crater_depth_threshold_m: -0.055
+    crater_lidar_depth_threshold_m: -0.060
+    crater_max_depth_m: -0.35
+    crater_max_depth_range_m: 2.8
+    crater_max_lidar_range_m: 3.4
+    crater_depth_cell_size_m: 0.10
+    crater_depth_min_pts_per_cell: 5
+    crater_lidar_cell_size_m: 0.12
+    crater_lidar_min_pts_per_cell: 4
+    crater_gap_min_rows: 3
+    crater_gap_col_stride: 2
+    crater_gap_near_rim_tol_m: 0.055
+    crater_gap_far_max_height_m: 0.08
+    crater_gap_min_width_m: 0.25
+    crater_gap_max_width_m: 1.00
+    crater_gap_max_range_m: 2.60
+    crater_gap_cell_size_m: 0.15
+    crater_gap_min_pts_per_cell: 3
+    crater_invert_z_m: 0.20
+    crater_voxel_size_m: 0.05

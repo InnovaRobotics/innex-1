@@ -4,7 +4,7 @@ Before navigation can choose a safe path across the obstacle zone, software has 
 
 Perception does not estimate where the rover sits in the arena; [Localisation](localisation.md) provides the pose, and perception uses that pose to place each detected rock or crater onto the arena map instead of leaving it in a moving camera frame.
 
-**Status:** Agreed design (`hazard_detector` and separated boulder/crater Nav2 layers are specified in [Chunk 3 of Software interfaces](../interfaces.md#chunk-3-perception-to-costmap)).
+**Status:** `hazard_detector` implemented in `src/innex_perception` (boulders, live walls, craters on `/perception/craters`, and per-sensor clearing rays); Nav2 costmap integration is specified in [Chunk 3 of Software interfaces](../interfaces.md#chunk-3-perception-to-costmap).
 
 ## Boulders and craters
 
