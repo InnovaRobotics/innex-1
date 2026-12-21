@@ -1,65 +1,84 @@
-from innex_linkmeter.meter import format_reading, kbps, LinkMeter, RED
+"""Unit tests for Linux NIC byte-counter link metering."""
+
+from innex_linkmeter.meter import format_reading, kbps, NicLinkMeter, RED
 import pytest
+
+
+def write_counters(root, interface, rx_bytes, tx_bytes):
+    stats = root / interface / 'statistics'
+    stats.mkdir(parents=True, exist_ok=True)
+    (stats / 'rx_bytes').write_text(f'{rx_bytes}\n')
+    (stats / 'tx_bytes').write_text(f'{tx_bytes}\n')
 
 
 def test_kbps_counts_8_bits_per_byte_and_1000_bits_per_kilobit():
     assert kbps(1000, 1.0) == pytest.approx(8.0)
     assert kbps(500_000, 2.0) == pytest.approx(2000.0)
-
-
-def test_kbps_is_zero_when_no_time_has_passed():
     assert kbps(1000, 0.0) == 0.0
+    assert kbps(-100, 1.0) == 0.0
 
 
-def test_reading_gives_each_topic_its_rate_over_the_last_window():
-    meter = LinkMeter(['/a', '/b'], limit_kbps=3600.0, start=0.0)
-    meter.add('/a', 1000)
-    meter.add('/a', 1000)
-    meter.add('/b', 250)
-    reading = meter.read(now=1.0)
-    assert reading.topic_kbps == {'/a': pytest.approx(16.0), '/b': pytest.approx(2.0)}
-    assert reading.total_kbps == pytest.approx(18.0)
+def test_nic_meter_computes_instant_and_run_average_kbps(tmp_path):
+    write_counters(tmp_path, 'wlan0', 1000, 2000)
+    meter = NicLinkMeter('wlan0', limit_kbps=3600.0, stats_dir=tmp_path)
+
+    first = meter.sample(now=10.0)
+    assert first.total_kbps == 0.0
+    assert first.average_kbps == 0.0
+    assert not first.over_limit
+
+    # +100,000 RX and +150,000 TX in 1 s = 250,000 B/s = 2,000 kbps.
+    write_counters(tmp_path, 'wlan0', 101_000, 152_000)
+    second = meter.sample(now=11.0)
+    assert second.rx_kbps == pytest.approx(800.0)
+    assert second.tx_kbps == pytest.approx(1200.0)
+    assert second.total_kbps == pytest.approx(2000.0)
+    assert second.average_kbps == pytest.approx(2000.0)
+
+    # Idle for 3 s -> instant 0 kbps, run average 250,000 B / 4 s = 500 kbps.
+    third = meter.sample(now=14.0)
+    assert third.total_kbps == pytest.approx(0.0)
+    assert third.average_kbps == pytest.approx(500.0)
 
 
-def test_each_reading_starts_a_new_window():
-    meter = LinkMeter(['/a'], limit_kbps=3600.0, start=0.0)
-    meter.add('/a', 1000)
-    meter.read(now=1.0)
-    meter.add('/a', 3000)
-    assert meter.read(now=3.0).topic_kbps['/a'] == pytest.approx(12.0)
+def test_nic_meter_handles_counter_reset_without_negative_rates(tmp_path):
+    write_counters(tmp_path, 'wlan0', 500_000, 500_000)
+    meter = NicLinkMeter('wlan0', limit_kbps=3600.0, stats_dir=tmp_path)
+    meter.sample(now=0.0)
+
+    # Interface reset drops counters back to low values.
+    write_counters(tmp_path, 'wlan0', 1000, 2000)
+    reset_reading = meter.sample(now=1.0)
+    assert reset_reading.rx_kbps == 0.0
+    assert reset_reading.tx_kbps == 0.0
+    assert reset_reading.total_kbps == 0.0
+    assert reset_reading.average_kbps == 0.0
+
+    # Subsequent traffic resumes normally from the new baseline.
+    write_counters(tmp_path, 'wlan0', 11_000, 2000)
+    next_reading = meter.sample(now=2.0)
+    assert next_reading.rx_kbps == pytest.approx(80.0)
+    assert next_reading.total_kbps == pytest.approx(80.0)
 
 
-def test_average_covers_everything_since_the_start():
-    meter = LinkMeter(['/a'], limit_kbps=3600.0, start=10.0)
-    meter.add('/a', 1000)
-    meter.read(now=11.0)
-    meter.read(now=12.0)
-    assert meter.read(now=14.0).average_kbps == pytest.approx(2.0)
+def test_nic_meter_missing_interface_raises_file_not_found(tmp_path):
+    meter = NicLinkMeter('missing0', limit_kbps=3600.0, stats_dir=tmp_path)
+    with pytest.raises(FileNotFoundError):
+        meter.sample(now=0.0)
 
 
-def test_over_limit_compares_the_average_not_the_last_second():
-    meter = LinkMeter(['/a'], limit_kbps=10.0, start=0.0)
-    meter.read(now=9.0)
-    meter.add('/a', 10_000)
-    reading = meter.read(now=10.0)
-    assert reading.total_kbps == pytest.approx(80.0)
-    assert reading.average_kbps == pytest.approx(8.0)
-    assert not reading.over_limit
+def test_nic_meter_warns_above_3600_kbps(tmp_path):
+    write_counters(tmp_path, 'wlan0', 0, 0)
+    meter = NicLinkMeter('wlan0', limit_kbps=3600.0, stats_dir=tmp_path)
+    meter.sample(now=0.0)
 
+    # 500,000 bytes in 1 s = 4,000 kbps (> 3,600 kbps warning limit).
+    write_counters(tmp_path, 'wlan0', 250_000, 250_000)
+    reading = meter.sample(now=1.0)
+    assert reading.total_kbps == pytest.approx(4000.0)
+    assert reading.average_kbps == pytest.approx(4000.0)
+    assert reading.over_limit
 
-def test_table_lists_each_topic_and_the_totals():
-    meter = LinkMeter(['/a', '/b'], limit_kbps=3600.0, start=0.0)
-    meter.add('/a', 1000)
-    lines = format_reading(meter.read(now=1.0), waiting=['/b'])
-    assert lines[1].split() == ['/a', '8.0']
-    assert lines[2].split() == ['/b', 'waiting']
-    assert lines[3].split() == ['Total', '8.0']
-    assert not any(RED in line for line in lines)
-
-
-def test_table_warns_in_red_over_the_limit():
-    meter = LinkMeter(['/a'], limit_kbps=1.0, start=0.0)
-    meter.add('/a', 1000)
-    lines = format_reading(meter.read(now=1.0))
+    lines = format_reading(reading)
     assert lines[-1].startswith(RED)
     assert 'Over the limit' in lines[-1]

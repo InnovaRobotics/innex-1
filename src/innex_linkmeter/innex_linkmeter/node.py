@@ -1,66 +1,63 @@
-"""Show, once a second, how many kbps each topic sends over the link."""
+"""Publish Linux NIC instant and run-average link rates once per second."""
 
-from functools import partial
 import time
 
-from innex_linkmeter.meter import format_reading, LinkMeter
+from innex_linkmeter.meter import (
+    DEFAULT_LIMIT_KBPS,
+    DEFAULT_STATS_DIR,
+    NicLinkMeter,
+)
 import rclpy
-from rclpy.exceptions import ParameterUninitializedException
+from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.parameter import Parameter
-from rclpy.qos import qos_profile_sensor_data
-from rosidl_runtime_py.utilities import get_message
 from std_msgs.msg import Float32
 
 
 class LinkMeterNode(Node):
+    """Sample /sys/class/net/<interface>/statistics/{rx_bytes,tx_bytes} at 1 Hz."""
 
     def __init__(self):
         super().__init__('link_meter')
-        self.declare_parameter('topics', Parameter.Type.STRING_ARRAY)
-        limit_kbps = self.declare_parameter('limit_kbps', 3600.0).value
-        try:
-            topics = self.get_parameter('topics').value
-        except ParameterUninitializedException:
-            raise SystemExit(
-                'Set the topics parameter, for example: '
-                "--ros-args -p topics:='[/oak_front/rgb/image_raw]'")
+        interface = self.declare_parameter('interface', 'wlan0').value
+        stats_dir = self.declare_parameter('stats_dir', DEFAULT_STATS_DIR).value
+        limit_kbps = float(self.declare_parameter('limit_kbps', DEFAULT_LIMIT_KBPS).value)
 
-        self._topics = [self.resolve_topic_name(t) for t in topics]
-        self._meter = LinkMeter(self._topics, limit_kbps, time.monotonic())
-        self._subscriptions_by_topic = {}
+        self._meter = NicLinkMeter(
+            interface=interface,
+            limit_kbps=limit_kbps,
+            stats_dir=stats_dir,
+        )
+        self._missing_logged = False
         self._kbps_pub = self.create_publisher(Float32, '/link/kbps', 10)
         self._average_pub = self.create_publisher(Float32, '/link/average_kbps', 10)
-        self.create_timer(1.0, self._tick)
-
-    def _subscribe_to_new_topics(self):
-        types = dict(self.get_topic_names_and_types())
-        for topic in self._topics:
-            if topic in self._subscriptions_by_topic or topic not in types:
-                continue
-            type_names = types[topic]
-            if len(type_names) > 1:
-                self.get_logger().warning(
-                    f'{topic} has more than one type, {type_names}. Using {type_names[0]}.')
-            # raw=True hands the callback the serialised bytes, so no message is deserialised.
-            self._subscriptions_by_topic[topic] = self.create_subscription(
-                get_message(type_names[0]), topic,
-                partial(self._on_message, topic), qos_profile_sensor_data, raw=True)
-
-    def _on_message(self, topic, data):
-        self._meter.add(topic, len(data))
+        self.create_timer(
+            1.0,
+            self._tick,
+            clock=Clock(clock_type=ClockType.STEADY_TIME),
+        )
 
     def _tick(self):
-        self._subscribe_to_new_topics()
-        reading = self._meter.read(time.monotonic())
-        waiting = [t for t in self._topics if t not in self._subscriptions_by_topic]
-        print('\n'.join(format_reading(reading, waiting)) + '\n', flush=True)
-        self._kbps_pub.publish(Float32(data=reading.total_kbps))
-        self._average_pub.publish(Float32(data=reading.average_kbps))
+        try:
+            reading = self._meter.sample(time.monotonic())
+        except (OSError, ValueError) as exc:
+            if not self._missing_logged:
+                self.get_logger().warning(
+                    f'Cannot read NIC counters for {self._meter.interface}: {exc}')
+                self._missing_logged = True
+            return
+
+        self._missing_logged = False
+        self._kbps_pub.publish(Float32(data=float(reading.total_kbps)))
+        self._average_pub.publish(Float32(data=float(reading.average_kbps)))
+        if reading.over_limit:
+            self.get_logger().warning(
+                f'Link average {reading.average_kbps:,.1f} kbps exceeds '
+                f'{reading.limit_kbps:,.1f} kbps on {reading.interface}.')
 
 
 def main(args=None):
+    """Run the NIC link meter node."""
     rclpy.init(args=args)
     node = None
     try:

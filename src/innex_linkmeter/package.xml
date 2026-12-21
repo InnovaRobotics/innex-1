@@ -3,12 +3,11 @@
 <package format="3">
   <name>innex_linkmeter</name>
   <version>0.1.0</version>
-  <description>Show how many kbps each topic sends over the Wi-Fi link to mission control.</description>
+  <description>Measure Linux NIC byte counters and publish Wi-Fi link kbps.</description>
   <maintainer email="98490529+KJdotIO@users.noreply.github.com">KJdotIO</maintainer>
   <license>Apache-2.0</license>
 
   <exec_depend>rclpy</exec_depend>
-  <exec_depend>rosidl_runtime_py</exec_depend>
   <exec_depend>std_msgs</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
