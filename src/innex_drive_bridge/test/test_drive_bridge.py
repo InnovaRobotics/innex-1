@@ -8,6 +8,7 @@ import signal
 import subprocess
 import time
 
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.drive_bridge import DriveBridge
 from innex_drive_bridge.protocol import decode, FRAME_SIZE
@@ -253,3 +254,65 @@ def test_xml_launch_ctrl_c():
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
+
+
+def test_post_timeout_zero_latch_and_drive_status():
+    """Hold zero after a 500 ms timeout until an explicit zero command re-arms motion."""
+    rclpy.init()
+    node = DriveBridge()
+    statuses = []
+    try:
+        node.create_subscription(DiagnosticArray, '/drive/status', statuses.append, 10)
+        pub_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        publisher = node.create_publisher(TwistStamped, '/cmd_vel', pub_qos)
+        spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
+
+        # Drive, then let the 500 ms watchdog fire and latch timed_out.
+        publisher.publish(make_cmd(linear_x=0.0765))
+        spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
+        spin_until(
+            node,
+            lambda: node.timed_out and node.state == 'command_timeout'
+            and decode(node.last_frame)[1:] == (0, 0),
+        )
+
+        # A delayed non-zero command must not clear the timeout latch or resume motion.
+        publisher.publish(make_cmd(linear_x=0.0765))
+        deadline = time.monotonic() + 0.15
+        while time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.01)
+            assert node.timed_out
+            assert decode(node.last_frame)[1:] == (0, 0)
+
+        # An explicit zero command clears the latch, allowing subsequent motion.
+        publisher.publish(make_cmd(linear_x=0.0, angular_z=0.0))
+        spin_until(node, lambda: not node.timed_out)
+        assert decode(node.last_frame)[1:] == (0, 0)
+
+        publisher.publish(make_cmd(linear_x=0.0765))
+        spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
+
+        # Verify /drive/status published timed_out and armed transitions with expected keys.
+        spin_until(node, lambda: any(
+            {kv.key: kv.value for kv in msg.status[0].values}.get('watchdog_state') == 'armed'
+            for msg in statuses
+        ))
+        seen_states = set()
+        for msg in statuses:
+            assert len(msg.status) == 1
+            entry = msg.status[0]
+            kv = {item.key: item.value for item in entry.values}
+            expected_keys = {
+                'dry_run', 'watchdog_state', 'serial_fault',
+                'command_age_s', 'last_seq',
+            }
+            assert expected_keys <= set(kv)
+            assert kv['dry_run'] == 'true'
+            assert kv['serial_fault'] == 'none'
+            seen_states.add((kv['watchdog_state'], entry.level))
+        assert ('timed_out', DiagnosticStatus.WARN) in seen_states
+        assert ('armed', DiagnosticStatus.OK) in seen_states
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()

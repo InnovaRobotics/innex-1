@@ -17,7 +17,7 @@ from rclpy.qos import (
 from sensor_msgs.msg import CameraInfo, Image
 
 
-MAX_CAPTURE_LATENCY_NS = 2_000_000_000
+DEFAULT_STALE_FRAME_SEC = 2.0
 LOCAL_IMAGE_QOS = QoSProfile(
     history=HistoryPolicy.KEEP_LAST,
     depth=1,
@@ -28,9 +28,14 @@ LOCAL_IMAGE_QOS = QoSProfile(
 def capture_timestamp_ns(now_ns, dai_now_s, frame_timestamp_s):
     """Shift a ROS clock timestamp back by the DepthAI capture-to-host delay."""
     latency_ns = int(round((dai_now_s - frame_timestamp_s) * 1_000_000_000))
-    if 0 < latency_ns < MAX_CAPTURE_LATENCY_NS:
+    if latency_ns > 0:
         return int(now_ns) - latency_ns
     return int(now_ns)
+
+
+def is_stale_frame(dai_now_s, frame_timestamp_s, stale_frame_sec=DEFAULT_STALE_FRAME_SEC):
+    """Return True when a DepthAI frame is older than stale_frame_sec."""
+    return (dai_now_s - frame_timestamp_s) > stale_frame_sec
 
 
 def select_device_id(available_ids, configured_id='', allow_auto_device=False):
@@ -78,6 +83,8 @@ class VideoRelay(Node):
         self.declare_parameter('rgb_size', [1280, 720])
         self.declare_parameter('device_id', '')
         self.declare_parameter('allow_auto_device', True)
+        self.declare_parameter('stale_frame_sec', DEFAULT_STALE_FRAME_SEC)
+        self.stale_frame_sec = float(self.get_parameter('stale_frame_sec').value)
 
         self.device = None
         self.pipeline = None
@@ -168,18 +175,25 @@ class VideoRelay(Node):
                 f'{camera_info_topic} ({rgb_width}x{rgb_height} at '
                 f'{rgb_fps} fps).')
 
-    def _frame_timestamp_ns(self, frame):
+    def _frame_timestamp_ns(self, frame, stream_name='video'):
         now_ns = self.get_clock().now().nanoseconds
-        return capture_timestamp_ns(
-            now_ns,
-            self._dai_clock.now().total_seconds(),
-            frame.getTimestamp().total_seconds(),
-        )
+        dai_now_s = self._dai_clock.now().total_seconds()
+        frame_timestamp_s = frame.getTimestamp().total_seconds()
+        if is_stale_frame(dai_now_s, frame_timestamp_s, self.stale_frame_sec):
+            age_s = dai_now_s - frame_timestamp_s
+            self.get_logger().warning(
+                f'Dropping stale {stream_name} frame '
+                f'(age {age_s:.2f} s > {self.stale_frame_sec:.2f} s).')
+            return None
+        return capture_timestamp_ns(now_ns, dai_now_s, frame_timestamp_s)
 
     def _poll_frames(self):
         while (packet := self.output_queue.tryGet()) is not None:
+            stamp_ns = self._frame_timestamp_ns(packet, 'video')
+            if stamp_ns is None:
+                continue
             self.publisher_.publish(make_compressed_video(
-                self._frame_timestamp_ns(packet),
+                stamp_ns,
                 bytes(packet.getData()),
                 self.frame_id,
             ))
@@ -188,7 +202,9 @@ class VideoRelay(Node):
             return
 
         while (frame := self.rgb_queue.tryGet()) is not None:
-            stamp_ns = self._frame_timestamp_ns(frame)
+            stamp_ns = self._frame_timestamp_ns(frame, 'rgb')
+            if stamp_ns is None:
+                continue
             width = frame.getWidth()
             height = frame.getHeight()
             transform = frame.getTransformation()
