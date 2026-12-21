@@ -4,8 +4,8 @@ from typing import Dict, Optional, Tuple
 
 from innex_perception.pointcloud_processing import (
     BoxBounds,
-    gravity_level_matrix,
     HazardConfig,
+    ImuTiltEstimator,
     process_pointcloud_frame,
     project_depth_image,
     quaternion_to_rotation_matrix,
@@ -27,6 +27,10 @@ _XYZ_FIELDS = [
     PointField(name='y', offset=4, datatype=PointField.FLOAT32, count=1),
     PointField(name='z', offset=8, datatype=PointField.FLOAT32, count=1),
 ]
+
+
+def _stamp_to_sec(stamp) -> float:
+    return float(stamp.sec) + float(stamp.nanosec) * 1e-9
 
 
 def numpy_to_pointcloud2(header: Header, points: np.ndarray) -> PointCloud2:
@@ -75,28 +79,31 @@ def _decode_depth_image(msg: Image) -> Optional[Tuple[np.ndarray, float]]:
 
 
 class HazardDetectorNode(Node):
-    """Detects positive obstacles and emits clearing rays for Nav2 costmaps."""
+    """Detects positive obstacles and emits per-sensor clearing rays for Nav2 costmaps."""
 
-    def __init__(self) -> None:
+    def __init__(self, **kwargs) -> None:
         """Initialize parameters, TF listener, subscriptions, and publishers."""
-        super().__init__('hazard_detector')
+        super().__init__('hazard_detector', **kwargs)
 
         self._declare_parameters()
         self._config = self._load_config()
 
         self._base_frame = str(self.get_parameter('base_frame').value)
         self._ladder_joint_name = str(self.get_parameter('ladder_joint_name').value)
-        self._imu_smoothing_alpha = float(self.get_parameter('imu_smoothing_alpha').value)
         self._enable_depth = bool(self.get_parameter('enable_depth').value)
 
         self._tf_buffer = tf2_ros.Buffer()
         self._tf_listener = tf2_ros.TransformListener(self._tf_buffer, self)
         self._static_tf_cache: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
 
-        self._smoothed_accel: Optional[np.ndarray] = None
-        self._level_rot = np.eye(3, dtype=np.float64)
+        self._imu_tilt = ImuTiltEstimator(
+            accel_alpha=self._config.imu_accel_alpha,
+            accel_norm_tolerance=self._config.imu_accel_norm_tolerance,
+            max_tilt_rad=self._config.max_tilt_rad,
+        )
+        self._ground_plane: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self._last_ouster_plane_stamp: Optional[float] = None
         self._ladder_angle_rad = 0.0
-        self._last_ground_z = 0.0
 
         self._camera_info: Dict[str, Tuple[float, float, float, float]] = {}
 
@@ -108,14 +115,24 @@ class HazardDetectorNode(Node):
         rear_depth_topic = str(self.get_parameter('rear_depth_topic').value)
         rear_info_topic = str(self.get_parameter('rear_camera_info_topic').value)
         boulders_topic = str(self.get_parameter('boulders_topic').value)
-        clearing_topic = str(self.get_parameter('clearing_topic').value)
+        ouster_clearing_topic = str(self.get_parameter('ouster_clearing_topic').value)
+        front_clearing_topic = str(self.get_parameter('front_clearing_topic').value)
+        rear_clearing_topic = str(self.get_parameter('rear_clearing_topic').value)
 
         self._boulders_pub = self.create_publisher(
             PointCloud2, boulders_topic, qos_profile_sensor_data
         )
-        self._clearing_pub = self.create_publisher(
-            PointCloud2, clearing_topic, qos_profile_sensor_data
+        self._ouster_clearing_pub = self.create_publisher(
+            PointCloud2, ouster_clearing_topic, qos_profile_sensor_data
         )
+        self._depth_clearing_pubs = {
+            'front': self.create_publisher(
+                PointCloud2, front_clearing_topic, qos_profile_sensor_data
+            ),
+            'rear': self.create_publisher(
+                PointCloud2, rear_clearing_topic, qos_profile_sensor_data
+            ),
+        }
 
         self.create_subscription(
             Imu, imu_topic, self._on_imu, qos_profile_sensor_data
@@ -164,7 +181,9 @@ class HazardDetectorNode(Node):
         self.declare_parameter('rear_depth_topic', '/oak_rear/depth/image_raw')
         self.declare_parameter('rear_camera_info_topic', '/oak_rear/depth/camera_info')
         self.declare_parameter('boulders_topic', '/perception/boulders')
-        self.declare_parameter('clearing_topic', '/perception/clearing')
+        self.declare_parameter('ouster_clearing_topic', '/perception/clearing/ouster')
+        self.declare_parameter('front_clearing_topic', '/perception/clearing/oak_front')
+        self.declare_parameter('rear_clearing_topic', '/perception/clearing/oak_rear')
         self.declare_parameter('enable_depth', True)
 
         self.declare_parameter('body_min_x', -0.70)
@@ -186,28 +205,34 @@ class HazardDetectorNode(Node):
 
         self.declare_parameter('min_range_m', 0.45)
         self.declare_parameter('max_lidar_range_m', 10.0)
-        self.declare_parameter('max_depth_range_m', 5.0)
-        self.declare_parameter('ground_min_range_m', 0.8)
-        self.declare_parameter('ground_max_range_m', 5.0)
-        self.declare_parameter('ground_band_min_z', -0.12)
-        self.declare_parameter('ground_band_max_z', 0.08)
-        self.declare_parameter('ground_clamp_min_z', -0.08)
-        self.declare_parameter('ground_clamp_max_z', 0.08)
-        self.declare_parameter('min_ground_points', 20)
-        self.declare_parameter('min_obstacle_height_m', 0.10)
-        self.declare_parameter('max_obstacle_height_m', 1.20)
+        self.declare_parameter('max_depth_range_m', 3.5)
+        self.declare_parameter('ground_min_range_m', 1.0)
+        self.declare_parameter('ground_max_range_m', 6.0)
+        self.declare_parameter('ground_band_min_z', -0.10)
+        self.declare_parameter('ground_band_max_z', 0.06)
+        self.declare_parameter('ground_inlier_threshold_m', 0.030)
+        self.declare_parameter('ground_clamp_min_z', -0.15)
+        self.declare_parameter('ground_clamp_max_z', 0.15)
+        self.declare_parameter('max_ground_slope', 0.26)
+        self.declare_parameter('min_ground_points', 40)
+        self.declare_parameter('min_ground_inliers', 30)
+        self.declare_parameter('ground_plane_smoothing_alpha', 0.3)
+        self.declare_parameter('ground_plane_stale_sec', 1.0)
+        self.declare_parameter('min_obstacle_height_m', 0.08)
+        self.declare_parameter('max_obstacle_height_m', 1.10)
         self.declare_parameter('allow_wall_obstacles', True)
         self.declare_parameter('wall_height_threshold_m', 0.45)
         self.declare_parameter('wall_column_voxel_size_m', 0.25)
         self.declare_parameter('boulder_voxel_size_m', 0.05)
         self.declare_parameter('clearing_voxel_size_m', 0.15)
-        self.declare_parameter('clearing_min_z_offset_m', -0.15)
-        self.declare_parameter('clearing_max_z_offset_m', 0.10)
+        self.declare_parameter('clearing_min_z_offset_m', -0.05)
+        self.declare_parameter('clearing_max_z_offset_m', 0.08)
         self.declare_parameter('depth_stride', 4)
-        self.declare_parameter('depth_min_range_m', 0.25)
-        self.declare_parameter('depth_max_range_m', 5.0)
-        self.declare_parameter('imu_smoothing_alpha', 0.2)
-        self.declare_parameter('max_tilt_rad', 0.6)
+        self.declare_parameter('depth_min_range_m', 0.30)
+        self.declare_parameter('depth_max_range_m', 3.5)
+        self.declare_parameter('imu_accel_alpha', 0.003)
+        self.declare_parameter('imu_accel_norm_tolerance', 0.4)
+        self.declare_parameter('max_tilt_rad', 0.26)
 
     def _load_config(self) -> HazardConfig:
         p = lambda name: self.get_parameter(name).value  # noqa: E731
@@ -240,9 +265,14 @@ class HazardDetectorNode(Node):
             ground_max_range_m=float(p('ground_max_range_m')),
             ground_band_min_z=float(p('ground_band_min_z')),
             ground_band_max_z=float(p('ground_band_max_z')),
+            ground_inlier_threshold_m=float(p('ground_inlier_threshold_m')),
             ground_clamp_min_z=float(p('ground_clamp_min_z')),
             ground_clamp_max_z=float(p('ground_clamp_max_z')),
+            max_ground_slope=float(p('max_ground_slope')),
             min_ground_points=int(p('min_ground_points')),
+            min_ground_inliers=int(p('min_ground_inliers')),
+            ground_plane_smoothing_alpha=float(p('ground_plane_smoothing_alpha')),
+            ground_plane_stale_sec=float(p('ground_plane_stale_sec')),
             min_obstacle_height_m=float(p('min_obstacle_height_m')),
             max_obstacle_height_m=float(p('max_obstacle_height_m')),
             allow_wall_obstacles=bool(p('allow_wall_obstacles')),
@@ -255,6 +285,8 @@ class HazardDetectorNode(Node):
             depth_stride=int(p('depth_stride')),
             depth_min_range_m=float(p('depth_min_range_m')),
             depth_max_range_m=float(p('depth_max_range_m')),
+            imu_accel_alpha=float(p('imu_accel_alpha')),
+            imu_accel_norm_tolerance=float(p('imu_accel_norm_tolerance')),
             max_tilt_rad=float(p('max_tilt_rad')),
         )
 
@@ -286,8 +318,29 @@ class HazardDetectorNode(Node):
         self._static_tf_cache[source_frame] = (trans, rot)
         return trans, rot
 
+    def _active_ground_plane(self, stamp_sec: float) -> Tuple[float, float, float]:
+        """Use smoothed Ouster IRLS plane when fresh; fall back to 6-axis IMU tilt if stale."""
+        if (
+            self._last_ouster_plane_stamp is not None
+            and (stamp_sec - self._last_ouster_plane_stamp)
+            <= self._config.ground_plane_stale_sec
+        ):
+            return self._ground_plane
+        return self._imu_tilt.ground_plane(
+            intercept_z=self._ground_plane[2],
+            max_slope=self._config.max_ground_slope,
+        )
+
     def _on_imu(self, msg: Imu) -> None:
-        # Use only linear_acceleration (gravity vector); never read orientation/compass.
+        # Use only 6-axis gyro and accelerometer; never read orientation quaternion or compass.
+        gyro = np.array(
+            [
+                msg.angular_velocity.x,
+                msg.angular_velocity.y,
+                msg.angular_velocity.z,
+            ],
+            dtype=np.float64,
+        )
         accel = np.array(
             [
                 msg.linear_acceleration.x,
@@ -296,23 +349,17 @@ class HazardDetectorNode(Node):
             ],
             dtype=np.float64,
         )
-        if not np.all(np.isfinite(accel)):
+        if not (np.all(np.isfinite(gyro)) and np.all(np.isfinite(accel))):
             return
 
         tf_pair = self._lookup_sensor_to_base(msg.header.frame_id)
         if tf_pair is None:
             return
         _, rot = tf_pair
-        accel_base = rot @ accel
-
-        alpha = max(0.01, min(1.0, self._imu_smoothing_alpha))
-        if self._smoothed_accel is None:
-            self._smoothed_accel = accel_base
-        else:
-            self._smoothed_accel = alpha * accel_base + (1.0 - alpha) * self._smoothed_accel
-
-        self._level_rot = gravity_level_matrix(
-            self._smoothed_accel, self._config.max_tilt_rad
+        self._imu_tilt.update(
+            _stamp_to_sec(msg.header.stamp),
+            rot @ gyro,
+            rot @ accel,
         )
 
     def _on_joint_states(self, msg: JointState) -> None:
@@ -321,28 +368,47 @@ class HazardDetectorNode(Node):
                 self._ladder_angle_rad = float(msg.position[idx])
                 return
 
-    def _publish_clouds(
+    def _publish_sensor_clouds(
         self,
         stamp,
-        points_in_base: np.ndarray,
+        sensor_frame: str,
+        points_sensor: np.ndarray,
+        points_base: np.ndarray,
         max_range_m: float,
+        clearing_pub,
+        fit_plane: bool,
     ) -> None:
-        boulders, clearing, ground_z = process_pointcloud_frame(
-            points_in_base=points_in_base,
-            level_rot=self._level_rot,
+        stamp_sec = _stamp_to_sec(stamp)
+        seed_plane = self._active_ground_plane(stamp_sec)
+        result = process_pointcloud_frame(
+            points_in_base=points_base,
             ladder_angle_rad=self._ladder_angle_rad,
             config=self._config,
             max_range_m=max_range_m,
-            fallback_ground_z=self._last_ground_z,
+            ground_plane=seed_plane,
+            fit_plane=fit_plane,
+            smooth_plane=(self._last_ouster_plane_stamp is not None),
         )
-        self._last_ground_z = ground_z
+        if fit_plane and result.plane_updated:
+            self._ground_plane = result.ground_plane
+            self._last_ouster_plane_stamp = stamp_sec
 
-        header = Header()
-        header.stamp = stamp
-        header.frame_id = self._base_frame
+        boulder_header = Header()
+        boulder_header.stamp = stamp
+        boulder_header.frame_id = self._base_frame
+        self._boulders_pub.publish(
+            numpy_to_pointcloud2(boulder_header, result.boulders)
+        )
 
-        self._boulders_pub.publish(numpy_to_pointcloud2(header, boulders))
-        self._clearing_pub.publish(numpy_to_pointcloud2(header, clearing))
+        clearing_header = Header()
+        clearing_header.stamp = stamp
+        clearing_header.frame_id = sensor_frame
+        clearing_pts = (
+            points_sensor[result.clearing_indices]
+            if result.clearing_indices.size > 0
+            else np.empty((0, 3), dtype=np.float32)
+        )
+        clearing_pub.publish(numpy_to_pointcloud2(clearing_header, clearing_pts))
 
     def _on_lidar(self, msg: PointCloud2) -> None:
         if msg.width == 0 or len(msg.data) == 0:
@@ -362,7 +428,15 @@ class HazardDetectorNode(Node):
 
         trans, rot = tf_pair
         points_base = transform_points(points, trans, rot)
-        self._publish_clouds(msg.header.stamp, points_base, self._config.max_lidar_range_m)
+        self._publish_sensor_clouds(
+            stamp=msg.header.stamp,
+            sensor_frame=msg.header.frame_id,
+            points_sensor=points,
+            points_base=points_base,
+            max_range_m=self._config.max_lidar_range_m,
+            clearing_pub=self._ouster_clearing_pub,
+            fit_plane=True,
+        )
 
     def _on_camera_info(self, role: str, msg: CameraInfo) -> None:
         fx, fy = float(msg.k[0]), float(msg.k[4])
@@ -399,7 +473,15 @@ class HazardDetectorNode(Node):
 
         trans, rot = tf_pair
         points_base = transform_points(points_opt, trans, rot)
-        self._publish_clouds(msg.header.stamp, points_base, self._config.max_depth_range_m)
+        self._publish_sensor_clouds(
+            stamp=msg.header.stamp,
+            sensor_frame=msg.header.frame_id,
+            points_sensor=points_opt,
+            points_base=points_base,
+            max_range_m=self._config.max_depth_range_m,
+            clearing_pub=self._depth_clearing_pubs[role],
+            fit_plane=False,
+        )
 
 
 def main(args=None) -> None:

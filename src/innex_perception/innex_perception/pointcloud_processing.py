@@ -2,9 +2,16 @@
 
 from dataclasses import dataclass, field
 import math
-from typing import Tuple
+from typing import Dict, Optional, Tuple
 
 import numpy as np
+
+# Module-level cache of (u, v) pixel coordinate meshgrids keyed by (H, W, stride).
+_UV_GRID_CACHE: Dict[Tuple[int, int, int], Tuple[np.ndarray, np.ndarray]] = {}
+
+# 21 bits per axis (signed range [-1,048,576, +1,048,575]) fits 3 axes in int64.
+_VOXEL_OFFSET = np.int64(1 << 20)
+_VOXEL_MASK = np.int64((1 << 21) - 1)
 
 
 @dataclass(frozen=True)
@@ -34,27 +41,110 @@ class HazardConfig:
     ladder_max_joint_rad: float = 0.6
     min_range_m: float = 0.45
     max_lidar_range_m: float = 10.0
-    max_depth_range_m: float = 5.0
-    ground_min_range_m: float = 0.8
-    ground_max_range_m: float = 5.0
-    ground_band_min_z: float = -0.12
-    ground_band_max_z: float = 0.08
-    ground_clamp_min_z: float = -0.08
-    ground_clamp_max_z: float = 0.08
-    min_ground_points: int = 20
-    min_obstacle_height_m: float = 0.10
-    max_obstacle_height_m: float = 1.20
+    max_depth_range_m: float = 3.5
+    ground_min_range_m: float = 1.0
+    ground_max_range_m: float = 6.0
+    ground_band_min_z: float = -0.10
+    ground_band_max_z: float = 0.06
+    ground_inlier_threshold_m: float = 0.030
+    ground_clamp_min_z: float = -0.15
+    ground_clamp_max_z: float = 0.15
+    max_ground_slope: float = 0.26
+    min_ground_points: int = 40
+    min_ground_inliers: int = 30
+    ground_plane_smoothing_alpha: float = 0.3
+    ground_plane_stale_sec: float = 1.0
+    min_obstacle_height_m: float = 0.08
+    max_obstacle_height_m: float = 1.10
     allow_wall_obstacles: bool = True
     wall_height_threshold_m: float = 0.45
     wall_column_voxel_size_m: float = 0.25
     boulder_voxel_size_m: float = 0.05
     clearing_voxel_size_m: float = 0.15
-    clearing_min_z_offset_m: float = -0.15
-    clearing_max_z_offset_m: float = 0.10
+    clearing_min_z_offset_m: float = -0.05
+    clearing_max_z_offset_m: float = 0.08
     depth_stride: int = 4
-    depth_min_range_m: float = 0.25
-    depth_max_range_m: float = 5.0
-    max_tilt_rad: float = 0.6
+    depth_min_range_m: float = 0.30
+    depth_max_range_m: float = 3.5
+    imu_accel_alpha: float = 0.003
+    imu_accel_norm_tolerance: float = 0.4
+    max_tilt_rad: float = 0.26
+
+
+@dataclass(frozen=True)
+class PointCloudFrameResult:
+    """Output of processing one sensor point cloud frame."""
+
+    boulders: np.ndarray
+    clearing_indices: np.ndarray
+    ground_plane: Tuple[float, float, float]
+    plane_updated: bool
+
+
+class ImuTiltEstimator:
+    """Slow 6-axis gyro + accelerometer tilt fallback (no compass or quaternion)."""
+
+    def __init__(
+        self,
+        accel_alpha: float = 0.003,
+        accel_norm_tolerance: float = 0.4,
+        max_tilt_rad: float = 0.26,
+    ) -> None:
+        """Initialize complementary filter state."""
+        self._accel_alpha = max(0.0001, min(0.1, float(accel_alpha)))
+        self._accel_norm_tol = max(0.05, float(accel_norm_tolerance))
+        self._max_tilt = max(0.01, float(max_tilt_rad))
+        self.roll: float = 0.0
+        self.pitch: float = 0.0
+        self._last_stamp_sec: Optional[float] = None
+
+    def update(
+        self,
+        stamp_sec: float,
+        gyro_base: np.ndarray,
+        accel_base: np.ndarray,
+    ) -> None:
+        """Update roll and pitch from 6-axis gyro and accelerometer in base_link."""
+        gyro = np.asarray(gyro_base, dtype=np.float64).reshape(3)
+        accel = np.asarray(accel_base, dtype=np.float64).reshape(3)
+        if not (np.all(np.isfinite(gyro)) and np.all(np.isfinite(accel))):
+            return
+
+        if self._last_stamp_sec is not None:
+            dt = float(stamp_sec) - self._last_stamp_sec
+            if 0.0 < dt < 0.1:
+                self.roll += float(gyro[0]) * dt
+                self.pitch += float(gyro[1]) * dt
+        self._last_stamp_sec = float(stamp_sec)
+
+        norm = float(np.linalg.norm(accel))
+        if abs(norm - 9.81) < self._accel_norm_tol and accel[2] > 0.1:
+            acc_roll = math.atan2(float(accel[1]), float(accel[2]))
+            acc_pitch = math.atan2(-float(accel[0]), math.hypot(float(accel[1]), float(accel[2])))
+            a = self._accel_alpha
+            self.roll = (1.0 - a) * self.roll + a * acc_roll
+            self.pitch = (1.0 - a) * self.pitch + a * acc_pitch
+
+        self.roll = max(-self._max_tilt, min(self._max_tilt, self.roll))
+        self.pitch = max(-self._max_tilt, min(self._max_tilt, self.pitch))
+
+    def ground_plane(
+        self,
+        intercept_z: float = 0.0,
+        max_slope: float = 0.26,
+    ) -> Tuple[float, float, float]:
+        """Return base_link ground plane (a, b, c) where z = a*x + b*y + c."""
+        cp = math.cos(self.pitch)
+        cr = math.cos(self.roll)
+        denom = cp * cr
+        if abs(denom) < 1e-6:
+            return (0.0, 0.0, float(intercept_z))
+        # Gravity in base_link is [-sin(pitch), sin(roll)*cos(pitch), cos(roll)*cos(pitch)].
+        a = math.sin(self.pitch) / denom
+        b = -(math.sin(self.roll) * cp) / denom
+        a = max(-max_slope, min(max_slope, a))
+        b = max(-max_slope, min(max_slope, b))
+        return (float(a), float(b), float(intercept_z))
 
 
 def quaternion_to_rotation_matrix(x: float, y: float, z: float, w: float) -> np.ndarray:
@@ -90,6 +180,19 @@ def transform_points(
     return (pts @ rot.T + trans).astype(np.float32)
 
 
+def get_uv_meshgrid(height: int, width: int, stride: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Return cached (u, v) float32 pixel coordinate grids for (H, W, stride)."""
+    step = max(1, int(stride))
+    key = (int(height), int(width), step)
+    cached = _UV_GRID_CACHE.get(key)
+    if cached is None:
+        u = np.arange(0, width, step, dtype=np.float32)
+        v = np.arange(0, height, step, dtype=np.float32)
+        cached = np.meshgrid(u, v)
+        _UV_GRID_CACHE[key] = cached
+    return cached
+
+
 def project_depth_image(
     depth_image: np.ndarray,
     fx: float,
@@ -106,12 +209,12 @@ def project_depth_image(
         return np.empty((0, 3), dtype=np.float32)
 
     step = max(1, int(stride))
-    sub = depth_image[::step, ::step].astype(np.float32) * np.float32(scale)
-    rows, cols = sub.shape
-    v_idx, u_idx = np.indices((rows, cols), dtype=np.float32)
-    u_coords = u_idx * np.float32(step)
-    v_coords = v_idx * np.float32(step)
+    height, width = depth_image.shape
+    sub = depth_image[::step, ::step].astype(np.float32)
+    if scale != 1.0:
+        sub = sub * np.float32(scale)
 
+    u_coords, v_coords = get_uv_meshgrid(height, width, step)
     valid = np.isfinite(sub) & (sub >= min_range) & (sub <= max_range)
     if not np.any(valid):
         return np.empty((0, 3), dtype=np.float32)
@@ -120,33 +223,6 @@ def project_depth_image(
     x = (u_coords[valid] - np.float32(cx)) * z / np.float32(fx)
     y = (v_coords[valid] - np.float32(cy)) * z / np.float32(fy)
     return np.column_stack((x, y, z)).astype(np.float32)
-
-
-def gravity_level_matrix(
-    accel_base: np.ndarray,
-    max_tilt_rad: float = 0.6,
-) -> np.ndarray:
-    """Compute a roll-and-pitch rotation matrix that aligns gravity with +Z."""
-    vec = np.asarray(accel_base, dtype=np.float64).reshape(3)
-    norm = float(np.linalg.norm(vec))
-    if not math.isfinite(norm) or norm < 6.8 or norm > 12.8:
-        return np.eye(3, dtype=np.float64)
-
-    unit = vec / norm
-    if unit[2] <= 0.1:
-        return np.eye(3, dtype=np.float64)
-
-    roll = max(-max_tilt_rad, min(max_tilt_rad, math.atan2(unit[1], unit[2])))
-    pitch = max(
-        -max_tilt_rad,
-        min(max_tilt_rad, math.atan2(-unit[0], math.hypot(unit[1], unit[2]))),
-    )
-
-    cr, sr = math.cos(roll), math.sin(roll)
-    cp, sp = math.cos(pitch), math.sin(pitch)
-    rx = np.array([[1.0, 0.0, 0.0], [0.0, cr, -sr], [0.0, sr, cr]], dtype=np.float64)
-    ry = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]], dtype=np.float64)
-    return ry @ rx
 
 
 def compute_ladder_bounds(ladder_angle_rad: float, config: HazardConfig) -> BoxBounds:
@@ -187,46 +263,101 @@ def crop_robot_body(
     return points[~mask]
 
 
-def estimate_ground_z(
-    points: np.ndarray,
+def fit_ground_plane_irls(
+    points_in_base: np.ndarray,
     config: HazardConfig,
-    fallback_z: float = 0.0,
-) -> float:
-    """Estimate local ground elevation as the median height of nearby sand."""
-    if points.size == 0:
-        return fallback_z
+    default_plane: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Tuple[Tuple[float, float, float], bool]:
+    """Fit 2-step IRLS ground plane z = a*x + b*y + c on 360-degree sand points."""
+    if points_in_base.size == 0:
+        return default_plane, False
 
-    radial = np.hypot(points[:, 0], points[:, 1])
-    mask = (
+    radial = np.hypot(points_in_base[:, 0], points_in_base[:, 1])
+    cand_mask = (
         (radial >= config.ground_min_range_m)
         & (radial <= config.ground_max_range_m)
-        & (points[:, 2] >= config.ground_band_min_z)
-        & (points[:, 2] <= config.ground_band_max_z)
+        & (points_in_base[:, 2] >= config.ground_band_min_z)
+        & (points_in_base[:, 2] <= config.ground_band_max_z)
     )
-    if int(np.count_nonzero(mask)) < config.min_ground_points:
-        return fallback_z
+    cand = points_in_base[cand_mask]
+    if cand.shape[0] < config.min_ground_points:
+        return default_plane, False
 
-    median_z = float(np.median(points[mask, 2]))
-    return max(config.ground_clamp_min_z, min(config.ground_clamp_max_z, median_z))
+    cx = cand[:, 0].astype(np.float64)
+    cy = cand[:, 1].astype(np.float64)
+    cz = cand[:, 2].astype(np.float64)
+    ones = np.ones(cand.shape[0], dtype=np.float64)
+
+    # Step 1: initial ordinary least-squares fit.
+    a_mat = np.column_stack((cx, cy, ones))
+    coef, _, _, _ = np.linalg.lstsq(a_mat, cz, rcond=None)
+
+    # Step 2: refit on tight inliers so craters and boulder bases do not bias the plane.
+    res = np.abs(cz - (coef[0] * cx + coef[1] * cy + coef[2]))
+    inliers = res < config.ground_inlier_threshold_m
+    if int(np.count_nonzero(inliers)) < config.min_ground_inliers:
+        return default_plane, False
+
+    a_inl = a_mat[inliers]
+    coef2, _, _, _ = np.linalg.lstsq(a_inl, cz[inliers], rcond=None)
+    if not np.all(np.isfinite(coef2)):
+        return default_plane, False
+
+    a_val, b_val, c_val = float(coef2[0]), float(coef2[1]), float(coef2[2])
+    if (
+        abs(a_val) > config.max_ground_slope
+        or abs(b_val) > config.max_ground_slope
+        or c_val < config.ground_clamp_min_z
+        or c_val > config.ground_clamp_max_z
+    ):
+        return default_plane, False
+
+    return (a_val, b_val, c_val), True
+
+
+def smooth_ground_plane(
+    previous: Tuple[float, float, float],
+    measured: Tuple[float, float, float],
+    alpha: float,
+) -> Tuple[float, float, float]:
+    """Exponentially smooth (a, b, c) ground plane coefficients."""
+    w = max(0.0, min(1.0, float(alpha)))
+    return (
+        (1.0 - w) * previous[0] + w * measured[0],
+        (1.0 - w) * previous[1] + w * measured[1],
+        (1.0 - w) * previous[2] + w * measured[2],
+    )
+
+
+def plane_relative_height(
+    points: np.ndarray,
+    plane: Tuple[float, float, float],
+) -> np.ndarray:
+    """Compute height above the base_link ground plane z = a*x + b*y + c."""
+    a, b, c = plane
+    return (
+        points[:, 2]
+        - (np.float32(a) * points[:, 0] + np.float32(b) * points[:, 1] + np.float32(c))
+    )
 
 
 def filter_positive_obstacles(
     points: np.ndarray,
-    ground_z: float,
+    plane: Tuple[float, float, float],
     min_height: float,
     max_height: float,
-) -> np.ndarray:
-    """Select points standing above the estimated ground surface."""
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Select points standing above the estimated ground plane and return their heights."""
     if points.size == 0:
-        return np.empty((0, 3), dtype=np.float32)
-    z = points[:, 2]
-    mask = (z >= ground_z + min_height) & (z <= ground_z + max_height)
-    return points[mask]
+        return np.empty((0, 3), dtype=np.float32), np.empty((0,), dtype=np.float32)
+    heights = plane_relative_height(points, plane)
+    mask = (heights >= min_height) & (heights <= max_height)
+    return points[mask], heights[mask]
 
 
 def apply_wall_stage(
     points: np.ndarray,
-    ground_z: float,
+    heights: np.ndarray,
     allow_wall_obstacles: bool,
     wall_height_threshold_m: float,
     column_voxel_size_m: float = 0.25,
@@ -235,70 +366,126 @@ def apply_wall_stage(
     if allow_wall_obstacles or points.size == 0:
         return points
 
-    wall_cutoff_z = ground_z + wall_height_threshold_m
-    tall_mask = points[:, 2] > wall_cutoff_z
+    tall_mask = heights > wall_height_threshold_m
     if not np.any(tall_mask):
         return points
 
     cell = max(0.05, float(column_voxel_size_m))
-    cols = np.floor(points[:, :2] / cell).astype(np.int64)
-    tall_cols = np.unique(cols[tall_mask], axis=0)
+    cols = np.floor(points[:, :2] / np.float32(cell)).astype(np.int64)
+    col_keys = (
+        ((cols[:, 0] + _VOXEL_OFFSET) & _VOXEL_MASK) << np.int64(21)
+    ) | ((cols[:, 1] + _VOXEL_OFFSET) & _VOXEL_MASK)
 
-    # Encode 2D integer grid coordinates as structured view for fast vectorized membership test.
-    cols_view = cols.view(dtype=np.dtype((np.void, cols.dtype.itemsize * 2))).ravel()
-    tall_view = tall_cols.view(dtype=np.dtype((np.void, tall_cols.dtype.itemsize * 2))).ravel()
-    is_wall_col = np.isin(cols_view, tall_view)
+    tall_keys = np.unique(col_keys[tall_mask])
+    is_wall_col = np.isin(col_keys, tall_keys)
     return points[~is_wall_col]
+
+
+def voxel_downsample_indices(points: np.ndarray, voxel_size: float) -> np.ndarray:
+    """Return sorted indices of one representative point per 3D voxel via int64 keys."""
+    if points.size == 0:
+        return np.empty((0,), dtype=np.intp)
+    if voxel_size <= 0.0:
+        return np.arange(points.shape[0], dtype=np.intp)
+
+    grid = np.floor(points / np.float32(voxel_size)).astype(np.int64)
+    keys = (
+        (((grid[:, 0] + _VOXEL_OFFSET) & _VOXEL_MASK) << np.int64(42))
+        | (((grid[:, 1] + _VOXEL_OFFSET) & _VOXEL_MASK) << np.int64(21))
+        | ((grid[:, 2] + _VOXEL_OFFSET) & _VOXEL_MASK)
+    )
+    _, unique_indices = np.unique(keys, return_index=True)
+    return np.sort(unique_indices)
 
 
 def voxel_downsample(points: np.ndarray, voxel_size: float) -> np.ndarray:
     """Downsample an (N, 3) point cloud to at most one point per 3D voxel."""
     if points.size == 0 or voxel_size <= 0.0:
         return points
-    grid = np.floor(points / np.float32(voxel_size)).astype(np.int32)
-    _, unique_indices = np.unique(grid, axis=0, return_index=True)
-    return points[np.sort(unique_indices)]
+    return points[voxel_downsample_indices(points, voxel_size)]
 
 
 def process_pointcloud_frame(
     points_in_base: np.ndarray,
-    level_rot: np.ndarray,
     ladder_angle_rad: float,
     config: HazardConfig,
     max_range_m: float,
-    fallback_ground_z: float = 0.0,
-) -> Tuple[np.ndarray, np.ndarray, float]:
-    """Run crop, gravity levelling, ground estimation, obstacle, and clearing filters."""
+    ground_plane: Tuple[float, float, float] = (0.0, 0.0, 0.0),
+    fit_plane: bool = False,
+    smooth_plane: bool = False,
+) -> PointCloudFrameResult:
+    """Run crop, IRLS ground-plane fit, obstacle extraction, and clearing indexing."""
     if points_in_base.size == 0:
-        empty = np.empty((0, 3), dtype=np.float32)
-        return empty, empty, fallback_ground_z
+        return PointCloudFrameResult(
+            boulders=np.empty((0, 3), dtype=np.float32),
+            clearing_indices=np.empty((0,), dtype=np.intp),
+            ground_plane=ground_plane,
+            plane_updated=False,
+        )
 
-    finite = points_in_base[np.all(np.isfinite(points_in_base), axis=1)]
-    if finite.size == 0:
-        empty = np.empty((0, 3), dtype=np.float32)
-        return empty, empty, fallback_ground_z
+    finite_mask = np.all(np.isfinite(points_in_base), axis=1)
+    if not np.any(finite_mask):
+        return PointCloudFrameResult(
+            boulders=np.empty((0, 3), dtype=np.float32),
+            clearing_indices=np.empty((0,), dtype=np.intp),
+            ground_plane=ground_plane,
+            plane_updated=False,
+        )
 
-    radial = np.hypot(finite[:, 0], finite[:, 1])
-    in_range = finite[(radial >= config.min_range_m) & (radial <= max_range_m)]
+    finite_idx = np.flatnonzero(finite_mask)
+    finite_pts = points_in_base[finite_idx]
+
+    radial = np.hypot(finite_pts[:, 0], finite_pts[:, 1])
+    range_mask = (radial >= config.min_range_m) & (radial <= max_range_m)
+    in_range_idx = finite_idx[range_mask]
+    in_range_pts = finite_pts[range_mask]
+
+    if in_range_pts.size == 0:
+        return PointCloudFrameResult(
+            boulders=np.empty((0, 3), dtype=np.float32),
+            clearing_indices=np.empty((0,), dtype=np.intp),
+            ground_plane=ground_plane,
+            plane_updated=False,
+        )
 
     ladder_bounds = compute_ladder_bounds(ladder_angle_rad, config)
-    cropped = crop_robot_body(in_range, config.body_bounds, ladder_bounds)
+    body_mask = _inside_box(in_range_pts, config.body_bounds) | _inside_box(
+        in_range_pts, ladder_bounds
+    )
+    keep_mask = ~body_mask
+    valid_idx = in_range_idx[keep_mask]
+    cropped = in_range_pts[keep_mask]
     if cropped.size == 0:
-        empty = np.empty((0, 3), dtype=np.float32)
-        return empty, empty, fallback_ground_z
+        return PointCloudFrameResult(
+            boulders=np.empty((0, 3), dtype=np.float32),
+            clearing_indices=np.empty((0,), dtype=np.intp),
+            ground_plane=ground_plane,
+            plane_updated=False,
+        )
 
-    levelled = transform_points(cropped, np.zeros(3, dtype=np.float64), level_rot)
-    ground_z = estimate_ground_z(levelled, config, fallback_z=fallback_ground_z)
+    active_plane = ground_plane
+    plane_updated = False
+    if fit_plane:
+        measured_plane, plane_updated = fit_ground_plane_irls(
+            cropped, config, default_plane=ground_plane
+        )
+        if plane_updated:
+            if smooth_plane:
+                active_plane = smooth_ground_plane(
+                    ground_plane, measured_plane, config.ground_plane_smoothing_alpha
+                )
+            else:
+                active_plane = measured_plane
 
-    obstacles = filter_positive_obstacles(
-        levelled,
-        ground_z,
-        config.min_obstacle_height_m,
-        config.max_obstacle_height_m,
+    heights = plane_relative_height(cropped, active_plane)
+
+    obs_mask = (
+        (heights >= config.min_obstacle_height_m)
+        & (heights <= config.max_obstacle_height_m)
     )
     boulders = apply_wall_stage(
-        obstacles,
-        ground_z,
+        cropped[obs_mask],
+        heights[obs_mask],
         config.allow_wall_obstacles,
         config.wall_height_threshold_m,
         config.wall_column_voxel_size_m,
@@ -306,8 +493,21 @@ def process_pointcloud_frame(
     boulders = voxel_downsample(boulders, config.boulder_voxel_size_m)
 
     clearing_mask = (
-        (levelled[:, 2] >= ground_z + config.clearing_min_z_offset_m)
-        & (levelled[:, 2] <= ground_z + config.clearing_max_z_offset_m)
+        (heights >= config.clearing_min_z_offset_m)
+        & (heights <= config.clearing_max_z_offset_m)
     )
-    clearing = voxel_downsample(levelled[clearing_mask], config.clearing_voxel_size_m)
-    return boulders, clearing, ground_z
+    clearing_sub_idx = valid_idx[clearing_mask]
+    if clearing_sub_idx.size > 0:
+        down_idx = voxel_downsample_indices(
+            points_in_base[clearing_sub_idx], config.clearing_voxel_size_m
+        )
+        clearing_indices = clearing_sub_idx[down_idx]
+    else:
+        clearing_indices = np.empty((0,), dtype=np.intp)
+
+    return PointCloudFrameResult(
+        boulders=boulders,
+        clearing_indices=clearing_indices,
+        ground_plane=active_plane,
+        plane_updated=plane_updated,
+    )

@@ -11,10 +11,13 @@ hazard_detector:
     rear_depth_topic: /oak_rear/depth/image_raw
     rear_camera_info_topic: /oak_rear/depth/camera_info
     boulders_topic: /perception/boulders
-    clearing_topic: /perception/clearing
+    ouster_clearing_topic: /perception/clearing/ouster
+    front_clearing_topic: /perception/clearing/oak_front
+    rear_clearing_topic: /perception/clearing/oak_rear
     enable_depth: true
 
-    # Rover body crop box in base_link (chassis + wheels + Ouster riser, with margin)
+    # Rover body crop box in base_link: chassis, wheels, and fixed front-left corner
+    # Ouster mount (+0.600, +0.285, +0.660) m (0.734 m capped top <= 0.750 m), with margin.
     body_min_x: -0.70
     body_max_x: 0.72
     body_min_y: -0.43
@@ -33,21 +36,26 @@ hazard_detector:
     ladder_lowered_min_z: -0.12
     ladder_max_joint_rad: 0.6
 
-    # Sensor ranges and ground estimation
+    # Sensor ranges and 2-step 360-degree Ouster IRLS ground-plane fit (z = a*x + b*y + c)
     min_range_m: 0.45
     max_lidar_range_m: 10.0
-    max_depth_range_m: 5.0
-    ground_min_range_m: 0.8
-    ground_max_range_m: 5.0
-    ground_band_min_z: -0.12
-    ground_band_max_z: 0.08
-    ground_clamp_min_z: -0.08
-    ground_clamp_max_z: 0.08
-    min_ground_points: 20
+    max_depth_range_m: 3.5
+    ground_min_range_m: 1.0
+    ground_max_range_m: 6.0
+    ground_band_min_z: -0.10
+    ground_band_max_z: 0.06
+    ground_inlier_threshold_m: 0.030
+    ground_clamp_min_z: -0.15
+    ground_clamp_max_z: 0.15
+    max_ground_slope: 0.26
+    min_ground_points: 40
+    min_ground_inliers: 30
+    ground_plane_smoothing_alpha: 0.3
+    ground_plane_stale_sec: 1.0
 
-    # Positive obstacle height thresholds relative to estimated ground_z
-    min_obstacle_height_m: 0.10
-    max_obstacle_height_m: 1.20
+    # Positive obstacle height thresholds relative to estimated ground plane
+    min_obstacle_height_m: 0.08
+    max_obstacle_height_m: 1.10
 
     # Single auditable wall stage (provisional clarification allows live walls)
     allow_wall_obstacles: true
@@ -57,12 +65,13 @@ hazard_detector:
     # Output voxel downsampling and OAK-D depth subsampling
     boulder_voxel_size_m: 0.05
     clearing_voxel_size_m: 0.15
-    clearing_min_z_offset_m: -0.15
-    clearing_max_z_offset_m: 0.10
+    clearing_min_z_offset_m: -0.05
+    clearing_max_z_offset_m: 0.08
     depth_stride: 4
-    depth_min_range_m: 0.25
-    depth_max_range_m: 5.0
+    depth_min_range_m: 0.30
+    depth_max_range_m: 3.5
 
-    # Gravity-only IMU levelling (never uses magnetometer/compass)
-    imu_smoothing_alpha: 0.2
-    max_tilt_rad: 0.6
+    # Slow 6-axis gyro + accelerometer tilt fallback used only when Ouster plane is stale
+    imu_accel_alpha: 0.003
+    imu_accel_norm_tolerance: 0.4
+    max_tilt_rad: 0.26
