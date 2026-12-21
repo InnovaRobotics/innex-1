@@ -100,8 +100,8 @@ export function renderInteractiveKalmanFigure(resolveImg, getDims) {
 export function renderInteractiveOusterFigure(resolveImg, getDims) {
   return renderImageFigure(
     resolveImg("images/diagram-ouster-fov.jpg"),
-    "Side-profile optical geometry of the Ouster OS1-128 mounted at 0.94 m with a 42.4-degree vertical field of view, first level-ground hit at 2.42 m, and near blind zone covered by OAK-D stereo.",
-    "At the provisional 0.94 m simulation riser height, the lowest Ouster OS1-128 beam (-21.2 degrees) first strikes level ground 2.42 m ahead of the rover, leaving the near dead zone to the front OAK-D Pro stereo camera.",
+    "Side-profile optical geometry of the Ouster OS1-128 with a 42.4-degree vertical field of view and near ground blind zone covered by OAK-D stereo.",
+    "At the fixed front-left corner bracket height (0.66 m base, 0.70 m optical origin), the lowest Ouster OS1-128 beam (-21.2 degrees) first strikes level ground 1.80 m ahead of the rover, leaving the near dead zone to the front OAK-D Pro stereo camera.",
     getDims?.("images/diagram-ouster-fov.jpg")
   );
 }
@@ -427,14 +427,14 @@ export function renderSkidSteerMathBlock() {
 
 export function renderOusterMathBlock() {
   return `
-<div class="math-block" role="math" aria-label="nearest level-ground hit equals mount height divided by tan 21.2 degrees equals 0.94 divided by 0.388 equals 2.42 metres">
+<div class="math-block" role="math" aria-label="nearest level-ground hit equals optical height divided by tan 21.2 degrees equals 0.70 divided by 0.388 equals 1.80 metres">
   <div class="math-row">
     <span>nearest ground hit =</span>
     <span class="math-frac">
-      <span class="math-num">0.94 m</span>
+      <span class="math-num">0.70 m</span>
       <span class="math-den">tan(21.2&deg;)</span>
     </span>
-    <span>= <span class="math-accent">2.42 m</span></span>
+    <span>= <span class="math-accent">1.80 m</span></span>
   </div>
 </div>`;
 }

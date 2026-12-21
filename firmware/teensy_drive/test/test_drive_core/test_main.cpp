@@ -1,6 +1,10 @@
 #include <unity.h>
 #include <DriveCore.h>
 #include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 using drive::Core;
 bool send(Core& core, uint32_t seq, int32_t left, int32_t right, uint32_t now) {
@@ -105,6 +109,72 @@ void test_host_fixture() {
     uint8_t encoded[18]; drive::encode({1, 0, 0}, encoded);
     TEST_ASSERT_EQUAL_MEMORY(frame, encoded, 18);
 }
+static std::vector<uint8_t> decode_hex(const std::string& hex) {
+    TEST_ASSERT_EQUAL_UINT32(0, hex.size() % 2);
+    std::vector<uint8_t> out;
+    out.reserve(hex.size() / 2);
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        out.push_back(static_cast<uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
+    }
+    return out;
+}
+void test_shared_golden_vectors() {
+    std::ifstream file("test/protocol_vectors.txt");
+    TEST_ASSERT_TRUE_MESSAGE(file.is_open(), "Could not open test/protocol_vectors.txt");
+    std::string line;
+    int valid_count = 0;
+    int invalid_count = 0;
+    while (std::getline(file, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream iss(line);
+        std::string kind;
+        iss >> kind;
+        if (kind == "valid") {
+            uint32_t seq = 0;
+            int32_t left = 0;
+            int32_t right = 0;
+            std::string hex;
+            TEST_ASSERT_TRUE(bool(iss >> seq >> left >> right >> hex));
+            const auto expected = decode_hex(hex);
+            TEST_ASSERT_EQUAL_UINT32(drive::kFrameSize, expected.size());
+            uint8_t encoded[drive::kFrameSize];
+            drive::encode({seq, left, right}, encoded);
+            TEST_ASSERT_EQUAL_MEMORY(expected.data(), encoded, drive::kFrameSize);
+
+            Core c;
+            TEST_ASSERT_TRUE(send(c, seq - 1U, 0, 0, 0));
+            bool accepted = false;
+            for (uint8_t byte : expected) accepted = c.receive(byte, 1);
+            TEST_ASSERT_TRUE(accepted);
+            TEST_ASSERT_TRUE(c.armed());
+            TEST_ASSERT_EQUAL_INT32(left, c.left());
+            TEST_ASSERT_EQUAL_INT32(right, c.right());
+            ++valid_count;
+        } else if (kind == "invalid") {
+            std::string reason;
+            std::string hex;
+            TEST_ASSERT_TRUE(bool(iss >> reason >> hex));
+            const auto raw = decode_hex(hex);
+
+            Core c;
+            TEST_ASSERT_TRUE(send(c, 1, 0, 0, 0));
+            TEST_ASSERT_TRUE(send(c, 2, 100, 100, 1));
+            bool accepted = false;
+            for (uint8_t byte : raw) accepted = c.receive(byte, 2);
+            TEST_ASSERT_FALSE_MESSAGE(accepted, reason.c_str());
+            if (raw.size() >= drive::kFrameSize) {
+                TEST_ASSERT_FALSE_MESSAGE(c.armed(), reason.c_str());
+                TEST_ASSERT_EQUAL_INT32(0, c.left());
+                TEST_ASSERT_EQUAL_INT32(0, c.right());
+            }
+            ++invalid_count;
+        } else {
+            TEST_FAIL_MESSAGE(("Unknown vector type: " + kind).c_str());
+        }
+    }
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(6, valid_count);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(7, invalid_count);
+}
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_startup_requires_zero);
@@ -117,5 +187,6 @@ int main() {
     RUN_TEST(test_disconnect_retains_sequence);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_host_fixture);
+    RUN_TEST(test_shared_golden_vectors);
     return UNITY_END();
 }

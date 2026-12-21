@@ -2,16 +2,16 @@
 set -euo pipefail
 
 REPO="InnovaRobotics/innex-1"
-TAG="fixtures-v1"
+TAG="fixtures-v2"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${ROOT_DIR}/bags/fixtures"
 
 CI_FILE="moon_yard_ci_15s.mcap"
-CI_SHA256="aece8cec9370f6f27b25fc7f7fea1bb7e15994cc1d6d70ab873248743977ee4a"
+CI_SHA256="a21b6b767c47d5edb8b8a902cf6d7a5c7479b990f87a1332780413b63aa5347b"
 
 FULL_FILE="moon_yard_cycle.mcap"
-FULL_SHA256="08317164c2b5ffd2f94cb6df02c8850a887e5b3112f4a43fdd1a1924d9a37b25"
+FULL_SHA256="de1016418f0cd93c860c1d330cbf890952ebdcbfeb88369fb5555990fb521929"
 
 INCLUDE_FULL=0
 for arg in "$@"; do

@@ -1,6 +1,16 @@
 name: Deploy docs
 
 on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'REVIEW.md'
+      - 'ONBOARDING.md'
+      - '.github/workflows/docs.yml'
   push:
     branches: [main]
   workflow_dispatch:
@@ -11,12 +21,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build documentation
+    name: Build and check documentation
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -25,14 +35,22 @@ jobs:
           node-version: 22
       - name: Build static documentation
         run: node site/build.mjs
+      - name: Check local documentation links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --no-progress --include-fragments README.md AGENTS.md CONTRIBUTING.md REVIEW.md ONBOARDING.md docs
+          fail: true
       - uses: actions/configure-pages@v5
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
           path: site/dist
 
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages

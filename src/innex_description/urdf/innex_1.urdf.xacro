@@ -12,7 +12,9 @@
   <xacro:property name="chassis_x_offset" value="0.024"/>
   <xacro:property name="rail_size" value="0.030"/>
   <xacro:property name="edge_radius" value="${rail_size / 2}"/>
-  <xacro:property name="lidar_riser_height" value="0.230"/>
+  <xacro:property name="lidar_corner_x_offset" value="0.046"/>
+  <xacro:property name="lidar_corner_y_offset" value="0.050"/>
+  <xacro:property name="lidar_corner_z_drop" value="0.050"/>
   <xacro:property name="ladder_overhang" value="0.150"/>
   <xacro:property name="ladder_width" value="0.165"/>
   <xacro:property name="wheel_radius" value="0.153"/>
@@ -82,16 +84,6 @@
       <origin xyz="${x_sign * (chassis_length / 2 - edge_radius)} 0 ${z_sign * (chassis_height / 2 - edge_radius)}" rpy="${pi / 2} 0 0"/>
       <geometry>
         <cylinder radius="${edge_radius}" length="${chassis_width - 2 * edge_radius}"/>
-      </geometry>
-      <material name="panel"/>
-    </visual>
-  </xacro:macro>
-
-  <xacro:macro name="lidar_strut" params="strut_name x_sign y_sign">
-    <visual name="lidar_strut_${strut_name}">
-      <origin xyz="${x_sign * 0.052} ${y_sign * 0.052} ${chassis_height / 2 + lidar_riser_height / 2 - 0.004}"/>
-      <geometry>
-        <box size="0.010 0.010 ${lidar_riser_height - 0.008}"/>
       </geometry>
       <material name="panel"/>
     </visual>
@@ -175,14 +167,10 @@
     <xacro:rounded_cross_edge edge_name="front_bottom" x_sign="1" z_sign="-1"/>
     <xacro:rounded_cross_edge edge_name="rear_top" x_sign="-1" z_sign="1"/>
     <xacro:rounded_cross_edge edge_name="rear_bottom" x_sign="-1" z_sign="-1"/>
-    <xacro:lidar_strut strut_name="fl" x_sign="1" y_sign="1"/>
-    <xacro:lidar_strut strut_name="fr" x_sign="1" y_sign="-1"/>
-    <xacro:lidar_strut strut_name="rl" x_sign="-1" y_sign="1"/>
-    <xacro:lidar_strut strut_name="rr" x_sign="-1" y_sign="-1"/>
-    <visual name="lidar_platform">
-      <origin xyz="0 0 ${chassis_height / 2 + lidar_riser_height - 0.004}"/>
+    <visual name="lidar_corner_bracket">
+      <origin xyz="${chassis_length / 2 + lidar_corner_x_offset / 2} ${chassis_width / 2 + lidar_corner_y_offset / 2} ${chassis_height / 2 - lidar_corner_z_drop - 0.006}"/>
       <geometry>
-        <box size="0.130 0.130 0.008"/>
+        <box size="0.095 0.095 0.012"/>
       </geometry>
       <material name="panel"/>
     </visual>
@@ -363,9 +351,9 @@
 
   <xacro:include filename="sensors/ouster_os1.xacro"/>
 
-  <!-- Ouster OS1-128 LiDAR mounted on raised central platform -->
+  <!-- Ouster OS1-128 LiDAR on fixed front-left corner bracket (stowed <= 0.75 m) -->
   <xacro:ouster_os1 prefix="os_sensor" parent="chassis" sim_lidar="$(arg sim_lidar)">
-    <origin xyz="0 0 ${chassis_height / 2 + lidar_riser_height}" rpy="0 0 0"/>
+    <origin xyz="${chassis_length / 2 + lidar_corner_x_offset} ${chassis_width / 2 + lidar_corner_y_offset} ${chassis_height / 2 - lidar_corner_z_drop}" rpy="0 0 0"/>
   </xacro:ouster_os1>
 
   <xacro:include filename="innex_1.gazebo.xacro"/>

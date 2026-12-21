@@ -2,7 +2,7 @@
 
 Sensors convert the physical arena into timestamped measurements that the rest of the software can act on. This subsystem covers the drivers, physical mounts and calibration for the cameras, LiDAR and inertial sensors, supplying images and point clouds to [Perception](perception.md), IMU readings, images and scans to [Localisation](localisation.md), and hardware-compressed H.264 video to [Comms](comms.md). Wheel quadrature encoders sit on the six drive motors and enter the system through [Teleop and rover control](teleop-and-control.md).
 
-[`innex_description`](../../src/innex_description/README.md) defines the 3D coordinate frames for the front and rear OAK-D Pro cameras (`oak_front_frame`, `oak_rear_frame`, plus REP 103 camera optical frames) and the central Ouster OS1-128 (`os_sensor`) in **xacro** (macro-based URDF robot description XML). [`innex_video`](../../src/innex_video/README.md) streams hardware-encoded H.264 video from the cameras, and [`innex_sim`](../../src/innex_sim/README.md) publishes matching simulated camera feeds and `/ouster/points` in Gazebo Harmonic.
+[`innex_description`](../../src/innex_description/README.md) defines the 3D coordinate frames for the front and rear OAK-D Pro cameras (`oak_front_frame`, `oak_rear_frame`, plus REP 103 camera optical frames) and the front-left corner Ouster OS1-128 (`os_sensor`) in **xacro** (macro-based URDF robot description XML). [`innex_video`](../../src/innex_video/README.md) streams hardware-encoded H.264 video from the cameras, and [`innex_sim`](../../src/innex_sim/README.md) publishes matching simulated camera feeds and `/ouster/points` in Gazebo Harmonic.
 
 **Status:** Simulated sensors and hardware OAK-D H.264 video are built in `src/`; unified OAK-D RGB + depth + H.264 and `ouster_ros` hardware bring-up are specified in [Chunks 2 and 3 of Software interfaces](../interfaces.md#chunk-2-localisation).
 
@@ -34,9 +34,7 @@ nearest level-ground hit = LiDAR height / tan(21.2 degrees)
 
 At a mount height of 0.60 m, the innermost ring meets flat ground about 1.55 m from the sensor. Raising the mount clears the rover's own bodywork at the cost of widening that uninspected near-field ring.
 
-In `innex_1.urdf.xacro`, the provisional simulation riser places the Ouster `23 cm` above the deck (`0.94 m` sensor base, `0.998 m` top height). That clears the chassis rails across all 360 degrees and places the nearest level-ground LiDAR hit at `2.42 m`, with the front and rear OAK-D Pro cameras (`0.70 m` high, pitched 15 degrees downward) covering the near ground inside that ring.
-
-Because inspection enforces a `0.75 m` stowed height limit ([Before we compete](../rules.md#before-we-compete)), this `0.94 m` riser is provisional pending a mechanical decision between a folding mast and a lower stowed mount with body-frame crop boxes.
+In `innex_1.urdf.xacro`, a fixed front-left corner bracket places the Ouster base at `0.66 m` (`0.70 m` optical origin, `0.718 m` bare top, `0.734 m` top with the Rev 7 thermal cap). That stays permanently inside the `0.75 m` stowed height limit ([Before we compete](../rules.md#before-we-compete)) and `0.375 m` half-width limit (`0.328 m` outer edge) with zero moving parts and zero intrusion into the dump bed. It opens an unobstructed `278`-degree horizontal view, pulls the nearest level-ground LiDAR hit in to `1.80 m`, and relies on a `base_link` body-frame crop box in `kiss_icp` and `hazard_detector` to strip self-hits off the rear-right chassis diagonal while the front and rear OAK-D Pro cameras (`0.70 m` high, pitched 15 degrees downward) cover the near ground and reverse blind wedge.
 
 ## Quality of service
 
