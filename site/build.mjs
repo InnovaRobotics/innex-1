@@ -75,6 +75,7 @@ const START_ORDER = [
 const ARCHITECTURE_ORDER = [
   "docs/system-design.md",
   "docs/interfaces.md",
+  "docs/hardware-software-icd.md",
   "docs/system/simulation.md",
 ];
 
@@ -106,6 +107,7 @@ const REF_ORDER = [
   "docs/rules.md",
   "docs/glossary.md",
   "CONTRIBUTING.md",
+  "docs/team-charter.md",
   "REVIEW.md",
   "AGENTS.md",
 ];
