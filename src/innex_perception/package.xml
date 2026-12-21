@@ -7,19 +7,24 @@
   <maintainer email="98490529+KJdotIO@users.noreply.github.com">KJdotIO</maintainer>
   <license>Apache-2.0</license>
 
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>launch_xml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
 
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>ament_xmllint</test_depend>
   <test_depend>python3-pytest</test_depend>
-  <test_depend>rclpy</test_depend>
   <test_depend>ros2bag</test_depend>
   <test_depend>rosbag2_storage_mcap</test_depend>
   <test_depend>rosgraph_msgs</test_depend>
-  <test_depend>sensor_msgs</test_depend>
   <test_depend>tf2_msgs</test_depend>
 
   <export>

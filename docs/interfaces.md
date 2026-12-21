@@ -339,12 +339,12 @@ flowchart LR
         oak_d["10 Hz StereoDepth"] -->|"/oak_*/depth/image_raw"| haz
     end
 
-    ouster["ouster_ros"] -->|"/ouster/points"| haz["hazard_detector<br/>1. Body/ladder crop<br/>2. Wall stage toggle<br/>3. IMU level + median ground_z<br/>4. Boulders vs inverted craters + JPL gap"]
-    ouster -->|"/ouster/imu (gravity roll/pitch)"| haz
+    ouster["ouster_ros"] -->|"/ouster/points"| haz["hazard_detector<br/>1. Body/ladder crop<br/>2. Wall stage toggle<br/>3. 360-deg Ouster IRLS ground plane (6-axis IMU fallback)<br/>4. Boulders vs inverted craters + JPL gap"]
+    ouster -->|"/ouster/imu (6-axis tilt fallback)"| haz
     js["/joint_states"] --> haz
 
-    haz -->|"/perception/boulders<br/>(marking: true)"| vox["Nav2 voxel_layer<br/>(boulders + live walls)"]
-    haz -->|"/perception/clearing<br/>(clearing: true)"| vox
+    haz -->|"/perception/boulders<br/>(base_link, marking: true)"| vox["Nav2 voxel_layer<br/>(boulders + live walls)"]
+    haz -->|"/perception/clearing/{ouster,oak_front,oak_rear}<br/>(native sensor frames, clearing: true)"| vox
     haz -->|"/perception/craters<br/>(marking: true, clearing: false)"| crat["Nav2 crater_layer<br/>(ObstacleLayer + ClearCostmapAroundPose)"]
 
     vox --> inf["Nav2 inflation_layer"]
@@ -366,13 +366,13 @@ In Gazebo Harmonic, `src/innex_description/urdf/sensors/oak_d_pro.xacro` uses `<
 
 `hazard_detector` fuses `/ouster/points` (mid-range boulders and live walls beyond the 1.80 m LiDAR ground dead zone at the fixed front-left corner mount, `0.66 m` base / `0.70 m` optical origin) with both front and rear OAK-D depth images (near-field boulders and craters for forward digging and reverse berm alignment):
 
-1. Body and ladder crop box: removes points inside INNEX-1's chassis and 15 cm overhanging bucket ladder in `base_link`, using `/joint_states` so the crop volume adjusts when the ladder lowers.
+1. Body and ladder crop box: removes points inside INNEX-1's chassis, fixed front-left corner Ouster mount, and 15 cm overhanging bucket ladder in `base_link`, using `/joint_states` so the crop volume adjusts when the ladder lowers.
 2. Modular wall stage: controlled by one parameter (`allow_wall_obstacles`, defaulting to `true` under the provisional 4 November clarification). Live wall hits pass straight into `/perception/boulders` without hard-coding arena dimensions anywhere; if the final 2027 rulebook restricts walls, wall handling sits in one auditable stage.
-3. Gravity levelling and median ground height: rotates incoming clouds by the Ouster IMU's roll and pitch (gravity vector only, no compass) so chassis pitch over sand mounds does not create fake obstacles, then computes per-frame `ground_z` as the median height of nearby sand (`0.8` to `2.0 m` ahead) so tyre sinkage does not shift thresholds.
-4. Positive obstacles (boulders and walls): points in `[ground_z + 0.10 m, ground_z + 1.20 m]` publish to `/perception/boulders`.
+3. 360-degree Ouster IRLS ground plane with 6-axis IMU fallback: levelling clouds directly from raw accelerometer readings fails during driving because wheel-paddle impacts and forward acceleration tilt distant sand into fake boulders. Instead, `hazard_detector` fits a 2-step iteratively reweighted least-squares (IRLS) plane `z = a*x + b*y + c` directly in `base_link` over the 360-degree Ouster sand ring (`1.0` to `6.0 m`), rejects slopes past `0.26` or intercepts outside `[-0.15, +0.15] m`, smooths the plane over time, and shares it with both OAK-D streams so every output point stays strictly in `base_link` without rotating clouds. A slow 6-axis gyroscope and accelerometer complementary filter (never reading IMU orientation quaternions or any magnetometer) provides a tilt fallback only when the Ouster ground plane is stale or unavailable.
+4. Positive obstacles (boulders and walls): points whose plane-relative height `h = z - (a*x + b*y + c)` sits in `[+0.08 m, +1.10 m]` publish to `/perception/boulders` in `base_link`.
 5. Negative obstacles (craters, two geometric rules):
-   - Below-ground Z-inversion: near-field points dipping below `ground_z - 0.08 m` (at `1.5` to `2.0 m`, the OAK-D at `0.70 m` height sees `13` to `16 cm` of a `45 cm` crater's far inner slope) are flipped to `z = +0.20 m` and published to `/perception/craters`.
-   - Column gap and near-rim check (JPL / CMU negative-obstacle geometry): scanning up each column of the downsampled depth image, whenever valid sand disappears across a horizontal gap wider than `~0.25 m` and returns farther away, check the near edge height right before the gap. If the near edge sits above ground (`> ground_z + 0.08 m`), it is a boulder shadow and ignored here; if the near edge sits flat at `ground_z`, drop virtual crater points across the gap onto `/perception/craters`.
+   - Below-ground Z-inversion: near-field points dipping below `h < -0.055 m` (at `1.5` to `2.0 m`, the OAK-D at `0.70 m` height sees `13` to `16 cm` of a `45 cm` crater's far inner slope) are flipped to `z = +0.20 m` and published to `/perception/craters`.
+   - Column gap and near-rim check (JPL / CMU negative-obstacle geometry): scanning up each column of the downsampled depth image, whenever valid sand disappears across a horizontal gap wider than `~0.25 m` and returns farther away, check the near edge height right before the gap. If the near edge sits above ground (`h > +0.055 m`), it is a boulder shadow and ignored here; if the near edge sits flat at the ground plane, drop virtual crater points across the gap onto `/perception/craters`.
 
 References for the crater geometry: Matthies and Rankin (NASA JPL, 1998/2007, negative-obstacle gap and upslope detection), Heckman et al. (CMU, IROS 2007, occlusion-edge labelling to separate boulder shadows from negative obstacles), and Purdue Lunabotics 2026 (crater point Z-inversion into standard Nav2 costmap layers).
 
@@ -380,7 +380,7 @@ References for the crater geometry: Matthies and Rankin (NASA JPL, 1998/2007, ne
 
 Nav2 uses two built-in `nav2_costmap_2d` layers with `track_unknown_space: true` (keeping `free`, `hazard` and `unknown` distinct):
 
-- `voxel_layer` (`nav2_costmap_2d::VoxelLayer`) marks boulders and live walls from `/perception/boulders` (`marking: true, clearing: false`) and clears temporary digging dust using downsampled rays on `/perception/clearing` (`marking: false, clearing: true`).
+- `voxel_layer` (`nav2_costmap_2d::VoxelLayer`) marks boulders and live walls from `/perception/boulders` (`marking: true, clearing: false`, `frame_id: base_link`) and clears temporary digging dust using three per-sensor clearing topics: `/perception/clearing/ouster`, `/perception/clearing/oak_front`, and `/perception/clearing/oak_rear` (`marking: false, clearing: true`). Each clearing cloud stays stamped in its own sensor frame (`os_sensor`, `oak_front_rgb_camera_optical_frame`, or `oak_rear_rgb_camera_optical_frame`) so Nav2 raytraces from each physical sensor origin rather than `z = 0` in `base_link`, and so the three sensors do not overwrite one another under `observation_persistence: 0`.
 - `crater_layer` (`nav2_costmap_2d::ObstacleLayer`) marks inverted crater points from `/perception/craters` with `marking: true, clearing: false` and performs no continuous raytrace clearing. Because Nav2's `ObstacleLayer::raytraceFreespace` clears every costmap cell along the 2D line from the sensor origin to a clearing endpoint, clearing against flat-sand points beyond a crater erases the crater sitting in between. To recover from stale or false crater marks around a blocked pose without wiping the rest of the pit, use Nav2 Jazzy's `ClearCostmapAroundPose` recovery (`global_costmap/clear_around_pose_global_costmap`, Nav2 PR `#5309` / Jazzy backport `#5318`). If continuous crater clearing is ever added later, emit only column-monotone prefix flat-sand points that stop strictly before the first gap or drop in each depth-image column.
 
 ### Topics
@@ -389,7 +389,9 @@ Nav2 uses two built-in `nav2_costmap_2d` layers with `track_unknown_space: true`
 |---|---|---|---|---|---|
 | `/oak_front/depth/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo `rgbd_camera` | `hazard_detector` | Sensor data (`BEST_EFFORT`, depth 5) | Optical frame; `16UC1` (mm) or `32FC1` (m); never bridge Gazebo `/points` |
 | `/perception/boulders` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: true, clearing: false`) | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: base_link`; body/ladder cropped; positive obstacles + live walls |
-| `/perception/clearing` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | Downsampled Ouster + OAK-D rays to clear temporary dust |
+| `/perception/clearing/ouster` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: os_sensor`; downsampled Ouster ground rays to clear temporary dust |
+| `/perception/clearing/oak_front` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: oak_front_rgb_camera_optical_frame`; downsampled front OAK-D ground rays |
+| `/perception/clearing/oak_rear` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `voxel_layer` (`marking: false, clearing: true`) | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: oak_rear_rgb_camera_optical_frame`; downsampled rear OAK-D ground rays |
 | `/perception/craters` | `sensor_msgs/msg/PointCloud2` | `hazard_detector` | Nav2 `crater_layer` (`marking: true, clearing: false`) | Sensor data (`BEST_EFFORT`, depth 5) | Below-ground points inverted to `z = +0.20 m` plus flat-rim gap detections; cleared only via `ClearCostmapAroundPose` recovery |
 
 ### Open checks for Chunk 3
