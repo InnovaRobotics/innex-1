@@ -40,7 +40,7 @@ Run `sudo nvpmodel -q` on the Jetson. The default mode is 25 W, per [NVIDIA's BS
 
 On JetPack 7.2.1 (R39.2.1), [a reported cold-boot fault](https://forums.developer.nvidia.com/t/orin-nano-jetpack-7-2-1-l4t-r39-2-1-race-condition/388123) can leave the CPU limit at 1,728,000 kHz even when the query reports `25W`. This can happen if `nvidia-cdi-refresh.service` opens the GPU before `nvpmodel.service` applies the limits.
 
-After a cold boot, check the deployment output. Expect an active service and a CPU limit of 1,344,000 kHz on this board. If either check fails, stop. Give a lead the output of `journalctl -b -u nvpmodel.service -u nvidia-cdi-refresh.service`.
+After a cold boot, check the deployment output. `deploy_jetson.sh` checks that `nvpmodel.service` is active and fails preflight if the CPU limit exceeds `1,350,000 kHz` (expected `1,344,000 kHz` on this board). If either check fails, stop. Give a lead the output of `journalctl -b -u nvpmodel.service -u nvidia-cdi-refresh.service`.
 
 ## Add or remove a key
 
@@ -138,7 +138,7 @@ From the repository root, source `scripts/env.sh` in each Bash terminal before y
 
 `config/network.env` holds the addresses, SSH aliases, Jetson user (`innex-1`), workspace (`~/innex-1`) and domain (`42`). Export overrides before you source the script. For example, set `INNEX_LAPTOP_IP` for a different bench address. `ROS_DOMAIN_ID` takes precedence over `INNEX_DOMAIN_ID`. Use the same domain on both computers.
 
-The script clears old discovery settings and DDS profiles. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. See [Wireless discovery](system/comms.md#wireless-discovery).
+The script clears old discovery settings and DDS profiles. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. For one-command bringup, `./scripts/start_rover.sh` sources the `jetson` role and launches `rover_bringup.launch.xml`, while `./scripts/start_operator.sh` (or `./scripts/start_operator.sh local`) sources the `laptop` (or `local`) role and launches `operator.launch.xml`. See [Wireless discovery](system/comms.md#wireless-discovery).
 
 ## Synchronise the clocks offline
 
@@ -179,7 +179,7 @@ For the [15-minute comm check](rules.md#comm-check), replace `ASSIGNED_NAME` wit
 INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check
 ```
 
-This compares the deployed commit with local `HEAD` unless you give a reference. It skips transfer and build. It still checks the clocks and can correct them before ROS starts. It checks the 5 GHz link and reports the SSID. Without `INNEX_SSID`, compare the name yourself. If Foxglove Bridge runs, check that port `8765` is listening. Open the video feed and complete the three inspection steps.
+This compares the deployed commit with local `HEAD` unless you give a reference. It is strictly read-only: it skips transfer and build, fails if clock drift is outside `[-1, 1] s` without stepping the clock, and does not write to `~/innex-deploy.log`. It checks the 5 GHz link and reports the SSID. Without `INNEX_SSID`, compare the name yourself. If Foxglove Bridge runs, check that port `8765` is listening. Open the video feed and complete the three inspection steps.
 
 ## Shut down
 

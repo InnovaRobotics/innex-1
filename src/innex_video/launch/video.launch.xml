@@ -28,7 +28,7 @@
   <include file="$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml">
     <arg name="port" value="$(var port)" />
     <arg name="topic_whitelist"
-         value="['^/oak_(front|rear)/(video|apriltag/detections)$', '^/tf$', '^/tf_static$']" />
+         value="['^/oak_(front|rear)/(video|apriltag/detections)$', '^/tf$', '^/tf_static$', '^/drive/status$', '^/mechanism_state$', '^/link/kbps$']" />
     <arg name="capabilities" value="[connectionGraph]" />
     <arg name="client_topic_whitelist" value="['(?!)']" />
     <arg name="service_whitelist" value="['(?!)']" />

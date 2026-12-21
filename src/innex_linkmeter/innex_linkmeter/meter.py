@@ -1,68 +1,108 @@
-"""Turn message byte counts and times into link rates. No ROS in this module."""
+"""Measure Linux network interface byte counters and compute link rates. No ROS here."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 RED = '\033[31m'
 RESET = '\033[0m'
+DEFAULT_LIMIT_KBPS = 3600.0
+DEFAULT_STATS_DIR = '/sys/class/net'
 
 
 def kbps(num_bytes, seconds):
     """Return kilobits per second, with 1 kbps = 1,000 bits per second."""
-    if seconds <= 0:
+    if seconds <= 0 or num_bytes <= 0:
         return 0.0
     return num_bytes * 8 / 1000 / seconds
 
 
+def read_nic_bytes(interface, stats_dir=DEFAULT_STATS_DIR):
+    """Read (rx_bytes, tx_bytes) from Linux sysfs counters for an interface."""
+    base = Path(stats_dir) / interface / 'statistics'
+    rx_bytes = int((base / 'rx_bytes').read_text().strip())
+    tx_bytes = int((base / 'tx_bytes').read_text().strip())
+    return rx_bytes, tx_bytes
+
+
 @dataclass(frozen=True)
 class Reading:
-    topic_kbps: dict
+    """Instantaneous and run-average link rates for one network interface."""
+
+    interface: str
+    rx_kbps: float
+    tx_kbps: float
     total_kbps: float
     average_kbps: float
     limit_kbps: float
 
     @property
     def over_limit(self):
+        """Return True when the run average exceeds the configured warning limit."""
         return self.average_kbps > self.limit_kbps
 
 
-class LinkMeter:
-    """Count bytes per topic and report the rate since the last reading."""
+class NicLinkMeter:
+    """Sample Linux NIC rx_bytes and tx_bytes and compute instant and run-average kbps."""
 
-    def __init__(self, topics, limit_kbps, start):
-        self._limit_kbps = limit_kbps
-        self._start = start
-        self._last = start
-        self._window = dict.fromkeys(topics, 0)
+    def __init__(
+        self,
+        interface='wlan0',
+        limit_kbps=DEFAULT_LIMIT_KBPS,
+        stats_dir=DEFAULT_STATS_DIR,
+    ):
+        self.interface = interface
+        self.limit_kbps = float(limit_kbps)
+        self.stats_dir = stats_dir
+        self._start = None
+        self._last = None
+        self._last_rx = None
+        self._last_tx = None
         self._total_bytes = 0
 
-    def add(self, topic, num_bytes):
-        self._window[topic] += num_bytes
-        self._total_bytes += num_bytes
+    def sample(self, now):
+        """Read current counters and return the instant and run-average Reading."""
+        rx, tx = read_nic_bytes(self.interface, self.stats_dir)
+        if self._last is None:
+            self._start = now
+            self._last = now
+            self._last_rx = rx
+            self._last_tx = tx
+            return Reading(
+                interface=self.interface,
+                rx_kbps=0.0,
+                tx_kbps=0.0,
+                total_kbps=0.0,
+                average_kbps=0.0,
+                limit_kbps=self.limit_kbps,
+            )
 
-    def read(self, now):
-        """Return the rates since the last reading, and the average since the start."""
-        window = now - self._last
-        topic_kbps = {topic: kbps(n, window) for topic, n in self._window.items()}
-        reading = Reading(
-            topic_kbps=topic_kbps,
-            total_kbps=sum(topic_kbps.values()),
-            average_kbps=kbps(self._total_bytes, now - self._start),
-            limit_kbps=self._limit_kbps,
-        )
-        self._window = dict.fromkeys(self._window, 0)
+        dt = now - self._last
+        drx = rx - self._last_rx if rx >= self._last_rx else 0
+        dtx = tx - self._last_tx if tx >= self._last_tx else 0
+        self._total_bytes += drx + dtx
         self._last = now
-        return reading
+        self._last_rx = rx
+        self._last_tx = tx
+
+        return Reading(
+            interface=self.interface,
+            rx_kbps=kbps(drx, dt),
+            tx_kbps=kbps(dtx, dt),
+            total_kbps=kbps(drx + dtx, dt),
+            average_kbps=kbps(self._total_bytes, now - self._start),
+            limit_kbps=self.limit_kbps,
+        )
 
 
-def format_reading(reading, waiting=()):
-    """Return the terminal table for a reading, one string per line."""
-    width = max([len(t) for t in reading.topic_kbps] + [len('Average since start')])
-    lines = [f'{"Topic":<{width}}  {"kbps":>10}']
-    for topic, rate in reading.topic_kbps.items():
-        rate_text = 'waiting' if topic in waiting else f'{rate:,.1f}'
-        lines.append(f'{topic:<{width}}  {rate_text:>10}')
-    lines.append(f'{"Total":<{width}}  {reading.total_kbps:>10,.1f}')
-    lines.append(f'{"Average since start":<{width}}  {reading.average_kbps:>10,.1f}')
+def format_reading(reading):
+    """Return a concise terminal summary for a NIC reading, one string per line."""
+    lines = [
+        f'Interface: {reading.interface}',
+        f'RX:                  {reading.rx_kbps:>10,.1f} kbps',
+        f'TX:                  {reading.tx_kbps:>10,.1f} kbps',
+        f'Total:               {reading.total_kbps:>10,.1f} kbps',
+        f'Average since start: {reading.average_kbps:>10,.1f} kbps',
+    ]
     if reading.over_limit:
         lines.append(
             f'{RED}Over the limit: the average is {reading.average_kbps:,.1f} kbps, '

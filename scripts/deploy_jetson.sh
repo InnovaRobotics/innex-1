@@ -9,8 +9,8 @@ usage() {
 Usage: ./scripts/deploy_jetson.sh <git-ref> [--host $INNEX_LAN_HOST|$INNEX_USB_HOST]
        [--no-build] [--comm-check] [--allow-tailscale]
 The default host is $INNEX_LAN_HOST. Use --allow-tailscale with --host $INNEX_TAILSCALE_HOST.
---comm-check checks the deployed commit (default HEAD) without a transfer or build.
-Both modes can correct the Jetson clock before ROS starts.
+--comm-check is read-only: it verifies the deployed commit (default HEAD), 5 GHz Wi-Fi,
+and clock drift without transferring files, stepping the clock, or writing a log entry.
 HELP
 }
 die() { echo "$*" >&2; exit 1; }
@@ -52,8 +52,10 @@ head=$(git rev-parse HEAD)
 mode=$(sudo -n nvpmodel -q)
 echo "$mode"
 [[ $mode =~ (^|[[:space:]])25W([[:space:]]|$) && $mode != *MAXN* ]] || die 'The Jetson must use 25 W mode.'
-limit=$(cat "$6")
+limit=$(tr -d '[:space:]' < "$6")
 echo "CPU limit $limit kHz"
+[[ $limit =~ ^[0-9]+$ ]] || die "Cannot read CPU frequency limit from $6."
+(( limit <= 1350000 )) || die "CPU limit $limit kHz exceeds 25 W limit (1344000 kHz). Check nvpmodel.service and nvidia-cdi-refresh.service."
 systemctl is-active nvpmodel.service || die 'Check nvpmodel.service and nvidia-cdi-refresh.service.'
 
 wifi=$(iw dev | awk '$1 == "Interface" && !found++ {print $2}')
@@ -106,6 +108,9 @@ CLOCK
 delta=$(clock_delta)
 echo "Jetson clock difference $delta s"
 if (( delta < -1 || delta > 1 )); then
+  if (( check )); then
+    die "Jetson clock difference is $delta s (must be within [-1, 1] s)."
+  fi
   step_clock chrony
   delta=$(clock_delta)
   if (( delta < -1 || delta > 1 )); then
@@ -115,18 +120,19 @@ if (( delta < -1 || delta > 1 )); then
   (( delta >= -1 && delta <= 1 )) || die "Jetson clock difference is still $delta s."
 fi
 
-bundle=/dev/null tip=''
-if [[ $check == 0 && $head != "$sha" ]]; then
-  bundle=$(mktemp)
-  # A bundle needs a named ref even when the operator gives a raw SHA.
-  tip=refs/innex-deploy/${bundle##*/}
-  trap 'git update-ref -d "$tip" "$sha"; rm -f "$bundle"' EXIT
-  git update-ref "$tip" "$sha" ''
-  git bundle create "$bundle" "$tip"
-fi
-printf -v args ' %q' "$INNEX_JETSON_WS" "$sha" "$ref" "$tip" "$build" "$delta"
-# Keep standard input free for the binary bundle.
-printf -v finish '%q' "$(cat <<'FINISH'
+if (( ! check )); then
+  bundle=/dev/null tip=''
+  if [[ $head != "$sha" ]]; then
+    bundle=$(mktemp)
+    # A bundle needs a named ref even when the operator gives a raw SHA.
+    tip=refs/innex-deploy/${bundle##*/}
+    trap 'git update-ref -d "$tip" "$sha"; rm -f "$bundle"' EXIT
+    git update-ref "$tip" "$sha" ''
+    git bundle create "$bundle" "$tip"
+  fi
+  printf -v args ' %q' "$INNEX_JETSON_WS" "$sha" "$ref" "$tip" "$build" "$delta"
+  # Keep standard input free for the binary bundle.
+  printf -v finish '%q' "$(cat <<'FINISH'
 set -eo pipefail
 cd "${1/#\~\//$HOME/}"
 if [[ -n $4 ]]; then
@@ -147,7 +153,8 @@ fi
 printf '%s | %s | %s | 25W | %s | %s\n' "$(date -u +%FT%TZ)" "$2" "$3" "$(uname -r)" "$6" >> ~/innex-deploy.log
 FINISH
 )"
-"${remote[@]}" "bash -c $finish deploy$args" <"$bundle"
+  "${remote[@]}" "bash -c $finish deploy$args" <"$bundle"
+fi
 echo "Verified $sha on $host."
 if (( check )); then
   echo 'UKL comm check (15 minutes)

@@ -6,7 +6,11 @@ from innex_video.video_messages import (
     make_image,
     nal_types,
 )
-from innex_video.video_relay import capture_timestamp_ns, select_device_id
+from innex_video.video_relay import (
+    capture_timestamp_ns,
+    is_stale_frame,
+    select_device_id,
+)
 import pytest
 
 
@@ -93,11 +97,18 @@ def test_make_camera_info_rectified_projection():
     ]
 
 
-def test_capture_timestamp_subtracts_positive_latency():
+def test_capture_timestamp_preserves_honest_age_and_flags_stale_frame():
     now_ns = 10_000_000_000
     assert capture_timestamp_ns(now_ns, 5.050, 5.000) == 9_950_000_000
+    assert not is_stale_frame(5.050, 5.000, stale_frame_sec=2.0)
+
+    # A slightly future device stamp clamps to now_ns without going into the future.
     assert capture_timestamp_ns(now_ns, 5.000, 5.010) == now_ns
-    assert capture_timestamp_ns(now_ns, 10.000, 5.000) == now_ns
+    assert not is_stale_frame(5.000, 5.010, stale_frame_sec=2.0)
+
+    # A 3-second-old frame keeps its honest capture timestamp and is flagged stale.
+    assert capture_timestamp_ns(now_ns, 8.000, 5.000) == 7_000_000_000
+    assert is_stale_frame(8.000, 5.000, stale_frame_sec=2.0)
 
 
 def test_select_device_id_single_bench_camera():

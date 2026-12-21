@@ -4,9 +4,9 @@
   <arg name="drive" default="true" description="Start innex_drive_bridge for Teensy drive control." />
   <arg name="video" default="true" description="Start OAK-D Pro video relays and Foxglove Bridge." />
   <arg name="control" default="true" description="Start innex_control (Pod 1)." />
-  <arg name="localisation" default="true" description="Start innex_localisation (Pod 2)." />
-  <arg name="perception" default="true" description="Start innex_perception (Pod 3)." />
-  <arg name="navigation" default="true" description="Start innex_navigation (Pod 4)." />
+  <arg name="localisation" default="false" description="Start innex_localisation (Pod 2)." />
+  <arg name="perception" default="false" description="Start innex_perception (Pod 3)." />
+  <arg name="navigation" default="false" description="Start innex_navigation (Pod 4)." />
 
   <include file="$(find-pkg-share innex_description)/launch/description.launch.xml"
            if="$(var description)">

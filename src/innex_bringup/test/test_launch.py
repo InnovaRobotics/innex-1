@@ -16,6 +16,7 @@ FIND_PKG_RE = re.compile(r'^\$\(find-pkg-share ([a-z0-9_]+)\)/(.+)$')
 @pytest.mark.parametrize('filename', [
     'sim_autonomy.launch.xml',
     'rover_bringup.launch.xml',
+    'operator.launch.xml',
 ])
 def test_bringup_launch_xml_parses(filename):
     launch_file = LAUNCH_DIR / filename
@@ -27,6 +28,7 @@ def test_bringup_launch_xml_parses(filename):
 @pytest.mark.parametrize('filename', [
     'sim_autonomy.launch.xml',
     'rover_bringup.launch.xml',
+    'operator.launch.xml',
 ])
 def test_bringup_includes_resolve(filename):
     tree = ET.parse(LAUNCH_DIR / filename)
@@ -38,3 +40,20 @@ def test_bringup_includes_resolve(filename):
         pkg_share = Path(get_package_share_directory(match.group(1)))
         target = pkg_share / match.group(2)
         assert target.is_file(), f'Missing included launch file: {target}'
+
+
+def test_rover_bringup_defaults():
+    tree = ET.parse(LAUNCH_DIR / 'rover_bringup.launch.xml')
+    defaults = {
+        arg.attrib['name']: arg.attrib['default']
+        for arg in tree.getroot().findall('arg')
+    }
+    assert defaults == {
+        'description': 'true',
+        'drive': 'true',
+        'video': 'true',
+        'control': 'true',
+        'localisation': 'false',
+        'perception': 'false',
+        'navigation': 'false',
+    }

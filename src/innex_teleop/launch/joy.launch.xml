@@ -3,12 +3,17 @@
   <arg name="config"
        default="$(find-pkg-share innex_teleop)/config/joy.yaml"
        description="YAML parameter file for game_controller_node and teleop_node." />
+  <arg name="use_sim_time"
+       default="false"
+       description="Use simulation clock." />
 
-  <node pkg="joy" exec="game_controller_node" output="screen" on_exit="shutdown">
+  <node pkg="joy" exec="game_controller_node" output="screen">
     <param from="$(var config)" />
+    <param name="use_sim_time" value="$(var use_sim_time)" />
   </node>
 
-  <node pkg="teleop_twist_joy" exec="teleop_node" output="screen" on_exit="shutdown">
+  <node pkg="teleop_twist_joy" exec="teleop_node" output="screen">
     <param from="$(var config)" />
+    <param name="use_sim_time" value="$(var use_sim_time)" />
   </node>
 </launch>

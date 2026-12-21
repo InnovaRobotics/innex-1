@@ -10,11 +10,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 ENV = 'scripts/env.sh'
 DEPLOY = 'scripts/deploy_jetson.sh'
+START_ROVER = 'scripts/start_rover.sh'
+START_OPERATOR = 'scripts/start_operator.sh'
 CONFLICTS = ('ROS_LOCALHOST_ONLY', 'ROS_DISCOVERY_SERVER',
              'FASTDDS_DEFAULT_PROFILES_FILE', 'FASTRTPS_DEFAULT_PROFILES_FILE')
 
 
-@pytest.mark.parametrize('script', [ENV, DEPLOY])
+@pytest.mark.parametrize('script', [ENV, DEPLOY, START_ROVER, START_OPERATOR])
 def test_shell(script):
     subprocess.run(['bash', '-n', script], cwd=ROOT, check=True)
     if shutil.which('shellcheck'):
@@ -117,6 +119,12 @@ bash -c "${!#}"
                               env={**os.environ, **variables})
 
     assert deploy('--comm-check').returncode != 0
+    # R39.2.1 cold-boot race leaves CPU limit at 1,728,000 kHz; preflight must fail.
+    (tmp_path / 'limit').write_text('1728000')
+    bad_limit = deploy(sha, '--no-build')
+    assert bad_limit.returncode != 0 and '25 W' in bad_limit.stderr
+    (tmp_path / 'limit').write_text('1344000')
+
     for fault in (
         {'MODE': 'MAXN_SUPER'}, {'SERVICE': '1'}, {'BT': 'unblocked'},
         {'SKEW': '5', 'ROS_IDLE': '0'}, {'SKEW': '-5', 'NODE': '2'},
@@ -130,13 +138,64 @@ bash -c "${!#}"
     assert (tmp_path / 'stepped').exists()
     assert git('-C', 'innex-1', 'rev-parse', 'HEAD') == sha
     assert git('-C', 'innex-1', 'rev-parse', '--abbrev-ref', 'HEAD') == 'HEAD'
+    log_after_deploy = (tmp_path / 'innex-deploy.log').read_text()
+    assert f'| {sha} | {sha} | 25W |' in log_after_deploy
+
+    # --comm-check must be strictly read-only: fail on clock skew without stepping or logging.
+    (tmp_path / 'stepped').unlink()
+    skewed_check = deploy('--comm-check', INNEX_SSID='test', SKEW='5')
+    assert skewed_check.returncode != 0
+    assert not (tmp_path / 'stepped').exists()
+    assert (tmp_path / 'innex-deploy.log').read_text() == log_after_deploy
+
     assert deploy('--comm-check', FREQ='2412').returncode != 0
     assert deploy('--comm-check', NO_SOCKET='1', ROS_IDLE='0').returncode != 0
     assert deploy('--comm-check', INNEX_SSID='other').returncode != 0
-    assert '15 minutes' in deploy('--comm-check', INNEX_SSID='test').stdout
-    assert f'| {sha} | HEAD | 25W |' in (tmp_path / 'innex-deploy.log').read_text()
+    ok_check = deploy('--comm-check', INNEX_SSID='test')
+    assert ok_check.returncode == 0, ok_check.stderr
+    assert '15 minutes' in ok_check.stdout
+    assert (tmp_path / 'innex-deploy.log').read_text() == log_after_deploy
     (tmp_path / 'innex-1' / 'local-edit').touch()
     assert deploy(sha, '--no-build').returncode != 0
+
+
+def test_start_scripts_role_and_launch_args(tmp_path):
+    """Verify start_rover.sh and start_operator.sh select the right role and forward args."""
+    shutil.copytree(ROOT / 'config', tmp_path / 'config')
+    shutil.copytree(ROOT / 'scripts', tmp_path / 'scripts')
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    fake_ros2 = bin_dir / 'ros2'
+    fake_ros2.write_text(
+        '#!/usr/bin/env bash\n'
+        'printf "PEERS=%s\\nARGS=%s\\n" "${ROS_STATIC_PEERS:-none}" "$*"\n'
+    )
+    fake_ros2.chmod(0o755)
+    # Shadow /opt/ros/jazzy/bin after env.sh sources /opt/ros/jazzy/setup.bash.
+    install_dir = tmp_path / 'install'
+    install_dir.mkdir()
+    (install_dir / 'setup.bash').write_text(f'export PATH="{bin_dir}:$PATH"\n')
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('ROS_', 'INNEX_'))}
+    env['PATH'] = f'{bin_dir}:{env["PATH"]}'
+
+    rover = subprocess.run(
+        [START_ROVER, 'video:=false'], cwd=tmp_path, env=env,
+        text=True, capture_output=True, check=True)
+    assert 'PEERS=192.168.8.20' in rover.stdout
+    assert 'ARGS=launch innex_bringup rover_bringup.launch.xml video:=false' in rover.stdout
+
+    op_laptop = subprocess.run(
+        [START_OPERATOR, 'use_sim_time:=true'], cwd=tmp_path, env=env,
+        text=True, capture_output=True, check=True)
+    assert 'PEERS=192.168.8.10' in op_laptop.stdout
+    assert 'ARGS=launch innex_bringup operator.launch.xml use_sim_time:=true' in op_laptop.stdout
+
+    op_local = subprocess.run(
+        [START_OPERATOR, 'local', 'teleop:=false'], cwd=tmp_path, env=env,
+        text=True, capture_output=True, check=True)
+    assert 'PEERS=none' in op_local.stdout
+    assert 'ARGS=launch innex_bringup operator.launch.xml teleop:=false' in op_local.stdout
 
 
 def test_clock_sync_fallback_when_chrony_noop(tmp_path, monkeypatch):
