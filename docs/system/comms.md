@@ -22,16 +22,19 @@ Always measure average link throughput across a full 20-minute rehearsal instead
 
 ## Wireless discovery
 
-By default, ROS 2's **DDS** (Data Distribution Service) middleware discovers nodes across computers by sending UDP multicast packets to every device on the local network. Multicast works reliably over Ethernet on a bench and fails unpredictably over Wi-Fi, because wireless routers routinely throttle or drop multicast traffic. When discovery packets drop, topics disappear mid-run or fail to connect at startup.
+The laptop can show live video even when the Jetson can't see the gamepad node. The two use the same 5 GHz Wi-Fi link but connect in different ways.
 
-INNEX-1 separates operator display traffic from gamepad command transport to avoid multicast failures:
+Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections and transforms. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
 
-- For video and telemetry flowing to Foxglove, `foxglove_bridge` opens one TCP WebSocket (`ws://192.168.8.10:8765`). In `video.launch.xml`, `topic_whitelist` exposes only `/oak_(front|rear)/video` plus telemetry so Foxglove never pulls raw point clouds over Wi-Fi, while setting `client_topic_whitelist`, `service_whitelist`, and `param_whitelist` to `(?!)` keeps the UI strictly read-only during hands-free runs.
-- For `/cmd_vel` gamepad commands sent from the laptop to the Jetson, ROS 2 Jazzy provides two multicast-free options: unicast static discovery peers configured with the fixed `192.168.8.x` addresses ([Improved dynamic discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html)), or [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh) routing over TCP.
+For gamepad commands, the laptop and Jetson first need to find each other's ROS 2 nodes. By default, Fast DDS sends a discovery packet to a group of devices on the subnet. If the router drops this **multicast** traffic, the nodes can miss each other.
+
+We use [Jazzy's default Fast DDS](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Different-Middleware-Vendors.html) (`rmw_fastrtps_cpp`) with [Improved Dynamic Discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html). [The role script](../jetson.md#select-the-ros-2-role) sets `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on both computers. It puts the other computer's address in `ROS_STATIC_PEERS`. This gives each computer a direct **unicast** route for discovery without relying on Wi-Fi multicast. It doesn't restrict which topics a ROS node can subscribe to.
+
+We ruled out `rmw_zenoh_cpp` for this link. Its [default TCP transport](https://github.com/ros2/rmw_zenoh/blob/jazzy/docs/design.md) can retransmit old data even for `BEST_EFFORT` traffic. The router process adds a single point of failure for discovery, and the [session lease](https://github.com/ros2/rmw_zenoh/blob/jazzy/rmw_zenoh_cpp/config/DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5) lasts 60 seconds. [Jazzy also warns](https://github.com/ros2/rmw_zenoh/tree/jazzy#zenoh-shared-memory) that under high CPU load, shared memory can drop service calls or stored `TRANSIENT_LOCAL` samples.
 
 ## Comm check and operator display
 
-Competition wireless inspection has a strict 15-minute limit on Wi-Fi channel 1 (20 MHz), including a live 2.4 GHz shut-off test; follow the full checklist in [Comm check](../rules.md#comm-check) and [Rover router](../jetson.md#rover-router).
+Set the router's 2.4 GHz radio to channel 1 at 20 MHz. Keep all radios off until your slot starts. You have 15 minutes to pass the [comm check](../rules.md#comm-check), including switching off 2.4 GHz on demand. [Pin the Jetson to 5 GHz](../jetson.md#rover-router) before the inspection.
 
 During a run, arena teammates cannot relay obstacle positions to mission control, and running without arena cameras earns up to 120 points (example weighting in [Scoring](../rules.md#scoring)). The Foxglove layout therefore carries full situational awareness on its own: front video framing the bucket ladder, rear video framing the dump chute and berm, plus link health, Teensy armed state, and active control mode.
 

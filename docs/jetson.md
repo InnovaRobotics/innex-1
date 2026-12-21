@@ -38,6 +38,10 @@ The Jetson accepts SSH keys only. It does not accept passwords.
 
 Run `sudo nvpmodel -q` on the Jetson. The default mode is 25 W, per [NVIDIA's BSP setup guide](https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/setup_bsp.html). If the output does not show 25 W, or shows MAXN SUPER, tell a lead.
 
+On JetPack 7.2.1 (R39.2.1), [a reported cold-boot fault](https://forums.developer.nvidia.com/t/orin-nano-jetpack-7-2-1-l4t-r39-2-1-race-condition/388123) can leave the CPU limit at 1,728,000 kHz even when the query reports `25W`. This can happen if `nvidia-cdi-refresh.service` opens the GPU before `nvpmodel.service` applies the limits.
+
+After a cold boot, check the deployment output. Expect an active service and a CPU limit of 1,344,000 kHz on this board. If either check fails, stop. Give a lead the output of `journalctl -b -u nvpmodel.service -u nvidia-cdi-refresh.service`.
+
 ## Add or remove a key
 
 A lead adds a GitHub key with this command:
@@ -90,6 +94,7 @@ The competition router is a GL.iNet GL-A1300 at `192.168.8.1`. At competition it
 | LAN | 192.168.8.1/24. DHCP from 192.168.8.100 to 192.168.8.249. |
 | Jetson, Wi-Fi | 192.168.8.10 (reserved) |
 | Jetson, Ethernet | 192.168.8.11 (reserved) |
+| Mission control laptop, Ethernet | 192.168.8.20 (reserve for the wired adaptor) |
 
 The router has no internet connection.
 
@@ -109,6 +114,72 @@ Before the competition:
 4. Check that you can turn off the 2.4 GHz band. The comm check tests this. See [Rules](rules.md).
 
 If the Jetson is on the router's Ethernet port and on its Wi-Fi at the same time, pings and routing can fail. Use one link at a time.
+
+In the GL-A1300 admin page, reserve `192.168.8.20` for the MAC address of the laptop's Ethernet adaptor. Renew the laptop's DHCP lease. Check the address with `ip -4 addr`. Use the same adaptor at inspection.
+
+From USB SSH, run `nmcli connection show` on the Jetson. Replace `PROFILE` with the saved rover connection name. [NetworkManager's band setting](https://networkmanager.dev/docs/api/1.46.0/settings-802-11-wireless.html) pins the connection to 5 GHz if the driver supports it. Reconnecting interrupts Wi-Fi.
+
+```bash
+sudo nmcli connection modify "PROFILE" 802-11-wireless.band a
+sudo nmcli connection up "PROFILE"
+```
+
+Rehearse the shut-off test. Check that the Jetson stays connected on 5 GHz when you switch off 2.4 GHz. If the network disappears from scans in a busy venue, run `sudo wpa_cli set bss_max_count 500` on the Jetson. This increases the scan buffer ([R39.2.1 release notes, issue 5426982](https://docs.nvidia.com/jetson/archives/r39.2.1/ReleaseNotes/Jetson_Linux_Release_Notes_r39.2.1.pdf)).
+
+## Select the ROS 2 role
+
+From the repository root, source `scripts/env.sh` in each Bash terminal before you start ROS 2. It loads the Jazzy and workspace setup files if present. Use one command per terminal.
+
+| Command | Discovery peer |
+|---|---|
+| `source scripts/env.sh laptop` | Jetson Wi-Fi, `192.168.8.10` |
+| `source scripts/env.sh jetson` | Laptop Ethernet, `192.168.8.20` |
+| `source scripts/env.sh local` | None, for single-computer tests |
+
+`config/network.env` holds the addresses, SSH aliases, Jetson user (`innex-1`), workspace (`~/innex-1`) and domain (`42`). Export overrides before you source the script. For example, set `INNEX_LAPTOP_IP` for a different bench address. `ROS_DOMAIN_ID` takes precedence over `INNEX_DOMAIN_ID`. Use the same domain on both computers.
+
+The script clears old discovery settings and DDS profiles. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. See [Wireless discovery](system/comms.md#wireless-discovery).
+
+## Synchronise the clocks offline
+
+Check the laptop's UTC time before you leave the internet connection. The laptop supplies time to the Jetson on the isolated network. These [chrony configuration](https://manpages.ubuntu.com/manpages/noble/en/man5/chrony.conf.5.html) templates are for the lead preparing the Ubuntu images under INX-202. Use the reserved addresses from `config/network.env`.
+
+On the laptop, allow the Jetson to request time even when the laptop loses its upstream source.
+
+```text
+local stratum 10
+allow 192.168.8.10
+```
+
+On the Jetson, use the laptop as the offline time source.
+
+```text
+server 192.168.8.20 iburst
+```
+
+Check `chronyc sources -v` on the Jetson. Look for `^*` beside the laptop. An optional non-rechargeable backup cell on [J3](https://forums.developer.nvidia.com/t/how-to-add-rtc-battery-in-jetson-orin-nano/255792) keeps the real-time clock running without main power. Ask Electrical to check the connector and board revision first.
+
+## Deploy a commit
+
+Stop ROS 2 before deployment. Keep it stopped until the script finishes. From the laptop, give the script a local commit, tag or branch. For example, to deploy the last local commit over the rover router, run the following command.
+
+```bash
+./scripts/deploy_jetson.sh HEAD
+```
+
+The default SSH route is `innex-1-lan`. For USB, add `--host innex-1-usb`. Tailscale requires both `--host innex-1` and `--allow-tailscale`. Never rely on Tailscale at competition.
+
+The script checks the checkout, power mode, Wi-Fi power saving, Bluetooth block and router addresses. If the clocks differ by more than 1 second, it checks for ROS processes before it attempts one correction. It uses [`chronyc makestep`](https://manpages.ubuntu.com/manpages/noble/en/man1/chronyc.1.html) or sets the Jetson clock from the laptop's UTC time. If the check fails, stop. Ask a lead to check the clocks and non-interactive `sudo` access.
+
+If the commits differ, the script sends a [Git bundle](https://git-scm.com/docs/git-bundle) over SSH. It checks out the requested commit with a detached HEAD. It runs `colcon build --base-paths src` unless you pass `--no-build`. After a skipped build, the installed binaries can still belong to the previous commit. The Jetson records successful checks and deployments in `~/innex-deploy.log`.
+
+For the [15-minute comm check](rules.md#comm-check), replace `ASSIGNED_NAME` with the visible SSID that the organisers give you.
+
+```bash
+INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check
+```
+
+This compares the deployed commit with local `HEAD` unless you give a reference. It skips transfer and build. It still checks the clocks and can correct them before ROS starts. It checks the 5 GHz link and reports the SSID. Without `INNEX_SSID`, compare the name yourself. If Foxglove Bridge runs, check that port `8765` is listening. Open the video feed and complete the three inspection steps.
 
 ## Shut down
 

@@ -264,7 +264,7 @@ Mechanical and Electrical sign-offs in the following table lock the physical bou
 | Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Confirm motor controllers, stall sensing, and fail-safe limit-switch wiring (NO or NC, pull-ups) for bucket ladder BLDC, ladder lift, dump bed, and dump door |
 | E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |
 | Sensor mounts and beacon | Mechanical / Localisation | Fixed front-left corner Ouster (`0.66 m` base), OAK-D Pro at `0.70 m` pitched `15 deg` | Confirm assembled `base_link` extrinsics and calibration tolerances, physical beacon mount coordinates, and AprilTag edge size (`INX-153`, `INX-159`) |
-| Arena network and Wi-Fi transport | Comms / Jetson | Router `192.168.8.1`, Jetson Wi-Fi `.10` / Ethernet `.11` | Confirm Ouster static Ethernet subnet and freeze Wi-Fi ROS 2 discovery transport (`rmw_zenoh_cpp` or static unicast DDS, `INX-226`) |
+| Arena network and Wi-Fi transport | Comms / Jetson | Router `192.168.8.1`, Jetson Wi-Fi `.10` / Ethernet `.11`, laptop Ethernet `.20`. Wi-Fi transport fixed at `rmw_fastrtps_cpp` with static unicast discovery via `scripts/env.sh` (`INX-226`). | Confirm the Ouster static Ethernet subnet |
 
 ## Chunk 2: Localisation
 
