@@ -89,10 +89,8 @@ clock_delta() {
   [[ $epoch =~ ^[0-9]+$ ]] || die 'Cannot read the Jetson clock.'
   echo $((epoch - $(date -u +%s)))
 }
-delta=$(clock_delta)
-echo "Jetson clock difference $delta s"
-if (( delta < -1 || delta > 1 )); then
-  "${remote[@]}" "bash -s -- $delta" <<'CLOCK'
+step_clock() {
+  "${remote[@]}" "bash -s -- $1" <<'CLOCK'
 set -eu
 # Check both launch commands and standalone nodes that load ROS libraries.
 busy() { echo 'Cannot rule out an active ROS node. Leave the clock unchanged.' >&2; exit 1; }
@@ -100,9 +98,20 @@ if pgrep -f 'ros2|rover_bringup|--ros-args' >/dev/null; then busy
 else [[ $? == 1 ]] || busy
 fi
 sudo -n awk '/\/librcl(cpp)?\.so/ {exit 2}' /proc/[0-9]*/maps || busy
-sudo -n chronyc makestep || sudo -n date -u -s "@$(($(date -u +%s) - $1))"
+if [[ $1 == chrony ]]; then sudo -n chronyc makestep || true
+else sudo -n date -u -s "@$(($(date -u +%s) - $1))"
+fi
 CLOCK
+}
+delta=$(clock_delta)
+echo "Jetson clock difference $delta s"
+if (( delta < -1 || delta > 1 )); then
+  step_clock chrony
   delta=$(clock_delta)
+  if (( delta < -1 || delta > 1 )); then
+    step_clock "$delta"
+    delta=$(clock_delta)
+  fi
   (( delta >= -1 && delta <= 1 )) || die "Jetson clock difference is still $delta s."
 fi
 

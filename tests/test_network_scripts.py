@@ -137,3 +137,64 @@ bash -c "${!#}"
     assert f'| {sha} | HEAD | 25W |' in (tmp_path / 'innex-deploy.log').read_text()
     (tmp_path / 'innex-1' / 'local-edit').touch()
     assert deploy(sha, '--no-build').returncode != 0
+
+
+def test_clock_sync_fallback_when_chrony_noop(tmp_path, monkeypatch):
+    """Fall back to date -u -s when chronyc makestep exits 0 without moving the clock."""
+    monkeypatch.chdir(tmp_path)
+    for key in list(os.environ):
+        if key.startswith('INNEX_'):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('PATH', f'{tmp_path}:{os.environ["PATH"]}')
+    monkeypatch.setenv('INNEX_CPU_LIMIT', str(tmp_path / 'limit'))
+    (tmp_path / 'limit').write_text('1344000')
+    shutil.copytree(ROOT / 'config', 'config')
+    shutil.copytree(ROOT / 'scripts', 'scripts')
+    ssh = tmp_path / 'ssh'
+    ssh.write_text(r'''#!/usr/bin/env bash
+sudo() {
+  case $2 in
+    nvpmodel) echo "NV Power Mode: 25W" ;;
+    awk) return "${NODE:-0}" ;;
+    chronyc) touch "$HOME/chrony_called"; return 0 ;;
+    date) touch "$HOME/stepped" ;;
+    *) exit 1 ;;
+  esac
+}
+systemctl() { return 0; }
+iw() { printf 'Interface wlan0\nPower save: off\n'; }
+rfkill() { echo 'bluetooth blocked unblocked'; }
+ip() { echo ''; }
+pgrep() { return "${ROS_IDLE:-1}"; }
+date() {
+  if [[ $* == '-u +%s' && ! -f $HOME/stepped ]]; then echo $(($(command date -u +%s) + ${SKEW:-0}))
+  else command date "$@"; fi
+}
+export -f sudo systemctl iw rfkill ip pgrep date
+bash -c "${!#}"
+''')
+    ssh.chmod(0o755)
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], text=True).strip()
+
+    git('init', '-q')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+        'commit', '--allow-empty', '-qm', 'base')
+    git('clone', '-q', '.', 'innex-1')
+    sha = git('rev-parse', 'HEAD')
+
+    def deploy(*args, **variables):
+        return subprocess.run([DEPLOY, *args], text=True, capture_output=True,
+                              env={**os.environ, **variables})
+
+    for fault in ({'SKEW': '5', 'ROS_IDLE': '0'}, {'SKEW': '-5', 'NODE': '2'}):
+        assert deploy(sha, '--host', 'innex-1-usb', '--no-build', **fault).returncode != 0
+    assert not (tmp_path / 'chrony_called').exists()
+    assert not (tmp_path / 'stepped').exists()
+
+    result = deploy(sha, '--host', 'innex-1-usb', '--no-build', SKEW='5')
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / 'chrony_called').exists()
+    assert (tmp_path / 'stepped').exists()
