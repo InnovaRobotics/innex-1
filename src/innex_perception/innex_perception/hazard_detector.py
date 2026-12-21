@@ -1,15 +1,17 @@
-"""ROS 2 Jazzy node for positive obstacle detection from Ouster and OAK-D depth."""
+"""ROS 2 Jazzy node for boulder and crater detection from Ouster and OAK-D depth."""
 
 from typing import Dict, Optional, Tuple
 
 from innex_perception.pointcloud_processing import (
     BoxBounds,
+    detect_depth_gap_craters,
     HazardConfig,
     ImuTiltEstimator,
     process_pointcloud_frame,
-    project_depth_image,
+    project_depth_grid,
     quaternion_to_rotation_matrix,
     transform_points,
+    voxel_downsample,
 )
 import numpy as np
 import rclpy
@@ -79,7 +81,7 @@ def _decode_depth_image(msg: Image) -> Optional[Tuple[np.ndarray, float]]:
 
 
 class HazardDetectorNode(Node):
-    """Detects positive obstacles and emits per-sensor clearing rays for Nav2 costmaps."""
+    """Detects boulders and craters and emits per-sensor clearing rays for Nav2."""
 
     def __init__(self, **kwargs) -> None:
         """Initialize parameters, TF listener, subscriptions, and publishers."""
@@ -115,12 +117,16 @@ class HazardDetectorNode(Node):
         rear_depth_topic = str(self.get_parameter('rear_depth_topic').value)
         rear_info_topic = str(self.get_parameter('rear_camera_info_topic').value)
         boulders_topic = str(self.get_parameter('boulders_topic').value)
+        craters_topic = str(self.get_parameter('craters_topic').value)
         ouster_clearing_topic = str(self.get_parameter('ouster_clearing_topic').value)
         front_clearing_topic = str(self.get_parameter('front_clearing_topic').value)
         rear_clearing_topic = str(self.get_parameter('rear_clearing_topic').value)
 
         self._boulders_pub = self.create_publisher(
             PointCloud2, boulders_topic, qos_profile_sensor_data
+        )
+        self._craters_pub = self.create_publisher(
+            PointCloud2, craters_topic, qos_profile_sensor_data
         )
         self._ouster_clearing_pub = self.create_publisher(
             PointCloud2, ouster_clearing_topic, qos_profile_sensor_data
@@ -181,6 +187,7 @@ class HazardDetectorNode(Node):
         self.declare_parameter('rear_depth_topic', '/oak_rear/depth/image_raw')
         self.declare_parameter('rear_camera_info_topic', '/oak_rear/depth/camera_info')
         self.declare_parameter('boulders_topic', '/perception/boulders')
+        self.declare_parameter('craters_topic', '/perception/craters')
         self.declare_parameter('ouster_clearing_topic', '/perception/clearing/ouster')
         self.declare_parameter('front_clearing_topic', '/perception/clearing/oak_front')
         self.declare_parameter('rear_clearing_topic', '/perception/clearing/oak_rear')
@@ -233,6 +240,28 @@ class HazardDetectorNode(Node):
         self.declare_parameter('imu_accel_alpha', 0.003)
         self.declare_parameter('imu_accel_norm_tolerance', 0.4)
         self.declare_parameter('max_tilt_rad', 0.26)
+
+        self.declare_parameter('enable_craters', True)
+        self.declare_parameter('crater_depth_threshold_m', -0.055)
+        self.declare_parameter('crater_lidar_depth_threshold_m', -0.060)
+        self.declare_parameter('crater_max_depth_m', -0.35)
+        self.declare_parameter('crater_max_depth_range_m', 2.8)
+        self.declare_parameter('crater_max_lidar_range_m', 3.4)
+        self.declare_parameter('crater_depth_cell_size_m', 0.10)
+        self.declare_parameter('crater_depth_min_pts_per_cell', 5)
+        self.declare_parameter('crater_lidar_cell_size_m', 0.12)
+        self.declare_parameter('crater_lidar_min_pts_per_cell', 4)
+        self.declare_parameter('crater_gap_min_rows', 3)
+        self.declare_parameter('crater_gap_col_stride', 2)
+        self.declare_parameter('crater_gap_near_rim_tol_m', 0.055)
+        self.declare_parameter('crater_gap_far_max_height_m', 0.08)
+        self.declare_parameter('crater_gap_min_width_m', 0.25)
+        self.declare_parameter('crater_gap_max_width_m', 1.00)
+        self.declare_parameter('crater_gap_max_range_m', 2.60)
+        self.declare_parameter('crater_gap_cell_size_m', 0.15)
+        self.declare_parameter('crater_gap_min_pts_per_cell', 3)
+        self.declare_parameter('crater_invert_z_m', 0.20)
+        self.declare_parameter('crater_voxel_size_m', 0.05)
 
     def _load_config(self) -> HazardConfig:
         p = lambda name: self.get_parameter(name).value  # noqa: E731
@@ -288,6 +317,27 @@ class HazardDetectorNode(Node):
             imu_accel_alpha=float(p('imu_accel_alpha')),
             imu_accel_norm_tolerance=float(p('imu_accel_norm_tolerance')),
             max_tilt_rad=float(p('max_tilt_rad')),
+            enable_craters=bool(p('enable_craters')),
+            crater_depth_threshold_m=float(p('crater_depth_threshold_m')),
+            crater_lidar_depth_threshold_m=float(p('crater_lidar_depth_threshold_m')),
+            crater_max_depth_m=float(p('crater_max_depth_m')),
+            crater_max_depth_range_m=float(p('crater_max_depth_range_m')),
+            crater_max_lidar_range_m=float(p('crater_max_lidar_range_m')),
+            crater_depth_cell_size_m=float(p('crater_depth_cell_size_m')),
+            crater_depth_min_pts_per_cell=int(p('crater_depth_min_pts_per_cell')),
+            crater_lidar_cell_size_m=float(p('crater_lidar_cell_size_m')),
+            crater_lidar_min_pts_per_cell=int(p('crater_lidar_min_pts_per_cell')),
+            crater_gap_min_rows=int(p('crater_gap_min_rows')),
+            crater_gap_col_stride=int(p('crater_gap_col_stride')),
+            crater_gap_near_rim_tol_m=float(p('crater_gap_near_rim_tol_m')),
+            crater_gap_far_max_height_m=float(p('crater_gap_far_max_height_m')),
+            crater_gap_min_width_m=float(p('crater_gap_min_width_m')),
+            crater_gap_max_width_m=float(p('crater_gap_max_width_m')),
+            crater_gap_max_range_m=float(p('crater_gap_max_range_m')),
+            crater_gap_cell_size_m=float(p('crater_gap_cell_size_m')),
+            crater_gap_min_pts_per_cell=int(p('crater_gap_min_pts_per_cell')),
+            crater_invert_z_m=float(p('crater_invert_z_m')),
+            crater_voxel_size_m=float(p('crater_voxel_size_m')),
         )
 
     def _lookup_sensor_to_base(
@@ -377,6 +427,8 @@ class HazardDetectorNode(Node):
         max_range_m: float,
         clearing_pub,
         fit_plane: bool,
+        is_depth: bool = False,
+        extra_craters: Optional[np.ndarray] = None,
     ) -> None:
         stamp_sec = _stamp_to_sec(stamp)
         seed_plane = self._active_ground_plane(stamp_sec)
@@ -388,16 +440,28 @@ class HazardDetectorNode(Node):
             ground_plane=seed_plane,
             fit_plane=fit_plane,
             smooth_plane=(self._last_ouster_plane_stamp is not None),
+            is_depth=is_depth,
         )
         if fit_plane and result.plane_updated:
             self._ground_plane = result.ground_plane
             self._last_ouster_plane_stamp = stamp_sec
 
-        boulder_header = Header()
-        boulder_header.stamp = stamp
-        boulder_header.frame_id = self._base_frame
+        base_header = Header()
+        base_header.stamp = stamp
+        base_header.frame_id = self._base_frame
         self._boulders_pub.publish(
-            numpy_to_pointcloud2(boulder_header, result.boulders)
+            numpy_to_pointcloud2(base_header, result.boulders)
+        )
+
+        craters = result.craters
+        if extra_craters is not None and extra_craters.size > 0:
+            if craters.size > 0:
+                craters = np.vstack((craters, extra_craters))
+            else:
+                craters = extra_craters
+            craters = voxel_downsample(craters, self._config.crater_voxel_size_m)
+        self._craters_pub.publish(
+            numpy_to_pointcloud2(base_header, craters)
         )
 
         clearing_header = Header()
@@ -457,7 +521,8 @@ class HazardDetectorNode(Node):
 
         depth_arr, scale = decoded
         fx, fy, cx, cy = intrinsics
-        points_opt = project_depth_image(
+        trans, rot = tf_pair
+        points_opt, xb, yb, zb, valid = project_depth_grid(
             depth_arr,
             fx=fx,
             fy=fy,
@@ -466,13 +531,24 @@ class HazardDetectorNode(Node):
             stride=self._config.depth_stride,
             min_range=self._config.depth_min_range_m,
             max_range=self._config.depth_max_range_m,
+            translation=trans,
+            rotation=rot,
             scale=scale,
         )
         if points_opt.size == 0:
             return
 
-        trans, rot = tf_pair
-        points_base = transform_points(points_opt, trans, rot)
+        points_base = np.column_stack((xb[valid], yb[valid], zb[valid]))
+        stamp_sec = _stamp_to_sec(msg.header.stamp)
+        gap_craters = detect_depth_gap_craters(
+            xb=xb,
+            yb=yb,
+            zb=zb,
+            valid=valid,
+            ground_plane=self._active_ground_plane(stamp_sec),
+            ladder_angle_rad=self._ladder_angle_rad,
+            config=self._config,
+        )
         self._publish_sensor_clouds(
             stamp=msg.header.stamp,
             sensor_frame=msg.header.frame_id,
@@ -481,6 +557,8 @@ class HazardDetectorNode(Node):
             max_range_m=self._config.max_depth_range_m,
             clearing_pub=self._depth_clearing_pubs[role],
             fit_plane=False,
+            is_depth=True,
+            extra_craters=gap_craters,
         )
 
 

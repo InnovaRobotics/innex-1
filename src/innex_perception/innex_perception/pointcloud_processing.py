@@ -1,4 +1,4 @@
-"""Pure-NumPy point cloud filtering and positive obstacle extraction."""
+"""Pure-NumPy point cloud filtering, positive obstacle, and crater extraction."""
 
 from dataclasses import dataclass, field
 import math
@@ -69,6 +69,27 @@ class HazardConfig:
     imu_accel_alpha: float = 0.003
     imu_accel_norm_tolerance: float = 0.4
     max_tilt_rad: float = 0.26
+    enable_craters: bool = True
+    crater_depth_threshold_m: float = -0.055
+    crater_lidar_depth_threshold_m: float = -0.060
+    crater_max_depth_m: float = -0.35
+    crater_max_depth_range_m: float = 2.8
+    crater_max_lidar_range_m: float = 3.4
+    crater_depth_cell_size_m: float = 0.10
+    crater_depth_min_pts_per_cell: int = 5
+    crater_lidar_cell_size_m: float = 0.12
+    crater_lidar_min_pts_per_cell: int = 4
+    crater_gap_min_rows: int = 3
+    crater_gap_col_stride: int = 2
+    crater_gap_near_rim_tol_m: float = 0.055
+    crater_gap_far_max_height_m: float = 0.08
+    crater_gap_min_width_m: float = 0.25
+    crater_gap_max_width_m: float = 1.00
+    crater_gap_max_range_m: float = 2.60
+    crater_gap_cell_size_m: float = 0.15
+    crater_gap_min_pts_per_cell: int = 3
+    crater_invert_z_m: float = 0.20
+    crater_voxel_size_m: float = 0.05
 
 
 @dataclass(frozen=True)
@@ -76,6 +97,7 @@ class PointCloudFrameResult:
     """Output of processing one sensor point cloud frame."""
 
     boulders: np.ndarray
+    craters: np.ndarray
     clearing_indices: np.ndarray
     ground_plane: Tuple[float, float, float]
     plane_updated: bool
@@ -223,6 +245,73 @@ def project_depth_image(
     x = (u_coords[valid] - np.float32(cx)) * z / np.float32(fx)
     y = (v_coords[valid] - np.float32(cy)) * z / np.float32(fy)
     return np.column_stack((x, y, z)).astype(np.float32)
+
+
+def project_depth_grid(
+    depth_image: np.ndarray,
+    fx: float,
+    fy: float,
+    cx: float,
+    cy: float,
+    stride: int,
+    min_range: float,
+    max_range: float,
+    translation: np.ndarray,
+    rotation: np.ndarray,
+    scale: float = 1.0,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Project a strided depth image once into optical points and base_link 2D grids."""
+    if depth_image.size == 0 or fx <= 0.0 or fy <= 0.0:
+        empty_pts = np.empty((0, 3), dtype=np.float32)
+        empty_grid = np.empty((0, 0), dtype=np.float32)
+        empty_valid = np.empty((0, 0), dtype=bool)
+        return empty_pts, empty_grid, empty_grid, empty_grid, empty_valid
+
+    step = max(1, int(stride))
+    height, width = depth_image.shape
+    sub = depth_image[::step, ::step].astype(np.float32)
+    if scale != 1.0:
+        sub = sub * np.float32(scale)
+
+    u_coords, v_coords = get_uv_meshgrid(height, width, step)
+    valid = np.isfinite(sub) & (sub >= min_range) & (sub <= max_range)
+    if not np.any(valid):
+        nan_grid = np.full(sub.shape, np.nan, dtype=np.float32)
+        return (
+            np.empty((0, 3), dtype=np.float32),
+            nan_grid,
+            nan_grid.copy(),
+            nan_grid.copy(),
+            valid,
+        )
+
+    d_safe = np.where(valid, sub, np.float32(0.0))
+    x_opt = (u_coords - np.float32(cx)) * d_safe / np.float32(fx)
+    y_opt = (v_coords - np.float32(cy)) * d_safe / np.float32(fy)
+    z_opt = d_safe
+
+    points_opt = np.column_stack(
+        (x_opt[valid], y_opt[valid], z_opt[valid])
+    ).astype(np.float32)
+
+    rot = np.asarray(rotation, dtype=np.float32)
+    trans = np.asarray(translation, dtype=np.float32).reshape(3)
+    xb = np.where(
+        valid,
+        rot[0, 0] * x_opt + rot[0, 1] * y_opt + rot[0, 2] * z_opt + trans[0],
+        np.float32(np.nan),
+    )
+    yb = np.where(
+        valid,
+        rot[1, 0] * x_opt + rot[1, 1] * y_opt + rot[1, 2] * z_opt + trans[1],
+        np.float32(np.nan),
+    )
+    zb = np.where(
+        valid,
+        rot[2, 0] * x_opt + rot[2, 1] * y_opt + rot[2, 2] * z_opt + trans[2],
+        np.float32(np.nan),
+    )
+    return points_opt, xb, yb, zb, valid
 
 
 def compute_ladder_bounds(ladder_angle_rad: float, config: HazardConfig) -> BoxBounds:
@@ -405,6 +494,147 @@ def voxel_downsample(points: np.ndarray, voxel_size: float) -> np.ndarray:
     return points[voxel_downsample_indices(points, voxel_size)]
 
 
+def filter_by_2d_cell_density(
+    points: np.ndarray,
+    cell_size_m: float,
+    min_points: int,
+) -> np.ndarray:
+    """Keep points whose 2D XY cell contains at least min_points using int64 keys."""
+    if points.size == 0 or points.shape[0] < min_points:
+        return np.empty((0, 3), dtype=np.float32)
+    if min_points <= 1 or cell_size_m <= 0.0:
+        return np.asarray(points, dtype=np.float32)
+
+    cells = np.floor(points[:, :2] / np.float32(cell_size_m)).astype(np.int64)
+    keys = (
+        (((cells[:, 0] + _VOXEL_OFFSET) & _VOXEL_MASK) << np.int64(21))
+        | ((cells[:, 1] + _VOXEL_OFFSET) & _VOXEL_MASK)
+    )
+    _, inv, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    keep = counts[inv] >= int(min_points)
+    if not np.any(keep):
+        return np.empty((0, 3), dtype=np.float32)
+    return points[keep].astype(np.float32, copy=False)
+
+
+def detect_below_ground_craters(
+    points: np.ndarray,
+    heights: np.ndarray,
+    depth_threshold_m: float,
+    max_depth_m: float,
+    max_range_m: float,
+    cell_size_m: float,
+    min_pts_per_cell: int,
+    invert_z_m: float,
+) -> np.ndarray:
+    """Rule A: density-gated below-ground crater points Z-inverted to +invert_z_m."""
+    if points.size == 0:
+        return np.empty((0, 3), dtype=np.float32)
+    radial = np.hypot(points[:, 0], points[:, 1])
+    mask = (
+        (heights <= depth_threshold_m)
+        & (heights >= max_depth_m)
+        & (radial <= max_range_m)
+    )
+    if not np.any(mask):
+        return np.empty((0, 3), dtype=np.float32)
+
+    dense = filter_by_2d_cell_density(points[mask], cell_size_m, min_pts_per_cell)
+    if dense.size == 0:
+        return np.empty((0, 3), dtype=np.float32)
+
+    inverted = dense.copy()
+    inverted[:, 2] = np.float32(invert_z_m)
+    return inverted
+
+
+def detect_depth_gap_craters(
+    xb: np.ndarray,
+    yb: np.ndarray,
+    zb: np.ndarray,
+    valid: np.ndarray,
+    ground_plane: Tuple[float, float, float],
+    ladder_angle_rad: float,
+    config: HazardConfig,
+) -> np.ndarray:
+    """Rule B: vectorised JPL/CMU bottom-to-top column-gap + flat near-rim check."""
+    if not config.enable_craters or valid.size == 0 or valid.shape[0] < 2:
+        return np.empty((0, 3), dtype=np.float32)
+
+    col_stride = max(1, int(config.crater_gap_col_stride))
+    min_rows = max(2, int(config.crater_gap_min_rows))
+
+    # Flip vertically so row 0 is image bottom (near) and row H-1 is top (far).
+    v_sub = valid[::-1, ::col_stride]
+    h_rows = v_sub.shape[0]
+    row_idx = np.arange(h_rows, dtype=np.int32)[:, None]
+    seen = np.where(v_sub, row_idx, -1)
+    last_valid = np.maximum.accumulate(seen, axis=0)
+
+    prev_i = last_valid[:-1, :]
+    curr_i = row_idx[1:, :]
+    gap_mask = v_sub[1:, :] & (prev_i >= 0) & ((curr_i - prev_i) >= min_rows)
+    if not np.any(gap_mask):
+        return np.empty((0, 3), dtype=np.float32)
+
+    gi, gc = np.nonzero(gap_mask)
+    r_near = h_rows - 1 - prev_i[gi, gc]
+    r_far = h_rows - 1 - (gi + 1)
+    col = gc * col_stride
+
+    x_near = xb[r_near, col]
+    y_near = yb[r_near, col]
+    z_near = zb[r_near, col]
+    x_far = xb[r_far, col]
+    y_far = yb[r_far, col]
+    z_far = zb[r_far, col]
+
+    a, b, c = ground_plane
+    h_near = z_near - (np.float32(a) * x_near + np.float32(b) * y_near + np.float32(c))
+    h_far = z_far - (np.float32(a) * x_far + np.float32(b) * y_far + np.float32(c))
+
+    gap_width = np.hypot(x_far - x_near, y_far - y_near)
+    near_range = np.hypot(x_near, y_near)
+
+    # Flat near lip rejects boulder shadows (h_near > +near_rim_tol).
+    ok = (
+        (np.abs(h_near) <= config.crater_gap_near_rim_tol_m)
+        & (h_far <= config.crater_gap_far_max_height_m)
+        & (gap_width >= config.crater_gap_min_width_m)
+        & (gap_width <= config.crater_gap_max_width_m)
+        & (near_range <= config.crater_gap_max_range_m)
+    )
+    if not np.any(ok):
+        return np.empty((0, 3), dtype=np.float32)
+
+    near_pts = np.column_stack((x_near[ok], y_near[ok], z_near[ok])).astype(np.float32)
+    far_pts = np.column_stack((x_far[ok], y_far[ok], z_far[ok])).astype(np.float32)
+    mid_pts = np.column_stack((
+        np.float32(0.5) * (near_pts[:, 0] + far_pts[:, 0]),
+        np.float32(0.5) * (near_pts[:, 1] + far_pts[:, 1]),
+        np.full(near_pts.shape[0], np.float32(config.crater_invert_z_m), dtype=np.float32),
+    ))
+
+    ladder_bounds = compute_ladder_bounds(ladder_angle_rad, config)
+    in_body = (
+        _inside_box(near_pts, config.body_bounds)
+        | _inside_box(near_pts, ladder_bounds)
+        | _inside_box(far_pts, config.body_bounds)
+        | _inside_box(far_pts, ladder_bounds)
+        | _inside_box(mid_pts, config.body_bounds)
+        | _inside_box(mid_pts, ladder_bounds)
+    )
+    mid_pts = mid_pts[~in_body]
+    if mid_pts.size == 0:
+        return np.empty((0, 3), dtype=np.float32)
+
+    return filter_by_2d_cell_density(
+        mid_pts,
+        config.crater_gap_cell_size_m,
+        config.crater_gap_min_pts_per_cell,
+    )
+
+
 def process_pointcloud_frame(
     points_in_base: np.ndarray,
     ladder_angle_rad: float,
@@ -413,12 +643,16 @@ def process_pointcloud_frame(
     ground_plane: Tuple[float, float, float] = (0.0, 0.0, 0.0),
     fit_plane: bool = False,
     smooth_plane: bool = False,
+    is_depth: bool = False,
 ) -> PointCloudFrameResult:
-    """Run crop, IRLS ground-plane fit, obstacle extraction, and clearing indexing."""
+    """Run crop, IRLS ground-plane fit, obstacle/crater extraction, and clearing."""
+    empty_pts = np.empty((0, 3), dtype=np.float32)
+    empty_idx = np.empty((0,), dtype=np.intp)
     if points_in_base.size == 0:
         return PointCloudFrameResult(
-            boulders=np.empty((0, 3), dtype=np.float32),
-            clearing_indices=np.empty((0,), dtype=np.intp),
+            boulders=empty_pts,
+            craters=empty_pts,
+            clearing_indices=empty_idx,
             ground_plane=ground_plane,
             plane_updated=False,
         )
@@ -426,8 +660,9 @@ def process_pointcloud_frame(
     finite_mask = np.all(np.isfinite(points_in_base), axis=1)
     if not np.any(finite_mask):
         return PointCloudFrameResult(
-            boulders=np.empty((0, 3), dtype=np.float32),
-            clearing_indices=np.empty((0,), dtype=np.intp),
+            boulders=empty_pts,
+            craters=empty_pts,
+            clearing_indices=empty_idx,
             ground_plane=ground_plane,
             plane_updated=False,
         )
@@ -442,8 +677,9 @@ def process_pointcloud_frame(
 
     if in_range_pts.size == 0:
         return PointCloudFrameResult(
-            boulders=np.empty((0, 3), dtype=np.float32),
-            clearing_indices=np.empty((0,), dtype=np.intp),
+            boulders=empty_pts,
+            craters=empty_pts,
+            clearing_indices=empty_idx,
             ground_plane=ground_plane,
             plane_updated=False,
         )
@@ -457,8 +693,9 @@ def process_pointcloud_frame(
     cropped = in_range_pts[keep_mask]
     if cropped.size == 0:
         return PointCloudFrameResult(
-            boulders=np.empty((0, 3), dtype=np.float32),
-            clearing_indices=np.empty((0,), dtype=np.intp),
+            boulders=empty_pts,
+            craters=empty_pts,
+            clearing_indices=empty_idx,
             ground_plane=ground_plane,
             plane_updated=False,
         )
@@ -492,6 +729,33 @@ def process_pointcloud_frame(
     )
     boulders = voxel_downsample(boulders, config.boulder_voxel_size_m)
 
+    if config.enable_craters:
+        if is_depth:
+            craters = detect_below_ground_craters(
+                points=cropped,
+                heights=heights,
+                depth_threshold_m=config.crater_depth_threshold_m,
+                max_depth_m=config.crater_max_depth_m,
+                max_range_m=config.crater_max_depth_range_m,
+                cell_size_m=config.crater_depth_cell_size_m,
+                min_pts_per_cell=config.crater_depth_min_pts_per_cell,
+                invert_z_m=config.crater_invert_z_m,
+            )
+        else:
+            craters = detect_below_ground_craters(
+                points=cropped,
+                heights=heights,
+                depth_threshold_m=config.crater_lidar_depth_threshold_m,
+                max_depth_m=config.crater_max_depth_m,
+                max_range_m=config.crater_max_lidar_range_m,
+                cell_size_m=config.crater_lidar_cell_size_m,
+                min_pts_per_cell=config.crater_lidar_min_pts_per_cell,
+                invert_z_m=config.crater_invert_z_m,
+            )
+        craters = voxel_downsample(craters, config.crater_voxel_size_m)
+    else:
+        craters = empty_pts
+
     clearing_mask = (
         (heights >= config.clearing_min_z_offset_m)
         & (heights <= config.clearing_max_z_offset_m)
@@ -503,10 +767,11 @@ def process_pointcloud_frame(
         )
         clearing_indices = clearing_sub_idx[down_idx]
     else:
-        clearing_indices = np.empty((0,), dtype=np.intp)
+        clearing_indices = empty_idx
 
     return PointCloudFrameResult(
         boulders=boulders,
+        craters=craters,
         clearing_indices=clearing_indices,
         ground_plane=active_plane,
         plane_updated=plane_updated,

@@ -23,6 +23,12 @@ import yaml
 
 FIXTURE_NAME = 'moon_yard_ci_15s.mcap'
 LOGGER = logging.getLogger(__name__)
+# Ground-truth crater centres (x, y, diameter) from src/innex_sim/scripts/generate_assets.py.
+GT_CRATERS = (
+    ('crater_1', 3.64, 4.00, 0.50),
+    ('crater_2', 3.57, 1.90, 0.45),
+    ('crater_3', 7.44, 2.00, 0.50),
+)
 
 
 def find_repo_root() -> Path:
@@ -106,6 +112,7 @@ def _run_bag_replay(fixture: Path, enable_depth: bool) -> dict:
     node = HazardDetectorNode(context=context, parameter_overrides=overrides)
 
     boulder_records = []
+    crater_records = []
     clearing_records = {'ouster': [], 'front': [], 'rear': []}
 
     def _capture(bucket: list, msg: PointCloud2) -> None:
@@ -117,6 +124,7 @@ def _run_bag_replay(fixture: Path, enable_depth: bool) -> dict:
         bucket.append((_stamp_ns(msg.header.stamp), msg.header.frame_id, pts))
 
     node._boulders_pub.publish = lambda m: _capture(boulder_records, m)
+    node._craters_pub.publish = lambda m: _capture(crater_records, m)
     node._ouster_clearing_pub.publish = lambda m: _capture(clearing_records['ouster'], m)
     node._depth_clearing_pubs['front'].publish = lambda m: _capture(clearing_records['front'], m)
     node._depth_clearing_pubs['rear'].publish = lambda m: _capture(clearing_records['rear'], m)
@@ -197,6 +205,7 @@ def _run_bag_replay(fixture: Path, enable_depth: bool) -> dict:
 
     return {
         'boulders': boulder_records,
+        'craters': crater_records,
         'clearing': clearing_records,
         'gt_stamps': np.array(gt_stamps, dtype=np.int64),
         'gt_poses': gt_poses,
@@ -214,13 +223,16 @@ def test_hazard_detector_mcap_replay(enable_depth: bool) -> None:
 
     res = _run_bag_replay(fixture, enable_depth=enable_depth)
     boulders = res['boulders']
+    craters = res['craters']
     clearing = res['clearing']
     gt_stamps = res['gt_stamps']
     gt_poses = res['gt_poses']
 
     assert len(boulders) >= 100, f'too few /perception/boulders msgs: {len(boulders)}'
+    assert len(craters) >= 100, f'too few /perception/craters msgs: {len(craters)}'
     assert len(clearing['ouster']) >= 100
     assert all(frame == 'base_link' for _, frame, _ in boulders)
+    assert all(frame == 'base_link' for _, frame, _ in craters)
     assert all(frame == 'os_sensor' for _, frame, _ in clearing['ouster'])
 
     if enable_depth:
@@ -294,6 +306,45 @@ def test_hazard_detector_mcap_replay(enable_depth: bool) -> None:
         assert false_hits == 0, (
             f'unexpected boulder hits ({false_hits}) on flat sand patch ({sx}, {sy})'
         )
+
+    # Verify /perception/craters: Z-inverted (+0.20 m), recalls crater_1 & crater_2, 0 FPs.
+    crater_world_chunks = []
+    for st_ns, _, pts in craters:
+        if pts.shape[0] == 0:
+            continue
+        assert np.allclose(pts[:, 2], 0.20, atol=1e-3), (
+            f'crater points must be Z-inverted to +0.20 m, got z in '
+            f'[{float(pts[:, 2].min()):.3f}, {float(pts[:, 2].max()):.3f}]'
+        )
+        tf_wb = _lookup_pose(gt_stamps, gt_poses, st_ns)
+        pts_w = (pts.astype(np.float64) @ tf_wb[:3, :3].T) + tf_wb[:3, 3]
+        crater_world_chunks.append(pts_w[:, :2])
+
+    if crater_world_chunks:
+        all_craters_xy = np.vstack(crater_world_chunks)
+        # Every crater point must fall within 0.35 m of a ground-truth crater (zero FPs).
+        min_gt_dist = np.min(
+            np.column_stack([
+                np.hypot(all_craters_xy[:, 0] - cx, all_craters_xy[:, 1] - cy)
+                for _, cx, cy, _ in GT_CRATERS
+            ]),
+            axis=1,
+        )
+        fp_points = int(np.count_nonzero(min_gt_dist > 0.35))
+        assert fp_points == 0, (
+            f'unexpected false-positive crater points ({fp_points}) outside GT craters'
+        )
+    else:
+        all_craters_xy = np.empty((0, 2), dtype=np.float64)
+
+    if enable_depth:
+        for cname, cx, cy, _ in GT_CRATERS[:2]:
+            hits = int(
+                np.count_nonzero(
+                    np.hypot(all_craters_xy[:, 0] - cx, all_craters_xy[:, 1] - cy) <= 0.35
+                )
+            )
+            assert hits >= 10, f'failed to recall {cname} on /perception/craters (hits={hits})'
 
     # Log mean and p95 latency in ms for Ouster and OAK-D frames.
     ouster_mean = float(np.mean(res['ouster_ms']))
