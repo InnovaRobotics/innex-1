@@ -119,6 +119,7 @@ flowchart LR
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits |
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 2 Hz plus state transitions: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
 | `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Limit switches, `teensy_armed`, `estop_latched`, optional ladder position and chain stall flag |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | Local EKF (Chunk 2) | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; `publish_tf: false` once EKF runs |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
@@ -310,7 +311,7 @@ flowchart LR
 
 ### Foxglove monitoring (within 4,000 kbps)
 
-- Whitelist `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
+- Whitelist `/drive/status`, `/mechanism_state`, `/link/kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
 
 ### Required sim and driver updates
@@ -454,14 +455,14 @@ flowchart TD
 
 ## Failure modes and degraded behaviour
 
-Each pod package launches independently behind a plain boolean argument in `innex_bringup`, with zero startup readiness orchestrators. Only safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`, `innex_teleop`) carry `on_exit="shutdown"`, so a fault in a camera, video relay, or autonomy node never collapses the drive stack.
+Each pod package launches independently behind a plain boolean argument in `innex_bringup`, with zero startup readiness orchestrators. Only safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`) carry `on_exit="shutdown"`, so a fault in a camera, video relay, teleop node, or autonomy node never collapses the drive stack.
 
 | Fault | Affected path | Expected degraded behaviour |
 |---|---|---|
 | Front or rear OAK-D drops | Video relay, AprilTag, near-field depth | Remaining camera and Ouster stay live; teleop driving and watchdogs stay active without shutting down bringup |
 | Ouster LiDAR drops | `kiss_icp`, mid-range perception | `ekf_local` and `ekf_global` fall back to wheel speed and IMU yaw rate; `mission_executive` readiness blocks or aborts autonomous legs cleanly |
 | AprilTag unseen across the far end of the pit | `beacon_pose_node` | `ekf_global` coasts on continuous wheel, IMU, and differential `kiss_icp` deltas and re-applies beacon fixes through `pose0_rejection_threshold` on return |
-| Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
+| Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels and latches `timed_out` until an explicit zero `/cmd_vel` re-arms motion; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
 | Wi-Fi drops during hands-free autonomy | Laptop Foxglove and launcher | Autonomy continues onboard the Jetson because Foxglove is read-only and no laptop heartbeat is required during hands-free execution |
 | Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout |
 | Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until `motor_power_ok` returns and an all-zero frame with `rearm_ack` arrives |
