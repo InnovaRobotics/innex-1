@@ -138,7 +138,22 @@ From the repository root, source `scripts/env.sh` in each Bash terminal before y
 
 `config/network.env` holds the addresses, SSH aliases, Jetson user (`innex-1`), workspace (`~/innex-1`) and domain (`42`). Export overrides before you source the script. For example, set `INNEX_LAPTOP_IP` for a different bench address. `ROS_DOMAIN_ID` takes precedence over `INNEX_DOMAIN_ID`. Use the same domain on both computers.
 
-The script clears old discovery settings. It also loads `config/fastdds_large_clouds.xml`, which gives each ROS 2 process 32 MB of shared memory. Without it, Fast DDS loses LiDAR clouds between processes without an error. The process that sends the clouds is the one that needs it, so start the Ouster driver, the simulator and `ros2 bag play` from a terminal that has sourced this script. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. For one-command bringup, `./scripts/start_rover.sh` sources the `jetson` role and launches `rover_bringup.launch.xml`, while `./scripts/start_operator.sh` (or `./scripts/start_operator.sh local`) sources the `laptop` (or `local`) role and launches `operator.launch.xml`. See [Wireless discovery](system/comms.md#wireless-discovery).
+The script clears old discovery settings. It also loads `config/fastdds_large_clouds.xml`, which gives each ROS 2 process 32 MB of shared memory. Without it, Fast DDS loses LiDAR clouds between processes without an error. The process that sends the clouds is the one that needs it, so start the Ouster driver, the simulator and `ros2 bag play` from a terminal that has sourced this script. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. For one-command bringup, `./scripts/start_rover.sh` sources the `jetson` role and launches `rover_bringup.launch.xml`, while `./scripts/start_operator.sh` (or `./scripts/start_operator.sh local`) sources the `laptop` (or `local`) role and launches `operator.launch.xml`.
+
+Both scripts wait until the computer has its address from `config/network.env`, because a ROS 2 program that starts before the network is ready never finds the other computer. If a script keeps printing `Waiting for address`, check the router and the reserved addresses. To use another address on the bench, set it on both computers. For example, over the USB-C cable run `INNEX_JETSON_IP=192.168.55.1 INNEX_LAPTOP_IP=192.168.55.100` in front of each command. See [Wireless discovery](system/comms.md#wireless-discovery).
+
+`start_operator.sh` also stops the laptop from going to sleep, even with the lid closed, until you press Ctrl-C. It holds a [systemd lock](https://www.freedesktop.org/software/systemd/man/255/systemd-inhibit.html), which Ubuntu gives only to a person logged in at the laptop. Over SSH, the script prints a warning and drives without the lock. The lock [does not stop the screen from turning off](https://systemd.io/INHIBITOR_LOCKS/). On the operator laptop, [set **Screen Blank** to **Never**](https://help.ubuntu.com/stable/ubuntu-help/display-blank.html) under **Settings** > **Power**.
+
+## Keep the video live
+
+Linux can hold up to 4 MB of unsent video for each viewer, which is many seconds of old pictures on a slow link. A lead sets a [64 KB limit](https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html) once on the Jetson:
+
+```bash
+echo 'net.ipv4.tcp_wmem = 4096 16384 65536' | sudo tee /etc/sysctl.d/60-innex-video.conf
+sudo sysctl --system
+```
+
+Check it with `sysctl net.ipv4.tcp_wmem`, then reconnect Foxglove. The setting survives a reboot. Set it again after you flash the Jetson.
 
 ## Synchronise the clocks offline
 
@@ -208,5 +223,6 @@ This compares the deployed commit with local `HEAD` unless you give a reference.
 | Problem | Fix |
 |---|---|
 | `ssh innex-1-usb` times out while a UTM VM runs | UTM has taken the USB device. In the VM's USB menu, clear **Linux for Tegra**. Or run `utmctl usb disconnect 0955:7020`. |
+| `/link/kbps` shows nothing in Foxglove | Run `iw dev` on the Jetson. If the interface is not `wlP1p1s0`, change `DEFAULT_INTERFACE` in `src/innex_linkmeter/innex_linkmeter/meter.py` and deploy again. |
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
 | Tailscale shows the Jetson as offline | If the Jetson is on the rover router, this is normal. Connect with `innex-1-lan` or `innex-1-usb`. Otherwise, connect over USB-C and check the Wi-Fi with `nmcli device status`. |
