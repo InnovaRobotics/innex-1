@@ -49,6 +49,7 @@ class ArenaPoseNode(Node):
         self.odometry = deque(maxlen=KEEP_ODOMETRY)  # time, x, y, yaw without jumps at 180 degrees
         self.waiting = deque(maxlen=KEEP_SIGHTINGS)  # sightings odometry has not caught up with
         self.map_from_odom = deque(maxlen=KEEP_SIGHTINGS)  # one estimate from each sighting
+        self.last_number = 0  # of the latest odometry message, counted by its publisher
 
         self.pub = self.create_publisher(Odometry, '/odometry/global', 10)
         self.tf_broadcaster = TransformBroadcaster(self)
@@ -63,7 +64,16 @@ class ArenaPoseNode(Node):
                for tag in msg.detections):
             self.waiting.append(msg.header)
 
-    def on_odometry(self, msg):
+    def on_odometry(self, msg, info):
+        # ROS numbers each publisher's messages from 1. A lower number than the last means that
+        # LiDAR odometry has restarted and is measuring from a new place, so start again too.
+        number = info['publication_sequence_number']
+        if number <= self.last_number:
+            self.get_logger().warning('LiDAR odometry restarted. Waiting to see the tag again.')
+            self.odometry.clear()
+            self.map_from_odom.clear()
+        self.last_number = number
+
         position = msg.pose.pose.position
         yaw = yaw_of(msg.pose.pose.orientation)
         if self.odometry:

@@ -54,6 +54,12 @@ class Arena:
         while not self.connected():
             self.run()
 
+    def restart_odometry(self):
+        self.helper.destroy_publisher(self.odom_pub)
+        self.odom_pub = self.helper.create_publisher(Odometry, '/lidar/odom', 10)
+        while not self.connected():
+            self.run()
+
     def connected(self):
         return (self.tf_pub.get_subscription_count() > 1  # the helper listens to /tf as well
                 and self.tags_pub.get_subscription_count()
@@ -166,6 +172,25 @@ def test_judges_each_sighting_by_its_own_detection(arena):
     arena.see_tag(1.3, node_busy=True)
     arena.move(1.3)
     assert place(arena.published[-1]) == ROVER
+
+
+def test_starts_again_when_lidar_odometry_restarts(arena):
+    """The rover drives 1 m, then LiDAR odometry restarts and calls that new place zero."""
+    for t in (1.0, 1.1, 1.2, 1.3):
+        arena.see_tag(t)
+        arena.move(t)
+    arena.move(2.3, x=1.0)
+    assert place(arena.published[-1]) == pytest.approx((2.0, 2.0, math.pi))
+    arena.published.clear()
+
+    arena.restart_odometry()
+    arena.move(5.0)
+    assert arena.published == []  # The old sightings would put the rover back at x = 3.
+    for t in (5.1, 5.2, 5.3):
+        assert arena.published == []
+        arena.see_tag(t, ahead=TAG_AHEAD - 1)
+        arena.move(t)
+    assert place(arena.published[-1]) == pytest.approx((2.0, 2.0, math.pi))
 
 
 def test_can_publish_map_to_odom():
