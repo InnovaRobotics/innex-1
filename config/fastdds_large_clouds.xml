@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Give each ROS 2 process 32 MB of shared memory to send from, instead of 0.5 MB. One LiDAR cloud
+     is about 3 MB. In the default block it overwrites itself before anyone reads it, and a third or
+     more of the scans are lost without an error.
+     scripts/env.sh loads this file. It says nothing about finding other computers. Jazzy reads
+     ROS_STATIC_PEERS after this file, and adds its own network transport beside this one.
+     https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/transport/shared_memory/shared_memory.html
+     https://github.com/ros2/rmw_fastrtps/blob/8.4.4/rmw_fastrtps_shared_cpp/src/participant.cpp -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>large_shared_memory</transport_id>
+        <type>SHM</type>
+        <segment_size>33554432</segment_size>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="innex_large_clouds" is_default_profile="true">
+      <rtps>
+        <userTransports>
+          <transport_id>large_shared_memory</transport_id>
+        </userTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

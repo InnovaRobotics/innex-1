@@ -30,6 +30,8 @@ For gamepad commands, the laptop and Jetson first need to find each other's ROS 
 
 We use [Jazzy's default Fast DDS](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Different-Middleware-Vendors.html) (`rmw_fastrtps_cpp`) with [Improved Dynamic Discovery](https://docs.ros.org/en/jazzy/Tutorials/Advanced/Improved-Dynamic-Discovery.html). [The role script](../jetson.md#select-the-ros-2-role) sets `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` on both computers. It puts the other computer's address in `ROS_STATIC_PEERS`. This gives each computer a direct **unicast** route for discovery without relying on Wi-Fi multicast. It doesn't restrict which topics a ROS node can subscribe to.
 
+The same script loads a Fast DDS profile, `config/fastdds_large_clouds.xml`, for the 3 MB LiDAR clouds that stay on the Jetson. The profile sets the size of the shared memory block and nothing else. Jazzy [adds the peers and its own network transport](https://github.com/ros2/rmw_fastrtps/blob/8.4.4/rmw_fastrtps_shared_cpp/src/participant.cpp) after it reads the profile, so neither setting replaces the other.
+
 We ruled out `rmw_zenoh_cpp` for this link. Its [default TCP transport](https://github.com/ros2/rmw_zenoh/blob/jazzy/docs/design.md) can retransmit old data even for `BEST_EFFORT` traffic. The router process adds a single point of failure for discovery, and the [session lease](https://github.com/ros2/rmw_zenoh/blob/jazzy/rmw_zenoh_cpp/config/DEFAULT_RMW_ZENOH_SESSION_CONFIG.json5) lasts 60 seconds. [Jazzy also warns](https://github.com/ros2/rmw_zenoh/tree/jazzy#zenoh-shared-memory) that under high CPU load, shared memory can drop service calls or stored `TRANSIENT_LOCAL` samples.
 
 ## Comm check and operator display

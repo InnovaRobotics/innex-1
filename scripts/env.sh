@@ -39,10 +39,9 @@ _innex_env() {
   done
 
   unset ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER
-  unset FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE
-  if [[ -n ${INNEX_FASTRTPS_PROFILE:-} ]]; then
-    export FASTRTPS_DEFAULT_PROFILES_FILE="$INNEX_FASTRTPS_PROFILE"
-  fi
+  unset FASTDDS_DEFAULT_PROFILES_FILE
+  # Without this profile, Fast DDS loses LiDAR clouds. The file says why.
+  export FASTRTPS_DEFAULT_PROFILES_FILE="${INNEX_FASTRTPS_PROFILE:-$root/config/fastdds_large_clouds.xml}"
   export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
   export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
   export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-${INNEX_DOMAIN_ID:-42}}"

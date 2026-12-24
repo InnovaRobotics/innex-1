@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -12,8 +13,7 @@ ENV = 'scripts/env.sh'
 DEPLOY = 'scripts/deploy_jetson.sh'
 START_ROVER = 'scripts/start_rover.sh'
 START_OPERATOR = 'scripts/start_operator.sh'
-CONFLICTS = ('ROS_LOCALHOST_ONLY', 'ROS_DISCOVERY_SERVER',
-             'FASTDDS_DEFAULT_PROFILES_FILE', 'FASTRTPS_DEFAULT_PROFILES_FILE')
+CONFLICTS = ('ROS_LOCALHOST_ONLY', 'ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE')
 
 
 @pytest.mark.parametrize('script', [ENV, DEPLOY, START_ROVER, START_OPERATOR])
@@ -25,7 +25,8 @@ def test_shell(script):
 
 def environment(role, **overrides):
     env = {k: v for k, v in os.environ.items() if not k.startswith(('ROS_', 'INNEX_'))}
-    env.update(dict.fromkeys(CONFLICTS + ('ROS_STATIC_PEERS',), 'stale'))
+    env.update(dict.fromkeys(
+        CONFLICTS + ('ROS_STATIC_PEERS', 'FASTRTPS_DEFAULT_PROFILES_FILE'), 'stale'))
     env.update(overrides)
     result = subprocess.run(
         ['bash', '-euc', 'source scripts/env.sh "$1" >&2; [[ $- == *u* ]]; env', '_', role],
@@ -43,6 +44,11 @@ def test_discovery(role, peer):
     assert env.get('ROS_STATIC_PEERS') == peer
     assert env['ROS_DOMAIN_ID'] == '42'
     assert not set(CONFLICTS).intersection(env)
+    # Without this profile, a third of the LiDAR scans vanish between processes.
+    profile = ROOT / 'config' / 'fastdds_large_clouds.xml'
+    assert env['FASTRTPS_DEFAULT_PROFILES_FILE'] == str(profile)
+    segment = ET.parse(profile).find('.//{*}segment_size')
+    assert int(segment.text) >= 32 * 1024 * 1024
 
 
 def test_overrides():
