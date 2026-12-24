@@ -256,7 +256,9 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
             unplug()
             spin_until(node, lambda: node.fault is not None)
             assert node.target == (0, 0)
-            hold(0.0765, 0.3)
+            assert node.timed_out
+            hold(0.0, 0.2)  # centring the stick now does not count
+            hold(0.0765, 0.2)
     finally:
         node.close()
         node.destroy_node()
@@ -450,7 +452,7 @@ def test_status_says_why_the_rover_is_not_moving():
 
         node.fault = 'unplugged'
         assert node.explain() == (
-            DiagnosticStatus.ERROR, 'Cannot reach the Teensy over USB: unplugged')
+            DiagnosticStatus.ERROR, 'Cannot reach the Teensy: check its USB cable')
         node.fault = None
         node.watchdog.received_ns = time.monotonic_ns()
         node.watchdog.late_ns = 400_000_000

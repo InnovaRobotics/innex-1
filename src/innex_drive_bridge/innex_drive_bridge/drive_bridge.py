@@ -116,7 +116,7 @@ class DriveBridge(Node):
     def explain(self):
         """Return a severity and one plain sentence on why the wheels can or cannot move."""
         if self.fault is not None:
-            return DiagnosticStatus.ERROR, f'Cannot reach the Teensy over USB: {self.fault}'
+            return DiagnosticStatus.ERROR, 'Cannot reach the Teensy: check its USB cable'
         if self.state == 'invalid_frame':
             return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
         if self.state == 'invalid_velocity':
