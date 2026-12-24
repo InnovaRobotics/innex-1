@@ -1,26 +1,23 @@
 #include <Arduino.h>
 #include <DriveCore.h>
+#include <DriveOutput.h>
 
-// Dry-run motor backend until Sabertooth 2x32 Packet Serial wiring is integrated.
-// LED_BUILTIN lights whenever DriveCore is armed with a non-zero wheel target,
-// allowing end-to-end USB bench checks on a bare Teensy 4.1 with no motors wired.
 namespace {
+constexpr uint8_t kMotorPowerPin = 9;  // high while the E-stop lets power through to the motors
 drive::Core core;
-struct DryRunOutput {
-    int32_t left = 0;
-    int32_t right = 0;
-    void apply(int32_t l, int32_t r) { left = l; right = r; }
-} output;
+drive_output::MotorPower motor_power;
+drive_output::Side left_side;
+drive_output::Side right_side;
+uint32_t last_tick_ms = 0;
 }
 
 void setup() {
     pinMode(LED_BUILTIN, OUTPUT);
-    digitalWrite(LED_BUILTIN, LOW);
-    output.apply(0, 0);
+    pinMode(kMotorPowerPin, INPUT_PULLDOWN);  // a broken wire reads as no power
+    Serial1.begin(115200);                    // pin 1, to S1 on all three Sabertooths
 }
 
 void loop() {
-    core.tick(millis());
     if (!Serial) core.disconnect();
     // Bound reads per pass so continuous USB bytes cannot starve the timeout check.
     for (unsigned count = 0; count < 64 && Serial && Serial.available(); ++count) {
@@ -28,8 +25,21 @@ void loop() {
         if (byte < 0) break;
         core.receive(static_cast<uint8_t>(byte), millis());
     }
-    core.tick(millis());
-    output.apply(core.left(), core.right());
-    const bool moving = core.armed() && (core.left() != 0 || core.right() != 0);
-    digitalWrite(LED_BUILTIN, moving ? HIGH : LOW);
+
+    const uint32_t now_ms = millis();
+    if (now_ms - last_tick_ms < drive_output::kTickMs) return;
+    last_tick_ms = now_ms;
+
+    core.tick(now_ms);
+    // Without motor power, stay disarmed. Driving again then needs a zero command first.
+    if (!motor_power.tick(digitalRead(kMotorPowerPin) == HIGH)) core.disconnect();
+
+    const int left_power = left_side.tick(core.armed(), core.left());
+    const int right_power = right_side.tick(core.armed(), core.right());
+    uint8_t frame[drive_output::kFrameSize];
+    drive_output::encodeFrame(left_power, right_power, frame);
+    // Send zeros too: each Sabertooth stops its motors after 200 ms without a packet.
+    // Skip a frame that does not fit, because waiting for space would block this loop.
+    if (Serial1.availableForWrite() >= int(sizeof(frame))) Serial1.write(frame, sizeof(frame));
+    digitalWrite(LED_BUILTIN, left_power != 0 || right_power != 0 ? HIGH : LOW);
 }

@@ -1,0 +1,193 @@
+// Runs the real setup() and loop(): USB frames go in, and the bytes sent on pin 1 come out.
+#include <unity.h>
+#include "../../src/main.cpp"
+
+uint32_t sequence = 0;
+
+void send(int32_t left, int32_t right) {
+    uint8_t frame[drive::kFrameSize];
+    drive::encode({++sequence, left, right}, frame);
+    Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
+}
+
+void waitMs(int duration) {
+    for (int i = 0; i < duration; ++i) {
+        ++fake_ms;
+        loop();
+    }
+}
+
+// Sends the same command every 20 ms, as the Jetson does.
+void command(int32_t left, int32_t right, int duration) {
+    for (int i = 0; i < duration; i += 20) {
+        send(left, right);
+        waitMs(20);
+    }
+}
+
+// The power in the newest packet for the left (motor 1) or right (motor 2) of the last board.
+int power(int motor) {
+    const uint8_t* packet = &Serial1.sent[Serial1.sent.size() - (motor == 1 ? 20 : 10)];
+    const int size = packet[4] + 128 * packet[5];
+    return packet[2] ? -size : size;
+}
+
+void assertPower(int left, int right) {
+    TEST_ASSERT_EQUAL_INT(left, power(1));
+    TEST_ASSERT_EQUAL_INT(right, power(2));
+    TEST_ASSERT_EQUAL_INT(left || right ? HIGH : LOW, pin_level[LED_BUILTIN]);
+}
+
+// Every test starts armed and still, with the USB connected and the motors powered.
+void setUp() {
+    Serial.connected = true;
+    Serial1.space = 63;
+    pin_level[kMotorPowerPin] = HIGH;
+    command(0, 0, 1200);
+    Serial1.sent.clear();
+}
+void tearDown() {}
+
+void test_setup() {
+    TEST_ASSERT_EQUAL_INT(INPUT_PULLDOWN, pin_mode[9]);
+    TEST_ASSERT_EQUAL_UINT32(115200, Serial1.baud);
+}
+
+void test_exact_bytes_every_20_ms() {
+    command(1000, 500, 1000);
+    TEST_ASSERT_EQUAL_UINT(50 * 60, Serial1.sent.size());
+    const uint8_t expected[60] = {
+        0xF0, 0x28, 0x00, 0x0C, 0x7F, 0x02, 0x4D, 0x01, 0x66, 0x29,
+        0xF0, 0x28, 0x00, 0x0C, 0x40, 0x01, 0x4D, 0x02, 0x7A, 0x21,
+        0xF1, 0x28, 0x00, 0x70, 0x7F, 0x02, 0x4D, 0x01, 0x66, 0x29,
+        0xF1, 0x28, 0x00, 0x70, 0x40, 0x01, 0x4D, 0x02, 0x7A, 0x21,
+        0xF2, 0x28, 0x00, 0x19, 0x7F, 0x02, 0x4D, 0x01, 0x66, 0x29,
+        0xF2, 0x28, 0x00, 0x19, 0x40, 0x01, 0x4D, 0x02, 0x7A, 0x21,
+    };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, &Serial1.sent[Serial1.sent.size() - 60], 60);
+    assertPower(383, 192);
+}
+
+void test_zero_command_ramps_down() {
+    command(1000, -1000, 400);
+    assertPower(383, -383);
+    command(0, 0, 20);
+    TEST_ASSERT_GREATER_THAN_INT(0, power(1));
+    TEST_ASSERT_LESS_THAN_INT(0, power(2));
+    command(0, 0, 160);
+    assertPower(0, 0);
+}
+
+void test_stops_when_usb_goes_quiet_and_waits_for_zero() {
+    command(1000, 1000, 400);
+    waitMs(220);
+    assertPower(383, 383);
+    waitMs(50);
+    assertPower(0, 0);
+    command(1000, 1000, 400);  // the stick is still held
+    assertPower(0, 0);
+    command(0, 0, 20);
+    command(1000, 1000, 400);
+    assertPower(383, 383);
+}
+
+void test_stops_when_usb_is_unplugged_and_waits_for_zero() {
+    command(1000, 1000, 400);
+    Serial.connected = false;
+    waitMs(20);
+    assertPower(0, 0);
+    Serial.connected = true;
+    command(1000, 1000, 400);
+    assertPower(0, 0);
+    command(0, 0, 20);
+    command(1000, 1000, 400);
+    assertPower(383, 383);
+}
+
+void test_estop_release_with_stick_held_does_not_move() {
+    command(1000, 1000, 400);
+    pin_level[kMotorPowerPin] = LOW;
+    command(1000, 1000, 60);
+    assertPower(0, 0);
+    pin_level[kMotorPowerPin] = HIGH;
+    command(1000, 1000, 3000);
+    assertPower(0, 0);
+    command(0, 0, 20);
+    command(1000, 1000, 400);
+    assertPower(383, 383);
+}
+
+void test_zero_in_first_second_after_estop_does_not_arm() {
+    pin_level[kMotorPowerPin] = LOW;
+    command(0, 0, 100);
+    pin_level[kMotorPowerPin] = HIGH;
+    command(0, 0, 500);
+    command(1000, 1000, 2000);
+    assertPower(0, 0);
+}
+
+void test_never_moves_without_the_motor_power_wire() {
+    pin_level[kMotorPowerPin] = LOW;
+    for (int i = 0; i < 20; ++i) {
+        command(0, 0, 100);
+        command(1000, 1000, 400);
+        assertPower(0, 0);
+    }
+    TEST_ASSERT_EQUAL_UINT(20 * 25 * 60, Serial1.sent.size());  // zeros still go out
+}
+
+void test_corrupt_frame_stops() {
+    command(1000, 1000, 400);
+    send(1000, 1000);
+    Serial.incoming.back() ^= 1;
+    waitMs(20);
+    assertPower(0, 0);
+}
+
+void test_full_buffer_skips_the_whole_frame() {
+    Serial1.space = 59;
+    command(1000, 1000, 400);
+    TEST_ASSERT_EQUAL_UINT(0, Serial1.sent.size());
+    Serial1.space = 60;
+    command(1000, 1000, 20);
+    TEST_ASSERT_EQUAL_UINT(60, Serial1.sent.size());
+}
+
+void test_endless_usb_noise_does_not_delay_the_stop() {
+    command(1000, 1000, 400);
+    Serial1.sent.clear();
+    Serial.incoming.assign(100000, 0xFF);
+    loop();
+    TEST_ASSERT_EQUAL_UINT(100000 - 64, Serial.incoming.size());  // one pass reads only a little
+    waitMs(200);
+    TEST_ASSERT_EQUAL_UINT(10 * 60, Serial1.sent.size());
+    assertPower(0, 0);
+    Serial.incoming.clear();
+}
+
+void test_clock_wrap() {
+    fake_ms = 0xFFFFFFFF - 200;  // millis() wraps to zero after 49.7 days
+    command(0, 0, 20);
+    command(1000, 1000, 400);
+    assertPower(383, 383);
+    waitMs(270);
+    assertPower(0, 0);
+}
+
+int main() {
+    setup();
+    UNITY_BEGIN();
+    RUN_TEST(test_setup);
+    RUN_TEST(test_exact_bytes_every_20_ms);
+    RUN_TEST(test_zero_command_ramps_down);
+    RUN_TEST(test_stops_when_usb_goes_quiet_and_waits_for_zero);
+    RUN_TEST(test_stops_when_usb_is_unplugged_and_waits_for_zero);
+    RUN_TEST(test_estop_release_with_stick_held_does_not_move);
+    RUN_TEST(test_zero_in_first_second_after_estop_does_not_arm);
+    RUN_TEST(test_never_moves_without_the_motor_power_wire);
+    RUN_TEST(test_corrupt_frame_stops);
+    RUN_TEST(test_full_buffer_skips_the_whole_frame);
+    RUN_TEST(test_endless_usb_noise_does_not_delay_the_stop);
+    RUN_TEST(test_clock_wrap);
+    return UNITY_END();
+}
