@@ -7,6 +7,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
+from innex_drive_bridge.command_watchdog import CommandWatchdog, STOP
 from innex_drive_bridge.protocol import encode, MAX_WHEEL_RAD_S, wheel_targets
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
@@ -17,7 +18,6 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.signals import SignalHandlerOptions
 import serial
 
-COMMAND_TIMEOUT_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
 STATUS_RATE_HZ = 2.0
 WRITE_TIMEOUT_S = 0.01
@@ -72,11 +72,8 @@ class DriveBridge(Node):
 
         self.sequence = (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
         self.last_seq = None
-        self.target = (0, 0)
-        self.deadline_ns = 0
-        self.last_command_ns = None
+        self.watchdog = CommandWatchdog()
         self.armed = False
-        self.timed_out = False
         self.fault = None
         self.last_frame = None
         self.state = 'waiting_for_startup_zero'
@@ -101,6 +98,21 @@ class DriveBridge(Node):
 
         self.publish_status()
         self.get_logger().info(f'Drive bridge started; dry_run={self.dry_run}; watchdog=500 ms')
+
+    @property
+    def target(self):
+        """Return the (left, right) wheel target in mrad/s."""
+        return self.watchdog.command
+
+    @property
+    def timed_out(self):
+        """Return whether motion is off until a zero command arrives."""
+        return self.watchdog.needs_zero
+
+    @property
+    def last_command_ns(self):
+        """Return when the newest command arrived, or None."""
+        return self.watchdog.received_ns
 
     def watchdog_state(self):
         """Return the compact watchdog health state for /drive/status."""
@@ -153,7 +165,7 @@ class DriveBridge(Node):
             self.publish_status()
 
     def on_command(self, message):
-        """Store the newest wheel target and reset the 500 ms arrival deadline."""
+        """Convert a command to wheel targets and pass it to the watchdog."""
         if not self.armed or self.fault is not None:
             return
 
@@ -171,42 +183,27 @@ class DriveBridge(Node):
             self._stop('invalid_velocity')
             return
 
-        now_ns = time.monotonic_ns()
-        is_zero = twist.linear.x == 0.0 and twist.angular.z == 0.0
-        if self.timed_out:
-            if not is_zero:
-                self.target = (0, 0)
-                self.deadline_ns = 0
-                return
-            self.timed_out = False
-
-        self.last_command_ns = now_ns
-        self.target = target
-        self.deadline_ns = 0 if is_zero else now_ns + COMMAND_TIMEOUT_NS
-        self.state = 'active'
+        stamp = message.header.stamp
+        self.watchdog.receive(
+            target, stamp.sec * 1_000_000_000 + stamp.nanosec, time.monotonic_ns())
+        if not self.timed_out:
+            self.state = 'active'
         self._publish_status_if_changed()
 
     def on_timer(self):
-        """Send the active wheel target, or zero on startup and after 500 ms of silence."""
+        """Send the wheel target, which is zero whenever the watchdog has stopped the wheels."""
         if self.fault is not None:
             return
 
-        now_ns = time.monotonic_ns()
-        if not self.armed:
-            target = (0, 0)
-        elif self.timed_out:
-            target = (0, 0)
-        elif self.deadline_ns and now_ns >= self.deadline_ns:
-            self.timed_out = True
-            self._stop('command_timeout')
+        moving = self.target != STOP
+        self.watchdog.expire(time.monotonic_ns())
+        if moving and self.target == STOP:
+            self.state = 'command_timeout'
             self.get_logger().warning(
-                'No /cmd_vel for 0.5 s; stopping wheels until a zero command re-arms.')
-            target = (0, 0)
-        else:
-            target = self.target
+                'No /cmd_vel on time for 0.5 s. Stopped until a zero command arrives.')
 
         try:
-            self._write_frame(*target)
+            self._write_frame(*self.target)
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
             self.fault = str(exc)
             self.armed = False
@@ -222,9 +219,9 @@ class DriveBridge(Node):
 
         self._publish_status_if_changed()
 
-        report = (target, self.state)
+        report = (self.target, self.state)
         if report != self.last_report:
-            self.get_logger().info(f'Targets mrad/s={target}; state={self.state}')
+            self.get_logger().info(f'Targets mrad/s={self.target}; state={self.state}')
             self.last_report = report
 
     def close(self):
@@ -250,8 +247,7 @@ class DriveBridge(Node):
                     pass
 
     def _stop(self, reason):
-        self.target = (0, 0)
-        self.deadline_ns = 0
+        self.watchdog.command = STOP
         self.state = reason
 
     def _write_frame(self, left_mrad_s, right_mrad_s):
