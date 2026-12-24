@@ -26,8 +26,6 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
 
 Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels. It needs motor power on its sense pin for one second and then a zero command before it moves.
 
-Release the enable button before you start or restart the bridge. The bridge sends its own zero command when it starts, so if the stick is held, the wheels turn at once.
-
 ## Parameters
 
 The defaults live in `config/drive_bridge.yaml`. All parameters are read-only once the node starts.
@@ -49,11 +47,22 @@ The wheel speed cap (`LIMIT_MRAD_S = 1000`, or `1.0` rad/s, which is `0.153` m/s
 |---|---|---|
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Body velocity command in `base_link`, subscribed with best-effort QoS and depth 1 |
 
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, one sentence that says why the rover can or cannot move |
+
 Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi-Fi stalls, so the bridge acts only on the most recent command.
 
-On startup, the bridge sends `(0, 0)` before accepting motion so `DriveCore` on the Teensy arms cleanly. Each valid `/cmd_vel` resets a 500 ms deadline on the Jetson's monotonic clock (independent of laptop wall-clock offsets). When no `/cmd_vel` arrives for 500 ms, the bridge sends `(0, 0)` at 50 Hz. On `SIGINT` or `SIGTERM`, it finishes the active callback, writes one final `(0, 0)` frame, and waits up to 50 ms for the output buffer to drain before closing the port.
+`command_watchdog.py` holds the timing rules:
 
-If a serial write times out or the USB cable disconnects, the bridge clears its target to `(0, 0)`, closes the port, and latches a fault until you inspect the cable and restart the node; the Teensy's independent 250 ms timer stops its outputs on its side. Sequence numbers start from Jetson monotonic uptime in milliseconds, so restarting `drive_bridge` on a running Jetson stays ahead of a USB-powered Teensy's counter. If the Jetson reboots while the Teensy stays powered from a separate supply, reset the Teensy so its sequence state clears (see [PROTOCOL.md](../../firmware/teensy_drive/PROTOCOL.md)).
+- The wheels stop when no command arrives on time for 500 ms.
+- After any stop, and when the bridge starts, the wheels stay still until a zero command arrives. A stick that is still held cannot move the rover when the link comes back.
+- A command is late if it took over 250 ms longer to arrive than the quickest one so far. A late command does not keep the rover moving, but the bridge still obeys a late stop.
+- If the time stamps go backwards, for example because a second laptop takes over, the wheels stop and need a zero command.
+
+The laptop and Jetson clocks do not have to agree, because the bridge only compares each delay with the best one. Every command needs the current time in `header.stamp`. If the link is already slow when the first command arrives, the bridge takes that delay as normal, so check the link before a run.
+
+On startup, the bridge sends `(0, 0)` before accepting motion so `DriveCore` on the Teensy arms cleanly. While the wheels are stopped, it sends `(0, 0)` at 50 Hz. On `SIGINT` or `SIGTERM`, it finishes the active callback, writes one final `(0, 0)` frame, and waits up to 50 ms for the output buffer to drain before closing the port.
+
+If a serial write times out or the USB cable disconnects, the bridge stops, closes the port, and tries to open it again every 0.5 s. It does the same if the Teensy is missing when it starts. The Teensy stops the wheels on its own side. Sequence numbers start from Jetson monotonic uptime in milliseconds, so restarting `drive_bridge` on a running Jetson stays ahead of a USB-powered Teensy's counter. If the Jetson reboots while the Teensy stays powered, the Teensy accepts the new numbers after one second of silence (see [PROTOCOL.md](../../firmware/teensy_drive/PROTOCOL.md)).
 
 ## Test
 
@@ -63,4 +72,4 @@ colcon test --packages-select innex_drive_bridge
 colcon test-result --verbose
 ```
 
-The tests need no Teensy or game controller. They compile `DriveCore.cpp` with `g++` to verify wire and speed-limit compatibility, and allocate a virtual `/dev/pts` serial port to check startup zero, the 500 ms stop, shutdown zero delivery, and cable unplug handling.
+The tests need no Teensy or game controller. They compile `DriveCore.cpp` with `g++` to verify wire and speed-limit compatibility, and allocate a virtual `/dev/pts` serial port to check startup zero, the 500 ms stop, shutdown zero delivery, and unplugging and replugging the cable with the stick held.

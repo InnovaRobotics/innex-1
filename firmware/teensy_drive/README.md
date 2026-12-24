@@ -57,20 +57,20 @@ Wire the boards and enter their settings from [sections 2 and 3 of the interface
 
 One person stays at the E-stop, the wheels are off the ground, and each run lasts 5 seconds. Stop at the first step that fails.
 
-Start the [drive bridge](../../src/innex_drive_bridge/README.md) with `dry_run: false`. For each run, send a zero command, then five seconds of movement, then zero again:
+Start the [drive bridge](../../src/innex_drive_bridge/README.md) with `dry_run: false`, and close any joystick node. `scripts/bench_drive.py` sends one second of zeros, five seconds of motion, then zeros again. Ctrl+C stops it early.
 
 ```bash
-zero() { ros2 topic pub --once /cmd_vel geometry_msgs/msg/TwistStamped '{header: {frame_id: base_link}}'; }
-run() { zero; timeout 5 ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/TwistStamped "{header: {frame_id: base_link}, twist: {linear: {x: $1}, angular: {z: $2}}}"; zero; }
-run 0.153 0.0
+python3 scripts/bench_drive.py 0.153 0.0
 ```
 
-| Command | Left wheels | Right wheels |
+The two numbers are the forward speed in m/s and the turn to the left in rad/s:
+
+| Numbers | Left wheels | Right wheels |
 |---|---|---|
-| `run 0.11475 -0.11333` | 1000 mrad/s | 500 mrad/s |
-| `run 0.0153 -0.04533` | 200 mrad/s | 0 |
-| `run 0.0153 0.04533` | 0 | 200 mrad/s |
-| `run 0.153 0.0` | 1000 mrad/s | 1000 mrad/s |
+| `0.11475 -0.11333` | 1000 mrad/s | 500 mrad/s |
+| `0.0153 -0.04533` | 200 mrad/s | 0 |
+| `0.0153 0.04533` | 0 | 200 mrad/s |
+| `0.153 0.0` | 1000 mrad/s | 1000 mrad/s |
 
 1. Leave motor power off and join pin 9 to 3.3 V. Send left 1000 and right 500 mrad/s. Check with a logic analyser that pin 1 sends the bytes in `test_exact_bytes_every_20_ms`.
 2. Fit one board's fuse. Send 200 mrad/s to the left side, then to the right. Only that board's matching wheel turns, and it turns forward. If a wheel turns backward, swap its two motor leads. Repeat for each board.
