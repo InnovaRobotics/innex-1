@@ -4,7 +4,7 @@ Measure live Wi-Fi throughput directly from Linux network interface byte counter
 
 ## Run
 
-Build and source the workspace, then run the node on the Jetson (default interface `wlan0`):
+`rover_bringup.launch.xml` starts the node with the rest of the rover. Pass `link_meter:=false` to leave it out. To run it alone, build and source the workspace on the Jetson:
 
 ```bash
 ros2 run innex_linkmeter link_meter
@@ -22,7 +22,7 @@ Once a second, the node reads `rx_bytes` and `tx_bytes`, computes the combined i
 
 | Parameter | Default | What it does |
 |---|---|---|
-| `interface` | `wlan0` | Linux network interface name under `stats_dir`. |
+| `interface` | `wlP1p1s0` | Linux network interface name under `stats_dir`. This is the usual name on a Jetson Orin Nano. Check yours with `iw dev`. |
 | `stats_dir` | `/sys/class/net` | Root directory containing `<interface>/statistics/{rx_bytes,tx_bytes}` (overridden in unit tests). |
 | `limit_kbps` | `3600.0` | Average rate above which the node logs a warning. 3,600 leaves 10% headroom under the 4,000 kbps limit. |
 
@@ -31,7 +31,7 @@ Once a second, the node reads `rx_bytes` and `tx_bytes`, computes the combined i
 | Topic | Type | What it holds |
 |---|---|---|
 | `/link/kbps` | `std_msgs/Float32` | Combined RX + TX rate over the last second |
-| `/link/average_kbps` | `std_msgs/Float32` | Combined RX + TX average since the node started |
+| `/link/average_kbps` | `std_msgs/Float32` | Combined RX + TX average since the node started. Restart the rover programs before a run to start a new average. |
 
 Plot both in Foxglove's [Plot panel](https://docs.foxglove.dev/docs/visualization/panels/plot).
 
