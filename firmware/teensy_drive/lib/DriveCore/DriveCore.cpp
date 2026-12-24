@@ -48,7 +48,7 @@ void Core::tick(uint32_t now_ms) {
 
 bool Core::accept(const Command& c, uint32_t now_ms) {
     if (!in_range(c.left_mrad_s) || !in_range(c.right_mrad_s)) { stop(); return false; }
-    if (have_sequence_) {
+    if (have_sequence_ && uint32_t(now_ms - last_valid_ms_) < kForgetSequenceMs) {
         const uint32_t delta = c.sequence - last_sequence_;
         if (delta == 0 || delta >= 0x80000000U) return false;
     }
