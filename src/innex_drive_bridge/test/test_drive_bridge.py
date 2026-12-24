@@ -26,8 +26,10 @@ def spin_until(node, predicate, timeout_s=3.0):
     raise AssertionError('Timed out waiting for condition')
 
 
-def make_cmd(frame_id='base_link', linear_x=0.0765, angular_z=0.0, sec=100, nanosec=0):
-    """Build a TwistStamped command with an explicit header timestamp."""
+def make_cmd(frame_id='base_link', linear_x=0.0765, angular_z=0.0, sec=None, nanosec=0):
+    """Build a TwistStamped command, stamped now unless a time is given."""
+    if sec is None:
+        sec, nanosec = divmod(time.time_ns(), 1_000_000_000)
     msg = TwistStamped()
     msg.header.frame_id = frame_id
     msg.header.stamp.sec = sec
@@ -37,8 +39,8 @@ def make_cmd(frame_id='base_link', linear_x=0.0765, angular_z=0.0, sec=100, nano
     return msg
 
 
-def test_qos_arrival_watchdog_and_clock_skew():
-    """Accept commands despite laptop clock skew, reject bad frames, and stop after 500 ms."""
+def test_clock_offset_backwards_step_and_late_commands():
+    """Accept any constant clock offset. Refuse a backwards step and late commands until zero."""
     rclpy.init()
     node = DriveBridge()
     try:
@@ -50,34 +52,66 @@ def test_qos_arrival_watchdog_and_clock_skew():
         pub_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', pub_qos)
         spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
+        forward, back = (500, 500), (-500, -500)
+
+        def send(linear_x, clock_offset_s, seconds=0.0, frame_id='base_link'):
+            """Publish at 20 Hz for a while. Return every wheel target sent meanwhile."""
+            seen, end = set(), time.monotonic() + max(seconds, 0.1)
+            while time.monotonic() < end:
+                stamp = time.time_ns() + int(clock_offset_s * 1e9)
+                publisher.publish(make_cmd(
+                    frame_id, linear_x, sec=stamp // 10**9, nanosec=stamp % 10**9))
+                pause = time.monotonic() + 0.05
+                while time.monotonic() < pause:
+                    rclpy.spin_once(node, timeout_sec=0.01)
+                    seen.add(decode(node.last_frame)[1:])
+            return seen
+
+        # A laptop 60 s ahead works, but only after a zero command.
+        assert send(0.0765, 60, 0.3) == {(0, 0)}
+        send(0.0, 60)
+        assert forward in send(0.0765, 60, 0.3)
+        assert decode(node.last_frame)[1:] == forward
+
+        # The clock steps back an hour. The first such message stops the wheels, and motion
+        # stays off, however often it is asked for, until a zero command.
+        send(-0.0765, 60 - 3600, 0.05)
+        assert send(-0.0765, 60 - 3600, 0.7) == {(0, 0)}
+        send(0.0, 60 - 3600)
+        assert back in send(-0.0765, 60 - 3600, 0.3)
+
+        # Messages that arrive 0.3 s late do not keep the rover moving. The 500 ms runs from
+        # the last one that came on time, although new ones never stop arriving.
+        late = 60 - 3600 - 0.3
+        spin_until(node, lambda: time.monotonic_ns() - node.last_command_ns > 300_000_000)
+        assert decode(node.last_frame)[1:] == back
+        send(-0.0765, late, 0.4)
+        assert node.state == 'command_timeout'
+        assert send(-0.0765, late, 0.3) == {(0, 0)}
+
+        # After a stop, a late zero does not allow motion again.
+        send(0.0, late)
+        assert send(-0.0765, 60 - 3600, 0.2) == {(0, 0)}
+
+        # While moving, a late zero stops the wheels at once.
+        send(0.0, 60 - 3600)
+        send(0.0765, 60 - 3600, 0.2)
+        spin_until(node, lambda: time.monotonic_ns() - node.last_command_ns > 300_000_000)
+        assert decode(node.last_frame)[1:] == forward
+        send(0.0, late)
         assert decode(node.last_frame)[1:] == (0, 0)
 
-        # Future laptop stamp (+60 s) and stepped-back stamp (1 s) must both work.
-        now_sec = node.get_clock().now().seconds_nanoseconds()[0]
-        publisher.publish(make_cmd(sec=now_sec + 60, linear_x=0.0765))
-        spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
+        # Wrong frame_id or NaN velocity clears motion on the next timer tick, as before.
+        send(0.0, 60 - 3600)
+        assert forward in send(0.0765, 60 - 3600, 0.2)
+        send(0.0765, 60 - 3600, frame_id='map')
+        assert node.state == 'invalid_frame' and decode(node.last_frame)[1:] == (0, 0)
+        assert forward in send(0.0765, 60 - 3600, 0.2)
+        send(math.nan, 60 - 3600)
+        assert node.state == 'invalid_velocity' and decode(node.last_frame)[1:] == (0, 0)
 
-        publisher.publish(make_cmd(sec=1, linear_x=-0.0765))
-        spin_until(node, lambda: decode(node.last_frame)[1:] == (-500, -500))
-
-        # Wrong frame_id or NaN velocity clears motion on the next timer tick.
-        publisher.publish(make_cmd(frame_id='map', linear_x=0.0765))
-        spin_until(
-            node,
-            lambda: node.state == 'invalid_frame' and decode(node.last_frame)[1:] == (0, 0),
-        )
-
-        publisher.publish(make_cmd(linear_x=0.0765))
-        spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
-        publisher.publish(make_cmd(linear_x=math.nan))
-        spin_until(
-            node,
-            lambda: node.state == 'invalid_velocity' and decode(node.last_frame)[1:] == (0, 0),
-        )
-
-        # Re-drive, then stop publishing and verify the 500 ms arrival timeout.
-        publisher.publish(make_cmd(linear_x=0.0765))
-        spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
+        # Silence still stops the wheels after 500 ms, as before.
+        assert forward in send(0.0765, 60 - 3600, 0.2)
         spin_until(
             node,
             lambda: node.state == 'command_timeout' and decode(node.last_frame)[1:] == (0, 0),
@@ -133,6 +167,8 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         pub_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', pub_qos)
         spin_until(node, lambda: publisher.get_subscription_count() > 0)
+        publisher.publish(make_cmd(linear_x=0.0))
+        spin_until(node, lambda: node.last_command_ns is not None)
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: read_frames()[-1][1:] == (500, 500))
 
@@ -167,6 +203,68 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         if master2 is not None:
             os.close(master2)
         os.close(slave2)
+
+
+def test_reconnects_and_needs_a_centred_stick(tmp_path):
+    """Start with no Teensy, find it, lose it and find it again, with the stick held."""
+    port = tmp_path / 'teensy'
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false', '-p', f'serial_port:={port}'])
+    node = DriveBridge()
+    teensy = []
+
+    def plug_in():
+        master, slave = pty.openpty()
+        os.set_blocking(master, False)
+        port.symlink_to(os.ttyname(slave))
+        teensy[:] = [master, slave]
+
+    def unplug():
+        port.unlink()
+        for descriptor in teensy:
+            os.close(descriptor)
+        teensy.clear()
+
+    def hold(linear_x, seconds):
+        """Publish at 20 Hz. Return the wheel targets that reach the Teensy."""
+        received = b''
+        for _ in range(round(seconds * 20)):
+            publisher.publish(make_cmd(linear_x=linear_x))
+            end = time.monotonic() + 0.05
+            while time.monotonic() < end:
+                rclpy.spin_once(node, timeout_sec=0.01)
+            if teensy:
+                try:
+                    received += os.read(teensy[0], 4096)
+                except BlockingIOError:
+                    pass
+        return [decode(received[i:i + FRAME_SIZE])[1:]
+                for i in range(0, len(received) - FRAME_SIZE + 1, FRAME_SIZE)]
+
+    try:
+        publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        spin_until(node, lambda: node.fault is not None)
+        spin_until(node, lambda: publisher.get_subscription_count() > 0)
+
+        for _ in range(2):
+            plug_in()
+            spin_until(node, lambda: node.armed)
+            held = hold(0.0765, 0.7)
+            assert held and set(held) == {(0, 0)}
+            assert set(hold(0.0, 0.2)) == {(0, 0)}
+            assert hold(0.0765, 0.3)[-1] == (500, 500)
+
+            unplug()
+            spin_until(node, lambda: node.fault is not None)
+            assert node.target == (0, 0)
+            assert node.timed_out
+            hold(0.0, 0.2)  # centring the stick now does not count
+            hold(0.0765, 0.2)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        for descriptor in teensy:
+            os.close(descriptor)
 
 
 def test_restart_sequence_stays_ahead():
@@ -236,10 +334,11 @@ def test_xml_launch_ctrl_c():
         deadline = time.monotonic() + 10.0
         while 'state=startup_zero_sent' not in output and time.monotonic() < deadline:
             if selector.select(timeout=0.1):
-                line = process.stdout.readline()
-                if not line:
+                # readline() can hold back a second line where select() cannot see it.
+                text = os.read(process.stdout.fileno(), 4096).decode()
+                if not text:
                     break
-                output += line
+                output += text
         assert 'dry_run=True' in output, output
         assert 'state=startup_zero_sent' in output, output
 
@@ -267,6 +366,8 @@ def test_post_timeout_zero_latch_and_drive_status():
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', pub_qos)
         spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
 
+        publisher.publish(make_cmd(linear_x=0.0))
+        spin_until(node, lambda: node.last_command_ns is not None)
         # Drive, then let the 500 ms watchdog fire and latch timed_out.
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
@@ -312,6 +413,51 @@ def test_post_timeout_zero_latch_and_drive_status():
             seen_states.add((kv['watchdog_state'], entry.level))
         assert ('timed_out', DiagnosticStatus.WARN) in seen_states
         assert ('armed', DiagnosticStatus.OK) in seen_states
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+def test_status_says_why_the_rover_is_not_moving():
+    """Publish one plain sentence for each reason."""
+    rclpy.init()
+    node = DriveBridge()
+    messages = []
+    try:
+        node.create_subscription(
+            DiagnosticArray, '/drive/status',
+            lambda array: messages.append((array.status[0].level, array.status[0].message)), 10)
+        publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
+
+        def expect(level, sentence, **command):
+            """Send one command at 20 Hz, if there is one, until the status matches."""
+            messages.clear()
+            deadline = time.monotonic() + 2.0
+            while (level, f'Dry run, no Teensy: {sentence}') not in messages:
+                assert time.monotonic() < deadline, messages
+                if command:
+                    publisher.publish(make_cmd(**command))
+                rclpy.spin_once(node, timeout_sec=0.05)
+
+        ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
+        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'Centre the sticks to start', linear_x=0.0765)
+        expect(ok, 'Ready', linear_x=0.0)
+        expect(ok, 'Sending drive commands', linear_x=0.0765)
+        expect(warn, 'Commands must use the base_link frame', linear_x=0.0765, frame_id='map')
+        expect(warn, 'Commands contain an invalid speed', linear_x=math.nan)
+        expect(ok, 'Ready', linear_x=0.0)
+        expect(warn, 'No commands: hold LB, or check the link')
+
+        node.fault = 'unplugged'
+        assert node.explain() == (
+            DiagnosticStatus.ERROR, 'Cannot reach the Teensy: check its USB cable')
+        node.fault = None
+        node.watchdog.received_ns = time.monotonic_ns()
+        node.watchdog.late_ns = 400_000_000
+        assert node.explain() == (warn, 'Commands arrive 400 ms late')
     finally:
         node.close()
         node.destroy_node()

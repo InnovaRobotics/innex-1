@@ -7,6 +7,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
+from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
 from innex_drive_bridge.protocol import encode, MAX_WHEEL_RAD_S, wheel_targets
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
@@ -17,9 +18,9 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.signals import SignalHandlerOptions
 import serial
 
-COMMAND_TIMEOUT_NS = 500_000_000
+REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
-STATUS_RATE_HZ = 2.0
+STATUS_RATE_HZ = 5.0
 WRITE_TIMEOUT_S = 0.01
 
 
@@ -27,12 +28,12 @@ class DriveBridge(Node):
     """Convert fresh /cmd_vel commands into 18-byte Teensy frames at a steady rate."""
 
     def __init__(self):
-        """Validate parameters and open the serial port unless running in dry-run mode."""
+        """Validate parameters. The first timer tick opens the serial port."""
         super().__init__('drive_bridge')
 
         read_only = ParameterDescriptor(read_only=True)
         self.dry_run = self.declare_parameter('dry_run', True, read_only).value
-        serial_port = self.declare_parameter('serial_port', '', read_only).value
+        self.serial_port = self.declare_parameter('serial_port', '', read_only).value
         rate = self.declare_parameter('send_rate_hz', 50.0, read_only).value
         self.radius = self.declare_parameter('wheel_radius_m', 0.153, read_only).value
         self.track = self.declare_parameter('track_width_m', 0.675, read_only).value
@@ -49,34 +50,19 @@ class DriveBridge(Node):
 
         wheel_targets(0.0, 0.0, self.radius, self.track, self.max_wheel_rad_s)
 
-        self.port = None
         if not self.dry_run:
             if self.get_parameter('use_sim_time').value:
                 raise ValueError('Serial mode cannot use simulation time')
 
-            if not serial_port:
+            if not self.serial_port:
                 raise ValueError('serial_port is required when dry_run is false')
 
-            self.port = serial.Serial(
-                port=serial_port,
-                timeout=0,
-                write_timeout=WRITE_TIMEOUT_S,
-                exclusive=True,
-            )
-            try:
-                self.port.reset_input_buffer()
-                self.port.reset_output_buffer()
-            except (OSError, termios.error) as exc:
-                self.port.close()
-                raise serial.SerialException(str(exc)) from exc
-
+        self.port = None
+        self.next_open_ns = 0
         self.sequence = (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
         self.last_seq = None
-        self.target = (0, 0)
-        self.deadline_ns = 0
-        self.last_command_ns = None
+        self.watchdog = CommandWatchdog()
         self.armed = False
-        self.timed_out = False
         self.fault = None
         self.last_frame = None
         self.state = 'waiting_for_startup_zero'
@@ -102,6 +88,21 @@ class DriveBridge(Node):
         self.publish_status()
         self.get_logger().info(f'Drive bridge started; dry_run={self.dry_run}; watchdog=500 ms')
 
+    @property
+    def target(self):
+        """Return the (left, right) wheel target in mrad/s."""
+        return self.watchdog.command
+
+    @property
+    def timed_out(self):
+        """Return whether motion is off until a zero command arrives."""
+        return self.watchdog.needs_zero
+
+    @property
+    def last_command_ns(self):
+        """Return when the newest command arrived, or None."""
+        return self.watchdog.received_ns
+
     def watchdog_state(self):
         """Return the compact watchdog health state for /drive/status."""
         if self.fault is not None:
@@ -112,6 +113,26 @@ class DriveBridge(Node):
             return 'timed_out'
         return 'armed'
 
+    def explain(self):
+        """Return a severity and one plain sentence on why the wheels can or cannot move."""
+        if self.fault is not None:
+            return DiagnosticStatus.ERROR, 'Cannot reach the Teensy: check its USB cable'
+        if self.state == 'invalid_frame':
+            return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
+        if self.state == 'invalid_velocity':
+            return DiagnosticStatus.WARN, 'Commands contain an invalid speed'
+        if not self.timed_out:
+            moving = self.target != STOP
+            return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
+
+        received_ns = self.last_command_ns
+        if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
+            return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
+        if self.watchdog.late_ns > LATE_NS:
+            late_ms = round(self.watchdog.late_ns / 1_000_000)
+            return DiagnosticStatus.WARN, f'Commands arrive {late_ms} ms late'
+        return DiagnosticStatus.WARN, 'Centre the sticks to start'
+
     def publish_status(self):
         """Publish compact bridge health as a DiagnosticArray on /drive/status."""
         state = self.watchdog_state()
@@ -120,13 +141,9 @@ class DriveBridge(Node):
         status = DiagnosticStatus()
         status.name = 'drive_bridge'
         status.hardware_id = 'teensy_drive'
-        if state == 'serial_fault':
-            status.level = DiagnosticStatus.ERROR
-        elif state in ('startup_zero', 'timed_out'):
-            status.level = DiagnosticStatus.WARN
-        else:
-            status.level = DiagnosticStatus.OK
-        status.message = self.state
+        status.level, status.message = self.explain()
+        if self.dry_run:
+            status.message = f'Dry run, no Teensy: {status.message}'
 
         if self.last_command_ns is None:
             command_age_s = 'none'
@@ -153,7 +170,7 @@ class DriveBridge(Node):
             self.publish_status()
 
     def on_command(self, message):
-        """Store the newest wheel target and reset the 500 ms arrival deadline."""
+        """Convert a command to wheel targets and pass it to the watchdog."""
         if not self.armed or self.fault is not None:
             return
 
@@ -171,49 +188,31 @@ class DriveBridge(Node):
             self._stop('invalid_velocity')
             return
 
-        now_ns = time.monotonic_ns()
-        is_zero = twist.linear.x == 0.0 and twist.angular.z == 0.0
-        if self.timed_out:
-            if not is_zero:
-                self.target = (0, 0)
-                self.deadline_ns = 0
-                return
-            self.timed_out = False
-
-        self.last_command_ns = now_ns
-        self.target = target
-        self.deadline_ns = 0 if is_zero else now_ns + COMMAND_TIMEOUT_NS
-        self.state = 'active'
+        stamp = message.header.stamp
+        self.watchdog.receive(
+            target, stamp.sec * 1_000_000_000 + stamp.nanosec, time.monotonic_ns())
+        if not self.timed_out:
+            self.state = 'active'
         self._publish_status_if_changed()
 
     def on_timer(self):
-        """Send the active wheel target, or zero on startup and after 500 ms of silence."""
-        if self.fault is not None:
-            return
-
+        """Send the wheel target, which is zero whenever the watchdog has stopped the wheels."""
         now_ns = time.monotonic_ns()
-        if not self.armed:
-            target = (0, 0)
-        elif self.timed_out:
-            target = (0, 0)
-        elif self.deadline_ns and now_ns >= self.deadline_ns:
-            self.timed_out = True
-            self._stop('command_timeout')
+        if not self.dry_run and self.port is None:
+            if now_ns < self.next_open_ns or not self._open_port():
+                return
+
+        moving = self.target != STOP
+        self.watchdog.expire(now_ns)
+        if moving and self.target == STOP:
+            self.state = 'command_timeout'
             self.get_logger().warning(
-                'No /cmd_vel for 0.5 s; stopping wheels until a zero command re-arms.')
-            target = (0, 0)
-        else:
-            target = self.target
+                'No /cmd_vel on time for 0.5 s. Stopped until a zero command arrives.')
 
         try:
-            self._write_frame(*target)
+            self._write_frame(*self.target)
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
-            self.fault = str(exc)
-            self.armed = False
-            self._stop('serial_fault')
-            self._discard_and_close_port()
-            self._publish_status_if_changed()
-            self.get_logger().error(f'Serial fault latched; restart after check: {self.fault}')
+            self._serial_fault(str(exc))
             return
 
         if not self.armed:
@@ -222,9 +221,9 @@ class DriveBridge(Node):
 
         self._publish_status_if_changed()
 
-        report = (target, self.state)
+        report = (self.target, self.state)
         if report != self.last_report:
-            self.get_logger().info(f'Targets mrad/s={target}; state={self.state}')
+            self.get_logger().info(f'Targets mrad/s={self.target}; state={self.state}')
             self.last_report = report
 
     def close(self):
@@ -250,9 +249,39 @@ class DriveBridge(Node):
                     pass
 
     def _stop(self, reason):
-        self.target = (0, 0)
-        self.deadline_ns = 0
+        self.watchdog.command = STOP
         self.state = reason
+
+    def _open_port(self):
+        """Try to open the port. Return whether it is open."""
+        try:
+            self.port = serial.Serial(
+                port=self.serial_port,
+                timeout=0,
+                write_timeout=WRITE_TIMEOUT_S,
+                exclusive=True,
+            )
+            self.port.reset_output_buffer()
+        except (OSError, termios.error, serial.SerialException) as exc:
+            self._serial_fault(str(exc))
+            return False
+
+        self.fault = None
+        self.state = 'waiting_for_startup_zero'
+        self.get_logger().info(f'Opened {self.serial_port}')
+        return True
+
+    def _serial_fault(self, reason):
+        """Stop, close the port and try again in 0.5 s. Motion then needs a zero command."""
+        if reason != self.fault:
+            self.get_logger().error(f'Cannot reach the Teensy, trying every 0.5 s: {reason}')
+        self.fault = reason
+        self.armed = False
+        self._stop('serial_fault')
+        self.watchdog.needs_zero = True
+        self._discard_and_close_port()
+        self.next_open_ns = time.monotonic_ns() + REOPEN_NS
+        self._publish_status_if_changed()
 
     def _write_frame(self, left_mrad_s, right_mrad_s):
         seq = self.sequence
@@ -281,6 +310,7 @@ class DriveBridge(Node):
                 self.port.close()
             except OSError:
                 pass
+            self.port = None
 
 
 def main(args=None):
