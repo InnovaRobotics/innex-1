@@ -4,6 +4,8 @@
 
 namespace drive {
 constexpr uint32_t kTimeoutMs = 250;
+// After this long with no accepted frame, a bridge that restarted may number from anywhere.
+constexpr uint32_t kForgetSequenceMs = 1000;
 constexpr size_t kFrameSize = 18;
 // Prototype limit only, NOT a measured rover speed limit.
 constexpr int32_t kPrototypeLimitMrad = 1000;

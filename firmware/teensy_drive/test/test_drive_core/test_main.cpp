@@ -96,6 +96,17 @@ void test_disconnect_retains_sequence() {
     TEST_ASSERT_FALSE(send(c, 1, 0, 0, 10));
     TEST_ASSERT_TRUE(send(c, 102, 0, 0, 11));
 }
+void test_restarted_bridge_accepted_after_silence() {
+    // The bridge numbers its frames from the Jetson's uptime, so a reboot makes them small again.
+    Core c; send(c, 5000000, 0, 0, 0); send(c, 5000001, 300, 300, 10);
+    TEST_ASSERT_FALSE(send(c, 100, 0, 0, 1009));
+    TEST_ASSERT_FALSE(send(c, 101, 300, 300, 1010));
+    TEST_ASSERT_FALSE(c.armed());
+    TEST_ASSERT_TRUE(send(c, 102, 0, 0, 1011));
+    TEST_ASSERT_TRUE(send(c, 103, 300, 300, 1012));
+    TEST_ASSERT_FALSE(send(c, 102, 400, 400, 1013));
+    TEST_ASSERT_EQUAL_INT32(300, c.left());
+}
 void test_crc_known_vector() {
     const uint8_t data[] = "123456789";
     TEST_ASSERT_EQUAL_HEX16(0x29b1, drive::crc16(data, 9));
@@ -185,6 +196,7 @@ int main() {
     RUN_TEST(test_split_frame_and_partial_expiry);
     RUN_TEST(test_invalid_range_and_header);
     RUN_TEST(test_disconnect_retains_sequence);
+    RUN_TEST(test_restarted_bridge_accepted_after_silence);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_host_fixture);
     RUN_TEST(test_shared_golden_vectors);

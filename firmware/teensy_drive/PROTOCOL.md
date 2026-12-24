@@ -19,4 +19,5 @@ CRC-16 parameters: polynomial `0x1021`, initial value `0xffff`, no reflection, n
 - Startup and recovery require a valid `(0, 0)` frame before `DriveCore` arms and accepts non-zero targets.
 - If `250` ms (`kTimeoutMs`) pass on `millis()` without a valid frame, both targets drop to `0` and `DriveCore` disarms.
 - Sequence comparison uses `uint32_t(incoming - previous)` and accepts values in `1 .. 2^31 - 1`, ignoring duplicates and out-of-order frames without refreshing the `250` ms timer.
+- After `1000` ms (`kForgetSequenceMs`) with no accepted frame, `DriveCore` forgets the previous sequence number. The bridge numbers frames from the Jetson's uptime, so a Jetson reboot makes them small again. The first frame must still be `(0, 0)`.
 - Any frame with a bad header, bad CRC, or out-of-range target disarms `DriveCore` immediately; partial frames expire after a `250` ms inter-byte gap.

@@ -42,7 +42,7 @@ Simulation models Layer 2 with `cmd_vel_watchdog`, which sits ahead of Gazebo's 
 
 Suppose Wi-Fi stalls for two seconds while the operator steers clear of a boulder, queuing twenty velocity messages in a buffer. Replaying that two-second backlog once the link recovers would drive the rover along outdated commands into the obstacle.
 
-Two mechanisms prevent delayed replay. First, `innex_drive_bridge` (and `cmd_vel_watchdog` in simulation) subscribes to `/cmd_vel` with best-effort QoS and a queue depth of 1, discarding older buffered packets so only the most recent command is processed. Second, the bridge measures command age on the Jetson's local monotonic clock instead of comparing laptop and Jetson wall clocks, avoiding false timeouts when the two computers' clocks differ slightly. On the USB link, `DriveCore` checks the 32-bit sequence number and ignores duplicate or out-of-order frames without resetting its 250 ms watchdog.
+Two mechanisms prevent delayed replay. First, `innex_drive_bridge` (and `cmd_vel_watchdog` in simulation) subscribes to `/cmd_vel` with best-effort QoS and a queue depth of 1, discarding older buffered packets so only the most recent command is processed. Second, the bridge measures command age on the Jetson's local monotonic clock instead of comparing laptop and Jetson wall clocks, avoiding false timeouts when the two computers' clocks differ slightly. On the USB link, `DriveCore` checks the 32-bit sequence number and ignores duplicate or out-of-order frames without resetting its 250 ms watchdog. After one second with no accepted frame it forgets the last number, so a rebooted Jetson can drive again without a Teensy power cycle, starting with a zero command.
 
 ## Skid-steer kinematics
 
