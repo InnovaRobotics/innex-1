@@ -107,7 +107,9 @@ class LidarOdometry:
 
     def add_gyro(self, time, rate):
         """Take a turn rate about the vertical axis, in rad/s."""
-        if self.wheel_pose is not None and time - self.wheels_moved_at > STILL_AFTER:
+        # Silent wheels may be turning, so only a recent reading counts as standing still.
+        if (self.wheel_pose is not None and time - self.wheels_moved_at > STILL_AFTER
+                and time - self.driven.times[-1] < STILL_AFTER):
             # The rover is still, so whatever the gyro reads is its offset.
             self.offset_readings = min(self.offset_readings + 1, OFFSET_READINGS)
             self.gyro_offset += (rate - self.gyro_offset) / self.offset_readings

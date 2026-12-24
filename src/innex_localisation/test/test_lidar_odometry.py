@@ -64,6 +64,16 @@ def test_trusts_the_wheels_where_the_scan_shows_nothing():
     assert distance < 0.02
 
 
+def test_silent_wheels_are_not_taken_for_still_wheels():
+    """The wheel topic drops out in a turn. The gyro must not learn the turn as its own error."""
+    odometry = LidarOdometry(fake_room.MOUNT)
+    for t in np.arange(0, 3, 0.01):
+        odometry.add_gyro(t, 0.8)
+        if t < 1:
+            odometry.add_wheels(t, 0.0, 0.0, 0.8 * t)
+    assert odometry.turned.at(2.99) == pytest.approx(0.8 * 2.99)
+
+
 def test_an_instant_scan_needs_no_point_times():
     odometry = LidarOdometry(fake_room.MOUNT)
     for start in np.arange(0, 1, SCAN_TIME):
