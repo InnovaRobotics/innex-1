@@ -6,7 +6,7 @@ import time
 
 from apriltag_msgs.msg import AprilTagDetection, AprilTagDetectionArray
 from geometry_msgs.msg import TransformStamped
-from innex_localisation.arena_pose_node import ArenaPoseNode, middle
+from innex_localisation.arena_pose_node import ArenaPoseNode, median_pose
 from innex_localisation.lidar_odometry_node import odometry_message, yaw_of
 from nav_msgs.msg import Odometry
 import pytest
@@ -208,8 +208,8 @@ def test_can_publish_map_to_odom():
         arena.close()
 
 
-def test_middle_of_headings_either_side_of_180_degrees():
-    (_, _, yaw), (_, _, spread) = middle(
+def test_median_of_headings_either_side_of_180_degrees():
+    (_, _, yaw), (_, _, spread) = median_pose(
         [(0, 0, math.radians(a)) for a in (178, -178, 179, -179, 180)])
     assert abs(math.degrees(yaw)) % 360 == pytest.approx(180)
     assert math.degrees(math.sqrt(spread)) < 2

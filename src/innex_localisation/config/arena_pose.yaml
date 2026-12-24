@@ -1,14 +1,11 @@
 /**:
   ros__parameters:
     tag_id: 0
-    # The frame apriltag.yaml gives this tag when the front camera sees it.
     tag_frame: beacon_tag_front
 
-    # UNCONFIRMED. The organisers have not published the size of the beacon frame, so nobody knows
-    # yet where on it the tag will go. These values match the simulator and nothing else.
-    # Measure the mounted tag, then change them. Any error here moves every arena position.
-    tag_position: [0.25, 4.38, 0.30]  # m in the map frame, x y z, to the centre of the tag
-    tag_facing: -90.0  # degrees from the map's x axis. The way the printed side looks.
+    # UNCONFIRMED: these match the simulator. Measure the mounted tag, then change them.
+    tag_position: [0.25, 4.38, 0.30]  # metres, to the centre of the tag
+    tag_facing: -90.0  # degrees, the way the printed side looks
 
     # Off until this package also decides who publishes odom -> base_link. In the simulator, Gazebo
     # does, from the wheels, and joining that to our map -> odom would put the rover in the wrong

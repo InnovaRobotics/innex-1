@@ -15,7 +15,7 @@
 
   <node pkg="innex_localisation" exec="lidar_odometry_node" name="lidar_odometry_node"
         if="$(var lidar_odometry)" output="screen">
-    <!-- NumPy must not start a thread for every core. These sums are too small to gain from it. -->
+    <!-- Stop NumPy starting a thread for every core. -->
     <env name="OPENBLAS_NUM_THREADS" value="1" />
     <param name="use_sim_time" value="$(var use_sim_time)" type="bool" />
   </node>

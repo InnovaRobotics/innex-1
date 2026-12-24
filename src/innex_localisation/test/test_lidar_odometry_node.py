@@ -61,9 +61,9 @@ def stamps(node):
 def test_waits_for_the_gyro_to_cover_the_first_scan(node):
     """A first scan that keeps its smear makes a crooked map, and every later scan follows it."""
     send_mount(node)
-    send_cloud(node, 1.0)  # Nothing has come from the gyro yet.
+    send_cloud(node, 1.0)
     send_gyro(node, 1.15, 1.2)
-    send_cloud(node, 1.1)  # The gyro only covers the second half of this scan.
+    send_cloud(node, 1.1)
     assert node.published == []
     send_gyro(node, 1.2, 1.3)
     send_cloud(node, 1.2)
@@ -94,4 +94,4 @@ def test_counts_missed_scans(node):
     send_mount(node)
     for start in (1.0, 1.1, 1.4, 1.6):
         send_cloud(node, start)
-    assert node.missed == 3
+    assert node.missed_scans == 3

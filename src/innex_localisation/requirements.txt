@@ -1,2 +1,2 @@
-# The LiDAR matcher, MIT licence. rosdep and apt only have its C++ library, not its Python module.
+# rosdep and apt only have the C++ library.
 small_gicp==1.0.1

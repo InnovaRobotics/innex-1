@@ -1,8 +1,4 @@
-"""
-Publish /lidar/odom from the Ouster's clouds, its gyro and the wheels.
-
-The maths is in lidar_odometry.py. This file turns ROS messages into numbers and back.
-"""
+"""Publish the rover's movement from the LiDAR, its gyro and the wheels."""
 
 import math
 import time
@@ -22,33 +18,32 @@ from sensor_msgs_py.point_cloud2 import read_points
 from std_msgs.msg import Float64
 from tf2_ros import Buffer, TransformException, TransformListener
 
-WARN_EVERY = 5.0  # s between repeats of the same warning
-VARIANCE = (2.5e-4, 2.5e-4, 1.5e-4)  # of x, y and yaw: 1.6 cm, 1.6 cm and 0.7 degrees, squared
+WARNING_INTERVAL = 5.0
+POSE_VARIANCE = (2.5e-4, 2.5e-4, 1.5e-4)  # x, y and yaw: 1.6 cm, 1.6 cm and 0.7 degrees
 
 
 class LidarOdometryNode(Node):
 
     def __init__(self):
         super().__init__('lidar_odometry_node')
-        self.odometry = None  # made when the first cloud says which frame it is in
-        self.last_start = None
-        self.missed = 0
+        self.odometry = None
+        self.last_scan_start = None
+        self.missed_scans = 0
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
         self.odom_pub = self.create_publisher(Odometry, '/lidar/odom', 10)
-        self.ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)  # time spent on a scan
-        # The Ouster driver sends best effort, so a reliable subscriber would receive nothing.
+        self.ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)
         self.create_subscription(Imu, '/ouster/imu', self.on_gyro, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/wheel/odom', self.on_wheels, 10)
         self.create_subscription(
             PointCloud2, '/ouster/points', self.on_cloud, qos_profile_sensor_data)
 
     def warn(self, text):
-        self.get_logger().warning(text, throttle_duration_sec=WARN_EVERY)
+        self.get_logger().warning(text, throttle_duration_sec=WARNING_INTERVAL)
 
     def on_gyro(self, msg):
-        if self.odometry:  # The Ouster is mounted level, so its z axis is the rover's.
+        if self.odometry:
             self.odometry.add_gyro(seconds(msg.header.stamp), msg.angular_velocity.z)
 
     def on_wheels(self, msg):
@@ -59,33 +54,19 @@ class LidarOdometryNode(Node):
 
     def on_cloud(self, msg):
         began = time.perf_counter()
-        if self.odometry is None:
-            # Use the frame the cloud names. The driver uses os_lidar and the simulator os_sensor.
-            try:
-                mount = self.tf_buffer.lookup_transform(
-                    'base_link', msg.header.frame_id, Time())
-            except TransformException as error:
-                self.warn(f'Waiting for the LiDAR mount transform: {error}')
-                return
-            self.tf_listener.unregister()  # The mount never moves, so stop reading /tf.
-            self.odometry = LidarOdometry(matrix(mount.transform))
-
+        if self.odometry is None and not self.find_lidar_mount(msg.header.frame_id):
+            return
         start = seconds(msg.header.stamp)
-        if self.last_start is not None and start - self.last_start > 1.5 * SCAN_TIME:
-            self.missed += round((start - self.last_start) / SCAN_TIME) - 1
-            self.warn(f'{self.missed} LiDAR scans missed so far. '
-                      'Did the driver start after "source scripts/env.sh"?')
-        self.last_start = start
+        self.count_missed_scans(start)
 
-        # The first scan starts the map, and every later scan is matched to it. So its smear must
-        # be undone, and that needs the gyro for the whole scan.
-        if self.odometry.last_time is None and not self.odometry.turned.covers(start):
+        # A smeared first scan would bend the whole map, so wait until the gyro can undo it.
+        if self.odometry.last_scan_time is None and not self.odometry.gyro_turn.covers(start):
             self.warn('Waiting for the gyro before starting the map.')
             return
 
         points = read_points(msg)
         xyz = structured_to_unstructured(points[['x', 'y', 'z']])
-        # The driver times each point, in nanoseconds after the stamp. The simulator does not.
+        # Only the real driver times each point, in nanoseconds after the stamp.
         point_times = points['t'] * 1e-9 if 't' in points.dtype.names else None
         pose = self.odometry.add_scan(start, xyz, point_times)
         if pose is None:
@@ -94,19 +75,37 @@ class LidarOdometryNode(Node):
 
         stamp = Time.from_msg(msg.header.stamp)
         if point_times is not None:
-            stamp += Duration(seconds=SCAN_TIME)  # The pose is for the end of the scan.
+            stamp += Duration(seconds=SCAN_TIME)
         self.odom_pub.publish(odometry_message(stamp, *pose))
         self.ms_pub.publish(Float64(data=(time.perf_counter() - began) * 1e3))
 
+    def find_lidar_mount(self, lidar_frame):
+        """Start the odometry once the LiDAR's place on the rover is known."""
+        try:
+            mount = self.tf_buffer.lookup_transform('base_link', lidar_frame, Time())
+        except TransformException as error:
+            self.warn(f'Waiting for the LiDAR mount transform: {error}')
+            return False
+        self.tf_listener.unregister()  # The mount never moves, so stop reading /tf.
+        self.odometry = LidarOdometry(matrix(mount.transform))
+        return True
 
-def odometry_message(stamp, x, y, yaw, frame='odom', variance=VARIANCE):
+    def count_missed_scans(self, start):
+        if self.last_scan_start is not None and start - self.last_scan_start > 1.5 * SCAN_TIME:
+            self.missed_scans += round((start - self.last_scan_start) / SCAN_TIME) - 1
+            self.warn(f'{self.missed_scans} LiDAR scans missed so far. '
+                      'Did the driver start after "source scripts/env.sh"?')
+        self.last_scan_start = start
+
+
+def odometry_message(stamp, x, y, yaw, frame='odom', variance=POSE_VARIANCE):
     msg = Odometry()
     msg.header.stamp = stamp.to_msg()
     msg.header.frame_id, msg.child_frame_id = frame, 'base_link'
     msg.pose.pose.position.x, msg.pose.pose.position.y = float(x), float(y)
     msg.pose.pose.orientation.z = math.sin(yaw / 2)
     msg.pose.pose.orientation.w = math.cos(yaw / 2)
-    # In the order x, y, z, roll, pitch, yaw. Height, roll and pitch are not measured.
+    # x, y, z, roll, pitch and yaw. A huge variance marks the three we do not measure.
     msg.pose.covariance = np.diag([*variance[:2], 1e6, 1e6, 1e6, variance[2]]).ravel()
     return msg
 

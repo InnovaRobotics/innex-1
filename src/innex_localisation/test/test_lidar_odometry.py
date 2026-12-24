@@ -15,7 +15,7 @@ def worst_error(rover_at, wheels_at=None, seconds=3.0, **room):
     reading, distance, heading = 0, 0.0, 0.0
     for start in np.arange(0, seconds, SCAN_TIME):
         end = start + SCAN_TIME
-        while reading * 0.01 <= end:  # the gyro and wheels at 100 Hz
+        while reading * 0.01 <= end:
             t = reading * 0.01
             odometry.add_gyro(t, (rover_at(t + 1e-4)[2] - rover_at(t - 1e-4)[2]) / 2e-4)
             odometry.add_wheels(t, *wheels_at(t))
@@ -33,7 +33,7 @@ def still(t):
 
 def test_follows_a_curved_drive():
     def curve(t):
-        t = max(0.0, t - 0.2)  # start at rest
+        t = max(0.0, t - 0.2)
         return 0.4 * math.sin(t), 0.2 * (1 - math.cos(t)), 0.7 * t
 
     distance, heading = worst_error(curve)
@@ -43,7 +43,6 @@ def test_follows_a_curved_drive():
 
 def test_undoes_the_smear_of_a_spin():
     """A spin at 46 degrees a second turns the rover 4.6 degrees during one scan."""
-    # The pose is relative to the end of the first scan, so take that turn off the truth.
     distance, heading = worst_error(lambda t: (0.0, 0.0, 0.8 * (t - SCAN_TIME)))
     assert distance < 0.005
     assert heading < 0.2
@@ -71,7 +70,7 @@ def test_silent_wheels_are_not_taken_for_still_wheels():
         odometry.add_gyro(t, 0.8)
         if t < 1:
             odometry.add_wheels(t, 0.0, 0.0, 0.8 * t)
-    assert odometry.turned.at(2.99) == pytest.approx(0.8 * 2.99)
+    assert odometry.gyro_turn.at(2.99) == pytest.approx(0.8 * 2.99)
 
 
 def test_an_instant_scan_needs_no_point_times():
@@ -80,7 +79,7 @@ def test_an_instant_scan_needs_no_point_times():
         rover = (0.4 * start, 0.0, 0.0)
         odometry.add_gyro(start, 0.0)
         odometry.add_wheels(start, *rover)
-        points, _ = fake_room.scan(lambda t, rover=rover: rover, start)  # an instant scan
+        points, _ = fake_room.scan(lambda t, rover=rover: rover, start)
         assert odometry.add_scan(start, points) == pytest.approx(rover, abs=0.01)
 
 
@@ -103,4 +102,4 @@ def test_skips_a_scan_with_nothing_to_match():
     points, times = fake_room.scan(still, 0.0)
     assert odometry.add_scan(0.0, np.full_like(points, np.nan), times) is None
     assert odometry.add_scan(0.1, points, times) is not None
-    assert odometry.add_scan(0.1, points, times) is None  # the same scan again
+    assert odometry.add_scan(0.1, points, times) is None
