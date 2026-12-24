@@ -26,6 +26,8 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
 
 Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels. It needs motor power on its sense pin for one second and then a zero command before it moves.
 
+Release the enable button before you start or restart the bridge. The bridge sends its own zero command when it starts, so if the stick is held, the wheels turn at once.
+
 ## Parameters
 
 The defaults live in `config/drive_bridge.yaml`. All parameters are read-only once the node starts.
