@@ -7,7 +7,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
-from innex_drive_bridge.command_watchdog import CommandWatchdog, STOP
+from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
 from innex_drive_bridge.protocol import encode, MAX_WHEEL_RAD_S, wheel_targets
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
@@ -20,7 +20,7 @@ import serial
 
 REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
-STATUS_RATE_HZ = 2.0
+STATUS_RATE_HZ = 5.0
 WRITE_TIMEOUT_S = 0.01
 
 
@@ -113,6 +113,26 @@ class DriveBridge(Node):
             return 'timed_out'
         return 'armed'
 
+    def explain(self):
+        """Return a severity and one plain sentence on why the wheels can or cannot move."""
+        if self.fault is not None:
+            return DiagnosticStatus.ERROR, f'Cannot reach the Teensy over USB: {self.fault}'
+        if self.state == 'invalid_frame':
+            return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
+        if self.state == 'invalid_velocity':
+            return DiagnosticStatus.WARN, 'Commands contain an invalid speed'
+        if not self.timed_out:
+            moving = self.target != STOP
+            return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
+
+        received_ns = self.last_command_ns
+        if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
+            return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
+        if self.watchdog.late_ns > LATE_NS:
+            late_ms = round(self.watchdog.late_ns / 1_000_000)
+            return DiagnosticStatus.WARN, f'Commands arrive {late_ms} ms late'
+        return DiagnosticStatus.WARN, 'Centre the sticks to start'
+
     def publish_status(self):
         """Publish compact bridge health as a DiagnosticArray on /drive/status."""
         state = self.watchdog_state()
@@ -121,13 +141,9 @@ class DriveBridge(Node):
         status = DiagnosticStatus()
         status.name = 'drive_bridge'
         status.hardware_id = 'teensy_drive'
-        if state == 'serial_fault':
-            status.level = DiagnosticStatus.ERROR
-        elif state in ('startup_zero', 'timed_out'):
-            status.level = DiagnosticStatus.WARN
-        else:
-            status.level = DiagnosticStatus.OK
-        status.message = self.state
+        status.level, status.message = self.explain()
+        if self.dry_run:
+            status.message = f'Dry run, no Teensy: {status.message}'
 
         if self.last_command_ns is None:
             command_age_s = 'none'

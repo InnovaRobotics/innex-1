@@ -414,3 +414,48 @@ def test_post_timeout_zero_latch_and_drive_status():
         node.close()
         node.destroy_node()
         rclpy.shutdown()
+
+
+def test_status_says_why_the_rover_is_not_moving():
+    """Publish one plain sentence for each reason."""
+    rclpy.init()
+    node = DriveBridge()
+    messages = []
+    try:
+        node.create_subscription(
+            DiagnosticArray, '/drive/status',
+            lambda array: messages.append((array.status[0].level, array.status[0].message)), 10)
+        publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
+
+        def expect(level, sentence, **command):
+            """Send one command at 20 Hz, if there is one, until the status matches."""
+            messages.clear()
+            deadline = time.monotonic() + 2.0
+            while (level, f'Dry run, no Teensy: {sentence}') not in messages:
+                assert time.monotonic() < deadline, messages
+                if command:
+                    publisher.publish(make_cmd(**command))
+                rclpy.spin_once(node, timeout_sec=0.05)
+
+        ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
+        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'Centre the sticks to start', linear_x=0.0765)
+        expect(ok, 'Ready', linear_x=0.0)
+        expect(ok, 'Sending drive commands', linear_x=0.0765)
+        expect(warn, 'Commands must use the base_link frame', linear_x=0.0765, frame_id='map')
+        expect(warn, 'Commands contain an invalid speed', linear_x=math.nan)
+        expect(ok, 'Ready', linear_x=0.0)
+        expect(warn, 'No commands: hold LB, or check the link')
+
+        node.fault = 'unplugged'
+        assert node.explain() == (
+            DiagnosticStatus.ERROR, 'Cannot reach the Teensy over USB: unplugged')
+        node.fault = None
+        node.watchdog.received_ns = time.monotonic_ns()
+        node.watchdog.late_ns = 400_000_000
+        assert node.explain() == (warn, 'Commands arrive 400 ms late')
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
