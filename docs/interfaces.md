@@ -5,7 +5,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
 | Chunk 1 | Teleop mux, drive bridge (`DR` v1 -> v2), mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` (`DR` v1), `teensy_drive`, `innex_ladder`, `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and `DR` v2 planned |
-| Chunk 2 | Ouster IMU/LiDAR, `kiss_icp`, `apriltag_ros`, dual EKF | [Localisation](system/localisation.md) | `innex_localisation` (`apriltag_ros` + `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros`, `kiss_icp`, `beacon_pose_node`, and dual EKF configs planned |
+| Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch, `odom -> base_link` and `/odometry/local` still open |
 | Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
 
@@ -28,9 +28,9 @@ flowchart LR
         subgraph c2["Chunk 2: Localisation"]
             ouster["ouster_ros<br/>(512x10, IMU|PCL)"]
             oak["OAK-D camera nodes<br/>(H.264 + RGB + depth)"]
-            tag["apriltag_ros +<br/>beacon_pose_node"]
-            kiss["kiss_icp"]
-            ekfs["ekf_local + ekf_global<br/>(map -> odom -> base_link)"]
+            tag["apriltag_ros"]
+            lidar["lidar_odometry_node"]
+            arena["arena_pose_node"]
         end
         subgraph c3["Chunk 3: Perception"]
             haz["hazard_detector<br/>(boulders, craters, walls)"]
@@ -51,23 +51,22 @@ flowchart LR
     ui -->|"/mission/start"| miss
     mux -->|"/cmd_vel, /mechanism_cmd"| bridge
     bridge <-->|"USB serial v2 (50 Hz, CRC-16)"| core
-    bridge -->|"/wheel/odom"| ekfs
+    bridge -->|"/wheel/odom"| lidar
     bridge -->|"/mechanism_state"| mech
-    ouster -->|"/ouster/imu"| ekfs
-    ouster -->|"/ouster/points"| kiss
+    ouster -->|"/ouster/points, /ouster/imu"| lidar
     ouster -->|"/ouster/points, /ouster/imu"| haz
-    kiss -->|"/lidar/odom"| ekfs
+    lidar -->|"/lidar/odom"| arena
     oak -->|"5 Hz RGB"| tag
-    tag -->|"/localisation/beacon_pose"| ekfs
+    tag -->|"detections, /tf"| arena
     oak -->|"10 Hz depth"| haz
-    ekfs -->|"TF + /odometry/*"| nav
+    arena -->|"/odometry/global"| nav
     haz -->|"/perception/*"| nav
     nav -->|"/cmd_vel/nav"| mux
     miss -->|"/navigate_to_pose"| nav
     miss -->|"/excavate, /dump"| mech
     mech -->|"/cmd_vel/excavate, /mechanism_cmd/auto"| mux
     oak -->|"H.264 video"| fb
-    ekfs -->|"/odometry/global, /tf"| fb
+    arena -->|"/odometry/global"| fb
     nav -->|"1 Hz costmap"| fb
     miss -->|"/mission/stage"| fb
     fb -->|"WebSocket (Wi-Fi)"| fox
@@ -121,7 +120,7 @@ flowchart LR
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 2 Hz plus state transitions: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
 | `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Limit switches, `teensy_armed`, `estop_latched`, optional ladder position and chain stall flag |
-| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | Local EKF (Chunk 2) | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; `publish_tf: false` once EKF runs |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF once another node owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
 
 ### Custom types (`innex_interfaces`)
@@ -246,7 +245,7 @@ Firmware hardware rules:
 
 ### Simulation parity (`innex_sim`)
 
-- Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf` (`true` for teleop-only tests and `false` whenever `ekf_local` runs). `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
+- Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf` (set it to `false` as soon as another node publishes `odom -> base_link`). `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
 - `ladder_lift_joint`, `dump_bed_joint`, and `dump_door_joint` use Gazebo Harmonic's `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` holding stowed `0.0` at spawn). Bridge their `/model/innex_1/joint/*/0/cmd_pos` topics via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`) when adding `sim_mechanism_bridge`.
 - Run `sim_mechanism_bridge` with the same 500 ms steady-clock watchdog as `cmd_vel_watchdog`: integrate active `/mechanism_cmd` into bounded joint position targets, hold position on zero or timeout, and publish `/mechanism_state` from `/joint_states`.
 
@@ -269,45 +268,45 @@ Mechanical and Electrical sign-offs in the following table lock the physical bou
 
 ## Chunk 2: Localisation
 
-Localisation combines wheel forward speed, the Ouster 6-axis gyroscope, LiDAR odometry and AprilTag beacon fixes into the REP 105 transform chain (`map -> odom -> base_link`). It uses three Ubuntu 24.04 `apt` packages (`ros-jazzy-ouster-ros`, `ros-jazzy-apriltag-ros`, `ros-jazzy-robot-localization`), `PRBonn/kiss-icp` for LiDAR odometry, and one ~80-line custom Python node (`beacon_pose_node`). It adds zero custom types to `innex_interfaces`.
+Localisation turns LiDAR scans, the Ouster's gyro, wheel distance and sightings of the arena tag into the rover's position. It uses two apt packages (`ros-jazzy-ouster-ros`, `ros-jazzy-apriltag-ros`), the [`small_gicp`](https://github.com/koide3/small_gicp) 1.0.1 Python package and two nodes of our own. It adds no custom types to `innex_interfaces`.
 
 ### Architecture and transform ownership
 
 ```mermaid
 flowchart LR
-    wheel["innex_drive_bridge / Gazebo"] -->|"/wheel/odom (vx)"| ekf_l["ekf_local<br/>(world_frame: odom, 2D)"]
-    wheel -->|"/wheel/odom (vx)"| ekf_g["ekf_global<br/>(world_frame: map, 2D)"]
-    imu["ouster_ros / Gazebo IMU"] -->|"/ouster/imu (vyaw, 6-axis)"| ekf_l
-    imu -->|"/ouster/imu (vyaw, 6-axis)"| ekf_g
-    ouster["ouster_ros (512x10)"] -->|"/ouster/points"| kiss["kiss_icp<br/>(kiss/odometry -> /lidar/odom)"]
-    kiss -->|"/lidar/odom (odom1, diff x,y,yaw)"| ekf_l
-    kiss -->|"/lidar/odom (odom1, diff x,y,yaw)"| ekf_g
-
-    oak["OAK-D front & rear<br/>(5 Hz RGB + CameraInfo)"] --> tag["apriltag_ros<br/>(36h11 bundles, per-cam TF)"]
-    tag --> beacon["beacon_pose_node<br/>(consensus /set_pose + cov)"]
-    beacon -->|"/set_pose (once) +<br/>/localisation/beacon_pose"| ekf_g
-
-    ekf_l -->|"TF: odom -> base_link<br/>/odometry/local"| nav["Chunk 4: Nav2 controller"]
-    ekf_g -->|"TF: map -> odom<br/>/odometry/global"| plan["Chunk 4: Nav2 planner & Mission"]
+    wheel["innex_drive_bridge / Gazebo"] -->|"/wheel/odom (distance)"| lidar["lidar_odometry_node"]
+    ouster["ouster_ros (512x10) / Gazebo"] -->|"/ouster/imu (turn rate)"| lidar
+    ouster -->|"/ouster/points"| lidar
+    oak["OAK-D front & rear<br/>(5 Hz RGB + CameraInfo)"] --> tag["apriltag_ros<br/>(36h11, per-cam TF)"]
+    lidar -->|"/lidar/odom"| arena["arena_pose_node"]
+    tag -->|"front detections + TF"| arena
+    arena -->|"/odometry/global"| plan["Chunk 4: Nav2 planner & Mission"]
 ```
 
-- `ekf_local` (`robot_localization` `ekf_node`, `world_frame: odom`, `two_d_mode: true`) is the sole publisher of `odom -> base_link` on `/tf`. It fuses `vx` from `/wheel/odom`, `vyaw` from `/ouster/imu`, and differential `x, y, yaw` deltas from `/lidar/odom` (`odom1_differential: true`), keeping local steering past obstacles smooth and continuous.
-- `ekf_global` (`robot_localization` `ekf_node`, `world_frame: map`, `two_d_mode: true`) is the sole publisher of `map -> odom` on `/tf`. It fuses the same continuous inputs plus `/localisation/beacon_pose` (`pose0`: `x`, `y`, `yaw`), smoothing camera jitter on AprilTag sightings and coasting on local motion whenever the beacon is out of view.
-- `beacon_pose_node` waits for a multi-frame consensus beacon sighting (for example, 3 consecutive frames with `hamming == 0` agreeing within tight pose bounds), calls `ekf_global`'s `/set_pose` service (`robot_localization/srv/SetPose`) once to initialise `(x, y, yaw)` cleanly, and then streams `/localisation/beacon_pose` with `pose0_rejection_threshold` (Mahalanobis distance gate) enabled in `ekf_global`. Seeding the filter through `/set_pose` prevents 180-degree initial yaw EKF linearisation errors when judges place the rover at a random cardinal heading, and downstream readiness checks confirm localisation by inspecting `/odometry/global` covariance.
-- `kiss_icp` remaps its default `kiss/odometry` topic to `/lidar/odom` (and `pointcloud_topic` to `/ouster/points`) with `publish_odom_tf: false`, `max_range: 10.0` and a `0.15` to `0.25 m` voxel size to keep CPU use low on the 25 W Jetson Orin Nano Super. Because `kiss_icp` leaves `Odometry.twist` empty (all zeros), both EKFs must fuse `x`, `y`, and `yaw` with `odom1_differential: true` (so `robot_localization` differentiates consecutive poses into velocities) plus `odom1_pose_rejection_threshold` to reject dust-induced scan-matching jumps while preserving a live wheel-and-gyroscope fallback.
+- `lidar_odometry_node` matches each scan to a map of what the rover has seen since it started. It guesses the movement from the gyro and wheels first, then corrects the guess. It replaces the plan to use `kiss_icp` with two `robot_localization` filters. On simulated laps with sensor faults, KISS-ICP was more than 20 cm or 5 degrees out at some point in 64 of 132 runs, and this in none.
+- `arena_pose_node` works out from the front camera's tag sightings where in the arena LiDAR odometry started. It uses the median of the last 30 sightings, so one bad sighting has no effect. It replaces `beacon_pose_node` and `ekf_global`. The tag's position is a setting and is not confirmed yet.
+- Neither node knows the size of the arena.
+
+Three parts of the Nav2 contract are not met yet:
+
+- Nothing on the rover publishes `odom -> base_link`. In simulation Gazebo does, from the wheels.
+- `arena_pose_node` can publish `map -> odom`, but `publish_tf` is off in `arena_pose.yaml`. Its `odom` is LiDAR odometry's, so joining it to Gazebo's `odom -> base_link` would put the rover in the wrong place.
+- Nothing publishes `/odometry/local`. `/lidar/odom` arrives 10 times a second and its `twist` is zero, so a controller cannot read the rover's speed from it.
 
 ### Topics and frames
 
 | Interface | ROS type | Producer | Consumer | QoS | Notes |
 |---|---|---|---|---|---|
-| `/ouster/imu` | `sensor_msgs/msg/Imu` | `ouster_ros` / Gazebo IMU | `ekf_local`, `ekf_global`, `hazard_detector` | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: os_imu`; 6-axis only (`vyaw` fused in EKF; gravity roll/pitch used for cloud levelling; no magnetometer) |
-| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` / Gazebo `gpu_lidar` | `kiss_icp`, Perception (Chunk 3) | Sensor data (`BEST_EFFORT`, depth 5) | `lidar_mode: 512x10`; `proc_mask: IMU\|PCL` on hardware; never bridged to Foxglove |
+| `/ouster/imu` | `sensor_msgs/msg/Imu` | `ouster_ros` / Gazebo IMU | `lidar_odometry_node`, `hazard_detector` | Sensor data (`BEST_EFFORT`, depth 5) | `frame_id: os_imu`; 6-axis only (turn rate for LiDAR odometry; gravity roll/pitch used for cloud levelling; no magnetometer) |
+| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` / Gazebo `gpu_lidar` | `lidar_odometry_node`, Perception (Chunk 3) | Sensor data (`BEST_EFFORT`, depth 5) | `lidar_mode: 512x10`; `proc_mask: IMU\|PCL` on hardware; about 3 MB a scan, so the sender needs the Fast DDS profile that `scripts/env.sh` loads; the `t` field (nanoseconds after the stamp) is used when present; never bridged to Foxglove |
 | `/oak_front/rgb/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo | `apriltag_ros` | Pub: `RELIABLE`, `KEEP_LAST` depth 1; Sub: `qos_profile: default` (`RELIABLE`) | Stays local on the Jetson (`~5 Hz`, rectified `1280x720` `bgr8`); `RELIABLE` depth 1 avoids Fast DDS 64 kB UDP fragment loss on `2.76 MB` frames and matches Gazebo `ros_gz_bridge` |
-| `/localisation/beacon_pose` | `geometry_msgs/msg/PoseWithCovarianceStamped` | `beacon_pose_node` | `ekf_global` (`pose0`) | `RELIABLE`, `VOLATILE`, depth 5 | `frame_id: map`; streamed after one-shot `/set_pose`; `pose0_rejection_threshold` gates single-frame outliers |
-| `/set_pose` (service) | `robot_localization/srv/SetPose` | `beacon_pose_node` | `ekf_global` | Default service QoS | Called once after multi-frame consensus beacon fix to seed initial `(x, y, yaw)` cleanly |
-| `/lidar/odom` | `nav_msgs/msg/Odometry` | `kiss_icp` (remapped from `kiss/odometry`) | `ekf_local`, `ekf_global` (`odom1`) | `RELIABLE`, `VOLATILE`, depth 1 | `publish_odom_tf: false`; empty `twist`, fused via `odom1_differential: true` (`x, y, yaw`) + `odom1_pose_rejection_threshold` |
-| `/odometry/local` | `nav_msgs/msg/Odometry` | `ekf_local` | Nav2 local controller, diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link` |
-| `/odometry/global` | `nav_msgs/msg/Odometry` | `ekf_global` | Nav2 planner, Mission Executive, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: map`, `child_frame_id: base_link`; covariance reports localisation readiness |
+| `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `apriltag_ros` | `arena_pose_node` | `RELIABLE`, `VOLATILE`, depth 10 | A sighting counts with no corrected bits, a decision margin of at least 40, and a range of 0.4 to 6 m; its position comes from `/tf` with the same stamp |
+| `/lidar/odom` | `nav_msgs/msg/Odometry` | `lidar_odometry_node` | `arena_pose_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; starts at zero where the node starts; stamped at the end of the scan when points carry times; empty `twist`; no TF |
+| `/lidar/odom_ms` | `std_msgs/msg/Float64` | `lidar_odometry_node` | Diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | Milliseconds spent on each scan; must stay well under 100 |
+| `/odometry/local` | `nav_msgs/msg/Odometry` | Not decided | Nav2 local controller, diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; not published yet |
+| `/odometry/global` | `nav_msgs/msg/Odometry` | `arena_pose_node` | Nav2 planner, Mission Executive, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: map`, `child_frame_id: base_link`; one message for each `/lidar/odom`; silent until the tag has been seen three times, and again after LiDAR odometry restarts |
+
+The covariance of `/odometry/global` holds the spread of the last 30 sightings plus the error of LiDAR odometry. It is large when sightings disagree. It does not show how long ago the tag was last seen, and it cannot show an error in `tag_position`. A readiness check that needs a recent sighting must watch `/oak_front/apriltag/detections` as well.
 
 ### Foxglove monitoring (within 4,000 kbps)
 
@@ -322,11 +321,14 @@ flowchart LR
   - Remap `image_rect` to `rgb/image_raw`, `camera_info` to `rgb/camera_info`, and `detections` to `apriltag/detections`.
   - Match `qos_profile` to the camera publisher: use `qos_profile: default` (`RELIABLE`) with our `RELIABLE` depth-1 `innex_video` and Gazebo `ros_gz_bridge` streams (if a `BEST_EFFORT` camera publisher is attached instead, set `qos_profile: sensor_data` so DDS never fails to connect silently).
   - Assign distinct TF child frame names per camera (`beacon_tag_front` and `beacon_tag_rear`, or per-camera bundle names `beacon_bundle_front` and `beacon_bundle_rear`) via `tag.ids` and `tag.frames` (or `tag_bundles.bundle_names`) so simultaneous front and rear sightings never violate TF's single-parent tree rule by both broadcasting `tag36h11:0`.
-  - Adopt a multi-tag `36h11` `tag_bundles` layout on the beacon face to eliminate single-tag planar PnP yaw flipping (AprilTag issue `#71`; Mateos 2020). Note that Ubuntu 24.04 `apt` ships `ros-jazzy-apriltag-ros` `3.4.0`, which predates upstream PR `#60` (`tag_bundles`); enabling `tag_bundles` requires building `christianrauch/apriltag_ros` from source (post-`d1a4fe7`) until a `3.5.0+` Jazzy apt release lands, or fusing multiple individual `36h11` tags inside `beacon_pose_node` while on apt `3.4.0`.
+  - Adopt a multi-tag `36h11` `tag_bundles` layout on the beacon face to eliminate single-tag planar PnP yaw flipping (AprilTag issue `#71`; Mateos 2020). Note that Ubuntu 24.04 `apt` ships `ros-jazzy-apriltag-ros` `3.4.0`, which predates upstream PR `#60` (`tag_bundles`); enabling `tag_bundles` requires building `christianrauch/apriltag_ros` from source (post-`d1a4fe7`) until a `3.5.0+` Jazzy apt release lands, or using several individual `36h11` tags in `arena_pose_node` while on apt `3.4.0`. The node uses one tag today.
 
 ### Open checks for Chunk 2
 
-- Confirm physical beacon mount coordinates and AprilTag edge size (`INX-153`, `INX-159`), and benchmark `ouster_ros` (`512x10`, `proc_mask: IMU|PCL`) + `kiss_icp` + `apriltag_ros` + the single OAK-D pipeline (see Chunk 3) on the real Jetson Orin Nano Super (`INX-195`).
+- Confirm physical beacon mount coordinates and AprilTag edge size (`INX-153`, `INX-159`), then set `tag_position` and `tag_facing` in `src/innex_localisation/config/arena_pose.yaml` and `size` in `apriltag.yaml`. Until then, every arena position is only right in the simulator.
+- Run `ouster_ros` (`512x10`, `proc_mask: IMU|PCL`) + `lidar_odometry_node` + `apriltag_ros` + `arena_pose_node` + the single OAK-D pipeline (see Chunk 3) on the real Jetson Orin Nano Super and record the load (`INX-195`). So far they have run only on recordings from the simulator.
+- Set the Ouster driver's `timestamp_mode` to `TIME_FROM_ROS_TIME`, so that its scans and gyro share a clock with the wheels and cameras. Check the stamps on the rover.
+- Decide who publishes `odom -> base_link` and `/odometry/local`, and how often. See the gaps above.
 
 ## Chunk 3: Perception to costmap
 
@@ -460,19 +462,20 @@ Each pod package launches independently behind a plain boolean argument in `inne
 | Fault | Affected path | Expected degraded behaviour |
 |---|---|---|
 | Front or rear OAK-D drops | Video relay, AprilTag, near-field depth | Remaining camera and Ouster stay live; teleop driving and watchdogs stay active without shutting down bringup |
-| Ouster LiDAR drops | `kiss_icp`, mid-range perception | `ekf_local` and `ekf_global` fall back to wheel speed and IMU yaw rate; `mission_executive` readiness blocks or aborts autonomous legs cleanly |
-| AprilTag unseen across the far end of the pit | `beacon_pose_node` | `ekf_global` coasts on continuous wheel, IMU, and differential `kiss_icp` deltas and re-applies beacon fixes through `pose0_rejection_threshold` on return |
+| Ouster LiDAR drops | `lidar_odometry_node`, mid-range perception | `/lidar/odom` and `/odometry/global` stop. There is no fallback to the wheels, so `mission_executive` must treat a silent topic as lost and abort the leg |
+| AprilTag unseen across the far end of the pit | `arena_pose_node` | LiDAR odometry carries the position. New sightings correct it over about 4 s once the tag is back in view. The covariance does not show how long the tag has been out of view |
+| LiDAR odometry restarts in a run | `arena_pose_node` | It drops its old sightings, and `/odometry/global` stops until the tag has been seen three more times |
 | Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels and latches `timed_out` until an explicit zero `/cmd_vel` re-arms motion; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
 | Wi-Fi drops during hands-free autonomy | Laptop Foxglove and launcher | Autonomy continues onboard the Jetson because Foxglove is read-only and no laptop heartbeat is required during hands-free execution |
 | Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout |
 | Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until `motor_power_ok` returns and an all-zero frame with `rearm_ack` arrives |
 | Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | `/perception/clearing` raytraces temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |
-| High wheel slip or stalled bucket ladder | Drive traction or `/excavate` Action | `kiss_icp` and IMU prevent wheel-only heading drift; `/excavate` monitors `chain_stalled` and `max_duration_s`, retracts clear to `ladder_at_up`, and returns `stalled` or `timeout` |
+| High wheel slip or stalled bucket ladder | Drive traction or `/excavate` Action | LiDAR odometry and the gyro prevent wheel-only heading drift; `/excavate` monitors `chain_stalled` and `max_duration_s`, retracts clear to `ladder_at_up`, and returns `stalled` or `timeout` |
 
 ## Full-stack footprint summary
 
 Across all four chunks, the entire teleop and autonomy stack requires:
 
 - Four small custom files in `innex_interfaces`: `MechanismCommand.msg`, `MechanismState.msg`, `Excavate.action`, `Dump.action`.
-- Five small custom ROS 2 nodes alongside `innex_drive_bridge` and `innex_video`: `command_mux`, `mechanism_actions`, `beacon_pose_node`, `hazard_detector`, `mission_executive` (plus the four-button laptop launcher and `sim_mechanism_bridge` in Gazebo).
-- Standard Ubuntu 24.04 ROS 2 Jazzy packages for everything else (`ouster_ros`, `apriltag_ros`, `robot_localization`, `navigation2`, `nav2_simple_commander`, `foxglove_bridge`, `teleop_twist_joy`, wrapped by `innex_teleop`) plus `PRBonn/kiss-icp`.
+- Six small custom ROS 2 nodes alongside `innex_drive_bridge` and `innex_video`: `command_mux`, `mechanism_actions`, `lidar_odometry_node`, `arena_pose_node`, `hazard_detector`, `mission_executive` (plus the four-button laptop launcher and `sim_mechanism_bridge` in Gazebo).
+- Standard Ubuntu 24.04 ROS 2 Jazzy packages for everything else (`ouster_ros`, `apriltag_ros`, `navigation2`, `nav2_simple_commander`, `foxglove_bridge`, `teleop_twist_joy`, wrapped by `innex_teleop`), plus the `small_gicp` Python package from PyPI.

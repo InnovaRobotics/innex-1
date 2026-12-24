@@ -63,7 +63,7 @@ Emergency stop, a latching red hardware button required by the rules. One push h
 ## EKF
 <!-- subtitle: Extended Kalman filter | aliases: extended Kalman filter, Kalman filter -->
 
-Extended Kalman filter, a state-estimation algorithm that projects motion forward using a curved (non-linear) motion model and incorporates incoming sensor readings weighted by their covariances. See [Localisation](system/localisation.md) and [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
+Extended Kalman filter, a state-estimation algorithm that projects motion forward using a curved (non-linear) motion model and incorporates incoming sensor readings weighted by their covariances. INNEX-1 planned to use two and now uses [LiDAR odometry](system/localisation.md#lidar-odometry) and a median of tag sightings instead. See [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
 
 ## Encoder
 <!-- subtitle: Hall-effect quadrature rotation sensor | aliases: encoders, quadrature encoder, quadrature encoders -->
@@ -123,7 +123,7 @@ Light detection and ranging, a sensor that fires laser pulses and times their re
 ## LiDAR odometry
 <!-- subtitle: Scan-matching motion estimation -->
 
-Estimating rover motion by matching consecutive 3D LiDAR scans against each other (for example via ICP). Because rigid walls do not slip when tyres spin in sand, LiDAR odometry tracks motion across the arena without relying on wheel traction. See [Localisation](system/localisation.md).
+Estimating rover motion by matching each 3D LiDAR scan to earlier ones (for example via ICP). Because rigid walls do not slip when tyres spin in sand, LiDAR odometry tracks motion across the arena without relying on wheel traction. See [Localisation](system/localisation.md).
 
 ## Message
 <!-- subtitle: Typed ROS 2 data structure -->

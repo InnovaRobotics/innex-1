@@ -5,9 +5,6 @@ import { fileURLToPath } from "node:url";
 import {
   renderIcpWallDiagram,
   renderRep105Diagram,
-  renderKalmanMathBlock1,
-  renderKalmanMathBlock2,
-  renderInteractiveKalmanFigure,
   renderPositiveNegativeObstaclesDiagram,
   renderMissionCycleDiagram,
   renderHardwareConnectionsDiagram,
@@ -595,8 +592,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       if (lang === "mermaid") {
         if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("base_link")) {
           htmlParts.push(renderRep105Diagram());
-        } else if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("predict")) {
-          htmlParts.push(renderInteractiveKalmanFigure(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
           htmlParts.push(renderMissionCycleDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md" && content.includes("sabertooth")) {
@@ -609,7 +604,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           htmlParts.push(renderInterfacesSystemDiagram(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("/cmd_vel/teleop")) {
           htmlParts.push(renderInterfacesMuxDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("ekf_local")) {
+        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("lidar_odometry_node")) {
           htmlParts.push(renderInterfacesLocalisationDiagram());
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("hazard_detector")) {
           htmlParts.push(renderInterfacesPerceptionDiagram(resolveImg, getImageDimensions));
@@ -618,16 +613,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
         } else {
           htmlParts.push(renderCodeBlock(content));
         }
-      } else if (
-        currentPage.repoRel === "docs/system/localisation.md" &&
-        content.startsWith("weight = prediction variance")
-      ) {
-        htmlParts.push(renderKalmanMathBlock1());
-      } else if (
-        currentPage.repoRel === "docs/system/localisation.md" &&
-        content.includes("updated position = prediction")
-      ) {
-        htmlParts.push(renderKalmanMathBlock2());
       } else if (
         currentPage.repoRel === "docs/system/perception.md" &&
         content.includes("Boulder") &&
