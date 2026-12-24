@@ -6,6 +6,16 @@
   <arg name="apriltag"
        default="true"
        description="Start front and rear AprilTag detectors." />
+  <arg name="lidar_odometry"
+       default="true"
+       description="Start LiDAR odometry, which publishes /lidar/odom." />
+
+  <node pkg="innex_localisation" exec="lidar_odometry_node" name="lidar_odometry_node"
+        if="$(var lidar_odometry)" output="screen">
+    <!-- NumPy must not start a thread for every core. These sums are too small to gain from it. -->
+    <env name="OPENBLAS_NUM_THREADS" value="1" />
+    <param name="use_sim_time" value="$(var use_sim_time)" type="bool" />
+  </node>
 
   <include file="$(find-pkg-share innex_localisation)/launch/apriltag.launch.xml"
            if="$(var apriltag)">

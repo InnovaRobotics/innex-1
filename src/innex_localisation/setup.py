@@ -20,7 +20,12 @@ setup(
     zip_safe=True,
     maintainer='KJdotIO',
     maintainer_email='98490529+KJdotIO@users.noreply.github.com',
-    description='AprilTag detection and arena localisation configuration for INNEX-1.',
+    description='LiDAR odometry, AprilTag detection and arena localisation for INNEX-1.',
     license='Apache-2.0',
     extras_require={'test': ['pytest']},
+    entry_points={
+        'console_scripts': [
+            'lidar_odometry_node = innex_localisation.lidar_odometry_node:main',
+        ],
+    },
 )
