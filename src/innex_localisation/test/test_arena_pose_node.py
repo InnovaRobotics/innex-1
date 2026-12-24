@@ -75,7 +75,7 @@ class Arena:
         while time.monotonic() < end:
             self.executor.spin_once(timeout_sec=0.01)
 
-    def see_tag(self, t, ahead=TAG_AHEAD, margin=80.0, tag_id=0, hamming=0):
+    def see_tag(self, t, ahead=TAG_AHEAD, margin=80.0, tag_id=0, hamming=0, node_busy=False):
         """Send one camera image's result, in the order apriltag_ros does: detections, then TF."""
         stamp = Time(seconds=t).to_msg()
         tags = AprilTagDetectionArray()
@@ -83,10 +83,13 @@ class Arena:
         tags.detections = [
             AprilTagDetection(id=tag_id, hamming=hamming, decision_margin=margin)]
         self.tags_pub.publish(tags)
-        self.run()
+        if not node_busy:
+            self.run()
         tag = transform(CAMERA, 'beacon_tag_front', t, (0.0, 0.0, ahead))
         tag.transform.rotation.x, tag.transform.rotation.w = 1.0, 0.0  # looking at the camera
         self.tf_pub.publish(TFMessage(transforms=[tag]))
+        if node_busy:
+            time.sleep(0.05)  # Both messages are now waiting when the node next looks.
         self.run()
 
     def move(self, t, x=0.0):
@@ -152,6 +155,17 @@ def test_ignores_a_poor_sighting(arena, poor):
         arena.see_tag(t, **poor)
         arena.move(t)
     assert arena.published == []
+
+
+def test_judges_each_sighting_by_its_own_detection(arena):
+    """When the node is busy, a detection and its transform wait together and can swap places."""
+    for t, margin in ((1.0, 80.0), (1.1, 80.0), (1.2, 10.0)):
+        arena.see_tag(t, margin=margin, node_busy=True)
+        arena.move(t)
+    assert arena.published == []  # The third sighting was poor.
+    arena.see_tag(1.3, node_busy=True)
+    arena.move(1.3)
+    assert place(arena.published[-1]) == ROVER
 
 
 def test_can_publish_map_to_odom():

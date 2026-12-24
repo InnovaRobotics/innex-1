@@ -19,7 +19,6 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time
-from tf2_msgs.msg import TFMessage
 from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformListener
 
 # Which sightings to believe.
@@ -46,42 +45,22 @@ class ArenaPoseNode(Node):
         self.map_from_tag = np.array([
             [-sin, 0, cos, x], [cos, 0, sin, y], [0, 1, 0, z], [0, 0, 0, 1]])
 
-        self.tag_ok = False
         self.odometry = deque(maxlen=KEEP_ODOMETRY)  # time, x, y, yaw without jumps at 180 degrees
-        self.waiting = deque(maxlen=KEEP_SIGHTINGS)  # sightings newer than the latest odometry
+        self.waiting = deque(maxlen=KEEP_SIGHTINGS)  # sightings odometry has not caught up with
         self.map_from_odom = deque(maxlen=KEEP_SIGHTINGS)  # one estimate from each sighting
 
         self.pub = self.create_publisher(Odometry, '/odometry/global', 10)
         self.tf_broadcaster = TransformBroadcaster(self)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
-        self.create_subscription(TFMessage, '/tf', self.on_tf, 50)
         self.create_subscription(
             AprilTagDetectionArray, '/oak_front/apriltag/detections', self.on_tags, 10)
         self.create_subscription(Odometry, '/lidar/odom', self.on_odometry, 50)
 
     def on_tags(self, msg):
-        self.tag_ok = any(
-            tag.id == self.tag_id and tag.hamming == 0 and tag.decision_margin >= MIN_MARGIN
-            for tag in msg.detections)
-
-    def on_tf(self, msg):
-        for tag in msg.transforms:
-            if tag.child_frame_id != self.tag_frame or not self.tag_ok:
-                continue
-            camera_from_tag = matrix(tag.transform)
-            if not NEAREST <= np.linalg.norm(camera_from_tag[:3, 3]) <= FARTHEST:
-                continue
-            try:
-                camera_from_base = matrix(self.tf_buffer.lookup_transform(
-                    tag.header.frame_id, 'base_link', Time()).transform)
-            except TransformException as error:
-                self.get_logger().warning(
-                    f'Waiting for the camera mount transform: {error}', throttle_duration_sec=5.0)
-                continue
-            map_from_base = self.map_from_tag @ np.linalg.inv(camera_from_tag) @ camera_from_base
-            self.waiting.append((seconds(tag.header.stamp), x_y_yaw(map_from_base)))
-        self.use_sightings()
+        if any(tag.id == self.tag_id and tag.hamming == 0 and tag.decision_margin >= MIN_MARGIN
+               for tag in msg.detections):
+            self.waiting.append(msg.header)
 
     def on_odometry(self, msg):
         position = msg.pose.pose.position
@@ -119,14 +98,31 @@ class ArenaPoseNode(Node):
 
     def use_sightings(self):
         """Compare each sighting with where LiDAR odometry had the rover at that moment."""
-        while self.waiting and self.odometry and self.waiting[0][0] <= self.odometry[-1][0]:
-            time, map_from_base = self.waiting.popleft()
-            times, x, y, yaw = np.array(self.odometry).T
+        times, x, y, yaw = np.array(self.odometry).T
+        while self.waiting and seconds(self.waiting[0].stamp) <= times[-1]:
+            time, camera = seconds(self.waiting[0].stamp), self.waiting[0].frame_id
             if time < times[0]:
+                self.waiting.popleft()
                 continue
+            # apriltag_ros sends the tag's position separately, on /tf, with the same stamp.
+            stamp = Time.from_msg(self.waiting[0].stamp)
+            try:
+                tag = self.tf_buffer.lookup_transform(camera, self.tag_frame, stamp).transform
+                tag_from_base = self.tf_buffer.lookup_transform(
+                    self.tag_frame, 'base_link', stamp).transform
+            except TransformException as error:
+                self.get_logger().warning(
+                    f'A tag sighting is waiting for its transform: {error}',
+                    throttle_duration_sec=5.0)
+                return
+            self.waiting.popleft()
+            if not NEAREST <= np.linalg.norm(matrix(tag)[:3, 3]) <= FARTHEST:
+                continue
+            map_from_base = self.map_from_tag @ matrix(tag_from_base)
             odom_from_base = flat_pose(
                 np.interp(time, times, x), np.interp(time, times, y), np.interp(time, times, yaw))
-            self.map_from_odom.append(flat_pose(*map_from_base) @ np.linalg.inv(odom_from_base))
+            self.map_from_odom.append(
+                flat_pose(*x_y_yaw(map_from_base)) @ np.linalg.inv(odom_from_base))
 
 
 def middle(poses):
