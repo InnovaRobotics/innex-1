@@ -11,10 +11,10 @@ teleop_twist_joy_node:
     axis_linear:
       x: 1  # Left stick, up and down
     scale_linear:
-      x: 0.25  # m/s at full stick
+      x: 0.15  # m/s at full stick
     axis_angular:
       yaw: 2  # Right stick, left and right
     scale_angular:
-      yaw: 0.4  # rad/s at full stick
+      yaw: 0.45  # rad/s at full stick
     publish_stamped_twist: true
     frame: base_link

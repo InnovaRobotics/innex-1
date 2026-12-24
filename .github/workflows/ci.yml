@@ -29,10 +29,15 @@ jobs:
         run: |
           "${RUNNER_TEMP}/pio-venv/bin/pytest" -v tests/test_repo_rules.py
 
-      - name: Run Teensy DriveCore native tests
+      - name: Run Teensy native tests
         working-directory: firmware/teensy_drive
         run: |
           "${RUNNER_TEMP}/pio-venv/bin/pio" test -e native
+
+      - name: Compile the Teensy 4.1 firmware
+        working-directory: firmware/teensy_drive
+        run: |
+          "${RUNNER_TEMP}/pio-venv/bin/pio" run -e teensy41
 
   build-and-test:
     name: Build and test

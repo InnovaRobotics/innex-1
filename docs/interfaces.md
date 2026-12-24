@@ -237,11 +237,12 @@ Teensy to Jetson (`ST` v2, 26 bytes):
 
 Firmware hardware rules:
 
-- Drive all three Sabertooth 2x32 boards over one Teensy hardware UART TX in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). Sabertooth 2x32 accepts two Packet Serial command sets on the same UART line:
-  - USB Sabertooth Packet Serial (preferred for 2x32): 10-byte CRC-protected frames with 12-bit motor precision and optional current, voltage and temperature read-back. Set the hardware serial timeout with Command `40` (`Set`), command value `64` (`Timeout` in milliseconds, for example `200` ms, targeting `M*`; `0` falls back to the DEScribe EEPROM setting, negative disables).
-  - Legacy Packet Serial (fallback): 4-byte frames with a 7-bit checksum and 8-bit motor precision. Set the hardware serial timeout with Command `14` (`Serial Timeout`) in `100 ms` units (data byte `2` for `200 ms`; `0` disables).
-  - Configure a `200 ms` non-volatile serial timeout in DEScribe EEPROM on every board as a power-on safety net, and resend the active timeout command (`40` or `14`) whenever `motor_power_ok` transitions from `false` to `true`, because runtime Command `14` does not persist across power cycles.
-- Detect motor-bus power loss on the Teensy (`motor_power_ok == false`), latch `estop_latched = true` in `DriveCore`, and refuse non-zero targets after E-stop release until `motor_power_ok` is true and an all-zero frame with `rearm_ack` arrives (see [E-stop](rules.md#e-stop)).
+- Drive all three Sabertooth 2x32 boards from Teensy pin 1 in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). The v1 firmware on `main` already does this:
+  - Every 20 ms it sends six 10-byte packets, one per motor, at 115200 baud. Motor 1 is the left wheel and motor 2 the right wheel on every board. The packets use the CRC form of the [USB Sabertooth Packet Serial protocol](https://www.dimensionengineering.com/datasheets/USBSabertoothPacketSerialReference.pdf), command `40`, with power from `-2047` to `2047`.
+  - It sends zeros while stopped. A Sabertooth that hears nothing for `200 ms` stops its own motors.
+  - Store that `200 ms` serial timeout on every board with DEScribe. A new board has no timeout, and the firmware does not set one. The stored value survives a power cut.
+- In v1, treat motor power as on after pin 9 has been high for 1 s, and as off after 60 ms low. Without motor power the Teensy stays disarmed, and it needs an all-zero frame before it drives again.
+- In v2, on motor-bus power loss (`motor_power_ok == false`), also latch `estop_latched = true` in `DriveCore`, and refuse non-zero targets after E-stop release until `motor_power_ok` is true and an all-zero frame with `rearm_ack` arrives (see [E-stop](rules.md#e-stop)).
 
 ### Simulation parity (`innex_sim`)
 

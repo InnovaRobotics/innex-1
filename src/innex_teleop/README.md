@@ -37,12 +37,12 @@ ros2 run joy joy_enumerate_devices
 
 ## Speed limits
 
-The limits are in `config/joy.yaml`. They are low starting values until the wheel test on blocks (INX-142).
+The limits are in `config/joy.yaml`. They are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels at just under the 1 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
 
 | Parameter | Value | Meaning |
 |---|---|---|
-| `scale_linear.x` | 0.25 | Speed at full stick, in m/s |
-| `scale_angular.yaw` | 0.4 | Turn rate at full stick, in rad/s |
+| `scale_linear.x` | 0.15 | Speed at full stick, in m/s |
+| `scale_angular.yaw` | 0.45 | Turn rate at full stick, in rad/s |
 | `enable_turbo_button` | -1 | No button raises the limits |
 
 Rebuild the workspace after you change the file.
