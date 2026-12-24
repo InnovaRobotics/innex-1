@@ -40,7 +40,7 @@ _innex_env() {
 
   unset ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER
   unset FASTDDS_DEFAULT_PROFILES_FILE
-  # Without this profile, Fast DDS loses LiDAR clouds. The file says why.
+  # Load the 32 MB Fast DDS shared-memory profile so large LiDAR clouds are not dropped.
   export FASTRTPS_DEFAULT_PROFILES_FILE="${INNEX_FASTRTPS_PROFILE:-$root/config/fastdds_large_clouds.xml}"
   export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
   export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST

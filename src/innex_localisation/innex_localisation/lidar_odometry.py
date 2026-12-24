@@ -1,15 +1,15 @@
-"""LiDAR odometry maths, without ROS: match each scan to a map of what the rover has seen."""
+"""Pure-Python LiDAR odometry: register each scan to a local Gaussian voxel map."""
 
 import math
 
 import numpy as np
 import small_gicp
 
-# Metres, seconds and radians throughout. Poses are 4 x 4 matrices.
+# Units: metres, seconds, radians. Poses are 4x4 matrices.
 SCAN_TIME = 0.1
 
-MIN_HEIGHT = 0.14  # above the ground, to skip small bumps
-MAX_HEIGHT = 0.8  # to skip people looking over the walls
+MIN_HEIGHT = 0.14  # filter ground clutter
+MAX_HEIGHT = 0.8  # ignore returns above arena walls
 MIN_RANGE = 0.8
 MAX_RANGE = 10.0
 ROVER_BACK, ROVER_FRONT = -0.62, 0.72
@@ -19,24 +19,24 @@ MIN_POINTS = 100
 THREADS = 1
 POINT_SPACING = 0.1
 NEIGHBOURS = 10
-PATCH_SIZE = 0.3
-PATCH_LIFETIME = 36000  # scans, which is an hour
+VOXEL_SIZE = 0.3
+VOXEL_LIFETIME = 36000  # scans (~1 hour at 10 Hz)
 MAX_ITERATIONS = 20
-CONVERGED = 1e-4
-UNMATCHED_POINT_COST = 5.6  # the same as a point 15 cm off a flat patch
+STEP_TOLERANCE = 1e-4
+UNMATCHED_POINT_COST = 5.6  # equivalent to a 15 cm residual on a planar voxel
 
-# How far the guess can drift from the truth in one second (one standard deviation).
+# Prior drift rate (1-sigma per second) for the motion prediction.
 SPEED_UNCERTAINTY = 0.2
 TURN_UNCERTAINTY = math.radians(2.0)
-MIN_SLIDE = 0.01
+MIN_SLIP = 0.01
 
 STILL_AFTER = 0.5
 MIN_WHEEL_CHANGE = 1e-4
 MAX_BIAS_READINGS = 200
 
 
-class RunningTotal:
-    """A total that grows over time, such as distance driven, and can be read at any moment."""
+class TimeSeries:
+    """Cumulative signal over time (e.g. yaw or distance) with linear interpolation."""
 
     def __init__(self):
         self.times, self.totals = [], []
@@ -55,39 +55,39 @@ class RunningTotal:
     def covers(self, time):
         return bool(self.times) and self.times[0] <= time
 
-    def forget_before(self, time):
-        """Drop old readings, but keep the last one before this time."""
+    def trim_before(self, time):
+        """Drop samples before time, keeping the last one at or before it for interpolation."""
         old = max(0, int(np.searchsorted(self.times, time)) - 1)
         del self.times[:old], self.totals[:old]
 
 
 class LidarOdometry:
-    """Track the rover's position from where it was at the first scan."""
+    """Estimate the rover pose relative to the first accepted LiDAR scan."""
 
     def __init__(self, base_from_lidar):
         self.lidar_rotation = base_from_lidar[:3, :3].astype(np.float32)
         self.lidar_position = base_from_lidar[:3, 3].astype(np.float32)
-        self.map = small_gicp.GaussianVoxelMap(PATCH_SIZE)
-        self.map.set_lru(horizon=PATCH_LIFETIME, clear_cycle=100)
+        self.map = small_gicp.GaussianVoxelMap(VOXEL_SIZE)
+        self.map.set_lru(horizon=VOXEL_LIFETIME, clear_cycle=100)
 
-        self.gyro_turn = RunningTotal()
+        self.gyro_turn = TimeSeries()
         self.gyro_rate = None
         self.gyro_bias = 0.0
         self.bias_readings = 0
 
-        self.wheel_distance = RunningTotal()
+        self.wheel_distance = TimeSeries()
         self.wheel_pose = None
         self.wheels_moved_at = 0.0
 
         self.pose = np.eye(4)
         self.last_scan_time = None
-        self.step = np.eye(4)  # movement between the last two scans
+        self.step = np.eye(4)  # relative motion over the previous scan interval
         self.step_time = SCAN_TIME
-        self.wheel_step = np.zeros(3)  # the part of the step that the wheels reported
-        self.slide_speed = np.zeros(3)  # the part that they missed
+        self.wheel_step = np.zeros(3)  # wheel-reported translation delta
+        self.slip_velocity = np.zeros(3)  # velocity the wheels missed
 
     def add_gyro(self, time, rate):
-        """Add a turn rate about the vertical axis."""
+        """Integrate a yaw-rate measurement (rad/s)."""
         if self.is_still(time):
             self.bias_readings = min(self.bias_readings + 1, MAX_BIAS_READINGS)
             self.gyro_bias += (rate - self.gyro_bias) / self.bias_readings
@@ -101,13 +101,13 @@ class LidarOdometry:
         self.gyro_rate = rate
 
     def is_still(self, time):
-        """Return whether the wheels say the rover has stopped. Silent wheels do not count."""
+        """Return True when recent wheel odometry shows the rover is stationary."""
         return (self.wheel_pose is not None
                 and time - self.wheels_moved_at > STILL_AFTER
                 and time - self.wheel_distance.times[-1] < STILL_AFTER)
 
     def add_wheels(self, time, x, y, yaw):
-        """Add a wheel odometry pose. Only the distance driven forwards is used."""
+        """Record a wheel odometry pose, integrating only signed forward travel."""
         distance = 0.0
         if self.wheel_pose is None:
             self.wheels_moved_at = time
@@ -124,47 +124,47 @@ class LidarOdometry:
 
     def add_scan(self, start, points, point_times=None):
         """
-        Match one scan and return the rover's x, y and yaw, or None if the scan was no use.
+        Register one scan and return (x, y, yaw), or None if rejected.
 
-        points is N x 3, float32, in the LiDAR's frame. point_times is in seconds after start.
-        The pose is for the end of the scan, or for its start if there are no point times.
+        points is Nx3 float32 in the LiDAR frame. point_times are offsets in seconds from start.
+        Returns the pose at scan end when point_times is given, otherwise at scan start.
         """
         now = start if point_times is None else start + SCAN_TIME
         if self.last_scan_time is not None and now <= self.last_scan_time:
             return None
-        points, kept = self.keep_walls_and_boulders(points)
+        points, kept = self.filter_points(points)
         if len(points) < MIN_POINTS:
             return None
 
         is_first_scan = self.last_scan_time is None
         if not is_first_scan:
-            self.guess_step(now)
+            self.predict_step(now)
         self.last_scan_time = now
         if point_times is not None:
             time_to_end = (point_times[kept] - SCAN_TIME).astype(np.float32)
-            points = self.undo_smear(points, time_to_end)
+            points = self.deskew(points, time_to_end)
         cloud, _ = small_gicp.preprocess_points(
             points.astype(np.float64), POINT_SPACING, NEIGHBOURS, THREADS)
 
         if not is_first_scan:
-            new_pose = self.find_pose(cloud)
+            new_pose = self.estimate_pose(cloud)
             self.step = np.linalg.inv(self.pose) @ new_pose
             self.pose = new_pose
             if self.wheel_distance.times:
-                self.slide_speed = (self.step[:3, 3] - self.wheel_step) / self.step_time
+                self.slip_velocity = (self.step[:3, 3] - self.wheel_step) / self.step_time
         self.map.insert(cloud, self.pose)
-        self.gyro_turn.forget_before(now - 2 * SCAN_TIME)
-        self.wheel_distance.forget_before(now - 2 * SCAN_TIME)
-        return x_y_yaw(self.pose)
+        self.gyro_turn.trim_before(now - 2 * SCAN_TIME)
+        self.wheel_distance.trim_before(now - 2 * SCAN_TIME)
+        return pose_to_xy_yaw(self.pose)
 
     def speed(self):
-        """Return the forward, sideways and turning speed over the last step."""
-        x, y, yaw = x_y_yaw(self.step)
+        """Return (vx, vy, wz) in the rover frame over the last scan interval."""
+        x, y, yaw = pose_to_xy_yaw(self.step)
         return x / self.step_time, y / self.step_time, yaw / self.step_time
 
-    def keep_walls_and_boulders(self, points):
-        """Return the useful points in the rover's frame, and their indices."""
-        # Points with no return are NaN or infinite, and fail these comparisons.
+    def filter_points(self, points):
+        """Filter points by height, range, and rover box; return base_link points and indices."""
+        # Invalid returns (NaN/Inf) evaluate False in range/height comparisons.
         with np.errstate(invalid='ignore'):
             height = points @ self.lidar_rotation[2] + self.lidar_position[2]
         kept = np.flatnonzero((height > MIN_HEIGHT) & (height < MAX_HEIGHT))
@@ -178,21 +178,21 @@ class LidarOdometry:
                     & (np.abs(y) < ROVER_HALF_WIDTH) & (z < ROVER_TOP))
         return points[~on_rover], kept[~on_rover]
 
-    def guess_step(self, now):
-        """Guess the movement since the last scan: turn from the gyro, distance from the wheels."""
+    def predict_step(self, now):
+        """Predict the scan-to-scan delta using gyro yaw and wheel travel."""
         step_time = now - self.last_scan_time
-        self.step[:3, 3] *= step_time / self.step_time  # used if the wheels are silent
+        self.step[:3, 3] *= step_time / self.step_time  # fallback when wheels are unavailable
         self.step_time = step_time
         if self.wheel_distance.covers(self.last_scan_time):
             self.wheel_step[0] = self.wheel_distance.between(self.last_scan_time, now)
             self.step[:3, 3] = self.wheel_step
         if self.gyro_turn.covers(self.last_scan_time):
             turn = self.gyro_turn.between(self.last_scan_time, now)
-            self.step[:3, :3] = flat_pose(0, 0, turn)[:3, :3]
+            self.step[:3, :3] = xy_yaw_to_pose(0, 0, turn)[:3, :3]
 
-    def undo_smear(self, points, time_to_end):
-        """Move each point to where it would have been seen at the end of the scan."""
-        # Looking up the turn at 33 moments and sharing them is much faster than once per point.
+    def deskew(self, points, time_to_end):
+        """Transform points to the scan-end frame using gyro yaw and last linear velocity."""
+        # Sample yaw at 33 timestamps and interpolate (faster than per-point lookup).
         moments = np.linspace(-SCAN_TIME, 0, 33)
         turns = np.zeros(33)
         if self.gyro_turn.times:
@@ -204,53 +204,52 @@ class LidarOdometry:
         return np.stack([cos * x - sin * y + speed_x * time_to_end,
                          sin * x + cos * y + speed_y * time_to_end, z], 1)
 
-    def find_pose(self, cloud):
-        """Match the scan. If the rover was sliding, also try a guess where it keeps sliding."""
-        cost, pose = self.match(cloud, self.pose @ self.step)
-        slide = self.slide_speed * self.step_time
-        if np.linalg.norm(slide) > MIN_SLIDE:
-            sliding_step = self.step.copy()
-            sliding_step[:3, 3] += slide
-            sliding_cost, sliding_pose = self.match(cloud, self.pose @ sliding_step)
-            if sliding_cost < cost:
-                return sliding_pose
+    def estimate_pose(self, cloud):
+        """Align the scan to the map, also testing a slip-compensated prior when slipping."""
+        cost, pose = self.align(cloud, self.pose @ self.step)
+        slip = self.slip_velocity * self.step_time
+        if np.linalg.norm(slip) > MIN_SLIP:
+            slipping_step = self.step.copy()
+            slipping_step[:3, 3] += slip
+            slipping_cost, slipping_pose = self.align(cloud, self.pose @ slipping_step)
+            if slipping_cost < cost:
+                return slipping_pose
         return pose
 
-    def match(self, cloud, guess):
+    def align(self, cloud, guess):
         """
-        Move the scan from the guess until it fits the map. Return the cost and the pose.
+        Align the scan to the map from guess, allowing only x, y and yaw to change.
 
-        Only x, y and yaw can change. Moving away from the guess adds to the cost, so a poor scan
-        cannot move the rover further than it could have driven.
+        Returns (cost, pose). Moving away from guess adds a penalty based on the motion prior.
         """
         uncertainty = np.array([TURN_UNCERTAINTY, SPEED_UNCERTAINTY, SPEED_UNCERTAINTY])
         guess_weight = np.diag(1 / (uncertainty * self.step_time)**2)
         guess_inverse = np.linalg.inv(guess)
         pose = guess
         for _ in range(MAX_ITERATIONS):
-            # small_gicp solves for roll, pitch, yaw, x, y and z. We take its equations (H and b)
-            # and solve only the middle three.
+            # small_gicp emits the 6-DoF Hessian H and gradient b ordered [rx, ry, rz, tx, ty, tz];
+            # solve only the planar (yaw, x, y) block.
             fit = small_gicp.align(
                 self.map, cloud, pose, num_threads=THREADS, max_iterations=1)
-            x, y, yaw = x_y_yaw(guess_inverse @ pose)
+            x, y, yaw = pose_to_xy_yaw(guess_inverse @ pose)
             from_guess = np.array([yaw, x, y])
             turn, x, y = np.linalg.solve(
                 fit.H[2:5, 2:5] + guess_weight, -fit.b[2:5] - guess_weight @ from_guess)
-            pose = pose @ flat_pose(x, y, turn)
-            if max(abs(turn), abs(x), abs(y)) < CONVERGED:
+            pose = pose @ xy_yaw_to_pose(x, y, turn)
+            if max(abs(turn), abs(x), abs(y)) < STEP_TOLERANCE:
                 break
         unmatched_points = cloud.size() - fit.num_inliers
         cost = (fit.error + from_guess @ guess_weight @ from_guess / 2
                 + UNMATCHED_POINT_COST * unmatched_points)
-        return cost, flat_pose(*x_y_yaw(pose))
+        return cost, xy_yaw_to_pose(*pose_to_xy_yaw(pose))
 
 
-def flat_pose(x, y, yaw):
-    """Make a 4 x 4 pose on level ground."""
+def xy_yaw_to_pose(x, y, yaw):
+    """Build a 4x4 planar pose matrix."""
     cos, sin = math.cos(yaw), math.sin(yaw)
     return np.array([[cos, -sin, 0, x], [sin, cos, 0, y], [0, 0, 1, 0], [0, 0, 0, 1]])
 
 
-def x_y_yaw(pose):
-    """Return the x, y and yaw of a 4 x 4 pose."""
+def pose_to_xy_yaw(pose):
+    """Extract (x, y, yaw) from a 4x4 pose matrix."""
     return pose[0, 3], pose[1, 3], math.atan2(pose[1, 0], pose[0, 0])

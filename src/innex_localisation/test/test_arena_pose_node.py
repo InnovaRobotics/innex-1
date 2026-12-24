@@ -7,7 +7,7 @@ import time
 from apriltag_msgs.msg import AprilTagDetection, AprilTagDetectionArray
 from geometry_msgs.msg import TransformStamped
 from innex_localisation.arena_pose_node import ArenaPoseNode, median_pose
-from innex_localisation.lidar_odometry_node import odometry_message, yaw_of
+from innex_localisation.lidar_odometry_node import odometry_message, quat_to_yaw
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
@@ -62,7 +62,7 @@ class Arena:
         return (self.tf_pub.get_subscription_count() > 1  # the helper listens to /tf as well
                 and self.tags_pub.get_subscription_count()
                 and self.odom_pub.get_subscription_count()
-                and self.node.pub.get_subscription_count()
+                and self.node.global_odom_pub.get_subscription_count()
                 and self.node.tf_buffer.can_transform('base_link', CAMERA, Time()))
 
     def close(self):
@@ -119,7 +119,7 @@ def transform(parent, child, t, position):
 
 def place(msg):
     position = msg.pose.pose.position
-    return position.x, position.y, yaw_of(msg.pose.pose.orientation) % (2 * math.pi)
+    return position.x, position.y, quat_to_yaw(msg.pose.pose.orientation) % (2 * math.pi)
 
 
 def test_publishes_the_arena_position_after_three_sightings(arena):
@@ -198,7 +198,7 @@ def test_publishes_map_to_odom(arena):
     assert (tf.header.frame_id, tf.child_frame_id) == ('map', 'odom')
     # Odometry started at x = 3 facing back along x, and has driven 0.4 m since.
     assert (tf.transform.translation.x, tf.transform.translation.y) == pytest.approx((3, 2))
-    assert abs(yaw_of(tf.transform.rotation)) == pytest.approx(math.pi)
+    assert abs(quat_to_yaw(tf.transform.rotation)) == pytest.approx(math.pi)
 
 
 def test_median_of_headings_either_side_of_180_degrees():

@@ -46,7 +46,7 @@ ros2 launch innex_localisation apriltag.launch.xml use_sim_time:=true
 
 ## Change the matching safely
 
-The numbers at the top of `lidar_odometry.py` were tuned on 12 simulated laps and checked once on 12 that were kept back, each with 11 sets of sensor faults. The tests here show that each protection works, but they do not measure accuracy on a full lap. Change a number only after comparing it on recorded laps.
+The parameters at the top of `lidar_odometry.py` were tuned on 12 simulated laps and validated on 12 held-out laps, each with 11 sets of sensor faults. The unit tests here verify individual safeguards, not full-lap accuracy. Only change a parameter after comparing it on recorded laps.
 
 ## Offline MCAP replay
 

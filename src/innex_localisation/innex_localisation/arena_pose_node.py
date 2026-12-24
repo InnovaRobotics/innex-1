@@ -1,12 +1,13 @@
-"""Publish the rover's place in the arena, from LiDAR odometry and sightings of an AprilTag."""
+"""Publish arena pose (/odometry/global and map->odom TF) from LiDAR odometry and AprilTags."""
 
 from collections import deque
 import math
 
 from apriltag_msgs.msg import AprilTagDetectionArray
-from innex_localisation.lidar_odometry import flat_pose, x_y_yaw
+from innex_localisation.lidar_odometry import pose_to_xy_yaw, xy_yaw_to_pose
 from innex_localisation.lidar_odometry_node import (
-    matrix, odometry_message, POSE_VARIANCE, seconds, transform_message, yaw_of)
+    odometry_message, POSE_VARIANCE, quat_to_yaw, seconds, transform_message,
+    transform_to_matrix)
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -31,17 +32,17 @@ class ArenaPoseNode(Node):
         x, y, z = self.get_parameter('tag_position').value
         facing = math.radians(self.get_parameter('tag_facing').value)
 
-        # The tag's z axis points out of its printed side, and its y axis points up.
+        # AprilTag frame: +z points out of the tag face, +y points up.
         cos, sin = math.cos(facing), math.sin(facing)
         self.map_from_tag = np.array([
             [-sin, 0, cos, x], [cos, 0, sin, y], [0, 1, 0, z], [0, 0, 0, 1]])
 
-        self.odometry = deque(maxlen=MAX_ODOMETRY_POSES)  # time, x, y and yaw
+        self.odom_history = deque(maxlen=MAX_ODOMETRY_POSES)  # (time, x, y, yaw)
         self.new_sightings = deque(maxlen=MAX_SIGHTINGS)
-        self.map_from_odom = deque(maxlen=MAX_SIGHTINGS)  # one estimate from each sighting
+        self.map_from_odom_samples = deque(maxlen=MAX_SIGHTINGS)  # one estimate per sighting
         self.last_sequence_number = 0
 
-        self.pub = self.create_publisher(Odometry, '/odometry/global', 10)
+        self.global_odom_pub = self.create_publisher(Odometry, '/odometry/global', 10)
         self.tf_broadcaster = TransformBroadcaster(self)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -55,41 +56,40 @@ class ArenaPoseNode(Node):
             self.new_sightings.append(msg.header)
 
     def on_odometry(self, msg, info):
-        # ROS numbers each publisher's messages from 1, so the count only drops after a restart.
+        # Fast DDS numbers each publisher's messages from 1; a drop indicates a publisher restart.
         sequence_number = info['publication_sequence_number']
         if sequence_number <= self.last_sequence_number:
             self.get_logger().warning('LiDAR odometry restarted. Waiting to see the tag again.')
-            self.odometry.clear()
-            self.map_from_odom.clear()
+            self.odom_history.clear()
+            self.map_from_odom_samples.clear()
         self.last_sequence_number = sequence_number
 
         position = msg.pose.pose.position
-        yaw = yaw_of(msg.pose.pose.orientation)
-        if self.odometry:
-            last_yaw = self.odometry[-1][3]
+        yaw = quat_to_yaw(msg.pose.pose.orientation)
+        if self.odom_history:
+            last_yaw = self.odom_history[-1][3]
             yaw = last_yaw + math.remainder(yaw - last_yaw, 2 * math.pi)
-        self.odometry.append((seconds(msg.header.stamp), position.x, position.y, yaw))
-        self.use_sightings()
-        if len(self.map_from_odom) < MIN_SIGHTINGS:
+        self.odom_history.append((seconds(msg.header.stamp), position.x, position.y, yaw))
+        self.process_sightings()
+        if len(self.map_from_odom_samples) < MIN_SIGHTINGS:
             return
 
-        # Compare where each sighting puts the rover now, not where it puts the start of the run.
-        # Far from the start, a small heading error there would move the rover a long way.
-        odom_from_base = flat_pose(position.x, position.y, yaw)
-        pose, variance = median_pose(
-            [x_y_yaw(map_from_odom @ odom_from_base) for map_from_odom in self.map_from_odom])
+        # Compare estimates at the current pose so small heading errors do not grow with distance.
+        odom_from_base = xy_yaw_to_pose(position.x, position.y, yaw)
+        pose, variance = median_pose([
+            pose_to_xy_yaw(estimate @ odom_from_base) for estimate in self.map_from_odom_samples])
         stamp = Time.from_msg(msg.header.stamp)
         out = odometry_message(stamp, *pose, frame='map', variance=variance + POSE_VARIANCE)
         out.twist = msg.twist
-        self.pub.publish(out)
+        self.global_odom_pub.publish(out)
 
-        map_from_odom = flat_pose(*pose) @ np.linalg.inv(odom_from_base)
+        map_from_odom = xy_yaw_to_pose(*pose) @ np.linalg.inv(odom_from_base)
         self.tf_broadcaster.sendTransform(
-            transform_message(stamp, 'map', 'odom', *x_y_yaw(map_from_odom)))
+            transform_message(stamp, 'map', 'odom', *pose_to_xy_yaw(map_from_odom)))
 
-    def use_sightings(self):
-        """Work out where odometry started from each new sighting that it has caught up with."""
-        times, x, y, yaw = np.array(self.odometry).T
+    def process_sightings(self):
+        """Consume buffered tag sightings whose timestamps are covered by odom_history."""
+        times, x, y, yaw = np.array(self.odom_history).T
         while self.new_sightings and seconds(self.new_sightings[0].stamp) <= times[-1]:
             sighting = self.new_sightings[0]
             time, stamp = seconds(sighting.stamp), Time.from_msg(sighting.stamp)
@@ -107,18 +107,18 @@ class ArenaPoseNode(Node):
                     throttle_duration_sec=5.0)
                 return
             self.new_sightings.popleft()
-            distance = np.linalg.norm(matrix(tag)[:3, 3])
+            distance = np.linalg.norm(transform_to_matrix(tag)[:3, 3])
             if not MIN_TAG_DISTANCE <= distance <= MAX_TAG_DISTANCE:
                 continue
-            map_from_base = self.map_from_tag @ matrix(tag_from_base)
-            odom_from_base = flat_pose(
+            map_from_base = self.map_from_tag @ transform_to_matrix(tag_from_base)
+            odom_from_base = xy_yaw_to_pose(
                 np.interp(time, times, x), np.interp(time, times, y), np.interp(time, times, yaw))
-            self.map_from_odom.append(
-                flat_pose(*x_y_yaw(map_from_base)) @ np.linalg.inv(odom_from_base))
+            self.map_from_odom_samples.append(
+                xy_yaw_to_pose(*pose_to_xy_yaw(map_from_base)) @ np.linalg.inv(odom_from_base))
 
 
 def median_pose(poses):
-    """Return the median x, y and yaw, and the variance of each."""
+    """Return the median and variance of (x, y, yaw), wrapping yaw around the newest sample."""
     poses = np.array(poses)
     # Measure headings from the newest, so 179 and -179 degrees count as close.
     newest = poses[-1, 2]

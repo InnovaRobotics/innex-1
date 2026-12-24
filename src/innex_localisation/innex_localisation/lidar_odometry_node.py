@@ -1,4 +1,4 @@
-"""Publish the rover's movement from the LiDAR, its gyro and the wheels."""
+"""ROS 2 node for LiDAR odometry using Ouster point clouds, gyro, and wheel odometry."""
 
 import math
 import time
@@ -36,7 +36,7 @@ class LidarOdometryNode(Node):
         self.tf_broadcaster = TransformBroadcaster(self)
 
         self.odom_pub = self.create_publisher(Odometry, '/lidar/odom', 10)
-        self.ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)
+        self.runtime_ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)
         self.create_subscription(Imu, '/ouster/imu', self.on_gyro, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/wheel/odom', self.on_wheels, 10)
         self.create_subscription(
@@ -53,23 +53,23 @@ class LidarOdometryNode(Node):
         if self.odometry:
             position = msg.pose.pose.position
             self.odometry.add_wheels(seconds(msg.header.stamp), position.x, position.y,
-                                     yaw_of(msg.pose.pose.orientation))
+                                     quat_to_yaw(msg.pose.pose.orientation))
 
     def on_cloud(self, msg):
-        began = time.perf_counter()
-        if self.odometry is None and not self.find_lidar_mount(msg.header.frame_id):
+        t0 = time.perf_counter()
+        if self.odometry is None and not self.init_lidar_mount(msg.header.frame_id):
             return
         start = seconds(msg.header.stamp)
         self.count_missed_scans(start)
 
-        # A smeared first scan would bend the whole map, so wait until the gyro can undo it.
+        # Wait for gyro coverage before accepting the first scan so it is deskewed cleanly.
         if self.odometry.last_scan_time is None and not self.odometry.gyro_turn.covers(start):
             self.warn('Waiting for the gyro before starting the map.')
             return
 
         points = read_points(msg)
         xyz = structured_to_unstructured(points[['x', 'y', 'z']])
-        # Only the real driver times each point, in nanoseconds after the stamp.
+        # Only the Ouster driver populates per-point 't' offsets (nanoseconds from header stamp).
         point_times = points['t'] * 1e-9 if 't' in points.dtype.names else None
         pose = self.odometry.add_scan(start, xyz, point_times)
         if pose is None:
@@ -85,17 +85,17 @@ class LidarOdometryNode(Node):
         speed.linear.x, speed.linear.y, speed.angular.z = self.odometry.speed()
         odom.twist.covariance = covariance(SPEED_VARIANCE)
         self.odom_pub.publish(odom)
-        self.ms_pub.publish(Float64(data=(time.perf_counter() - began) * 1e3))
+        self.runtime_ms_pub.publish(Float64(data=(time.perf_counter() - t0) * 1e3))
 
-    def find_lidar_mount(self, lidar_frame):
-        """Start the odometry once the LiDAR's place on the rover is known."""
+    def init_lidar_mount(self, lidar_frame):
+        """Initialise odometry once the static base_link -> LiDAR transform is available."""
         try:
             mount = self.tf_buffer.lookup_transform('base_link', lidar_frame, Time())
         except TransformException as error:
             self.warn(f'Waiting for the LiDAR mount transform: {error}')
             return False
-        self.tf_listener.unregister()  # The mount never moves, so stop reading /tf.
-        self.odometry = LidarOdometry(matrix(mount.transform))
+        self.tf_listener.unregister()  # static mount; stop subscribing to /tf
+        self.odometry = LidarOdometry(transform_to_matrix(mount.transform))
         return True
 
     def count_missed_scans(self, start):
@@ -127,7 +127,7 @@ def transform_message(stamp, parent, child, x, y, yaw):
 
 
 def covariance(variance):
-    """Fill a ROS covariance. A huge value marks height, roll and pitch, which are not measured."""
+    """Build a 6x6 planar covariance matrix; z, roll, and pitch are set to 1e6 (unmeasured)."""
     x, y, yaw = variance
     return np.diag([x, y, 1e6, 1e6, 1e6, yaw]).ravel()
 
@@ -136,13 +136,13 @@ def seconds(stamp):
     return stamp.sec + stamp.nanosec * 1e-9
 
 
-def yaw_of(q):
-    """Return the heading of a quaternion, in radians."""
+def quat_to_yaw(q):
+    """Return the yaw angle (radians) of a quaternion."""
     return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
 
 
-def matrix(transform):
-    """Turn a geometry_msgs Transform into a 4 x 4 matrix."""
+def transform_to_matrix(transform):
+    """Convert a geometry_msgs Transform to a 4x4 matrix."""
     q, t = transform.rotation, transform.translation
     x, y, z, w = q.x, q.y, q.z, q.w
     return np.array([

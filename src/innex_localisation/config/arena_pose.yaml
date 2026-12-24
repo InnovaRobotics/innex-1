@@ -5,4 +5,4 @@
 
     # UNCONFIRMED: these match the simulator. Measure the mounted tag, then change them.
     tag_position: [0.25, 4.38, 0.30]  # metres, to the centre of the tag
-    tag_facing: -90.0  # degrees, the way the printed side looks
+    tag_facing: -90.0  # degrees, direction the tag face points
