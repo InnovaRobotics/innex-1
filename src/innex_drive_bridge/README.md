@@ -24,7 +24,7 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
    ```
 3. Set `dry_run: false` and `serial_port` in `config/drive_bridge.yaml` (or pass `config:=/path/to/bridge.yaml` to `ros2 launch`).
 
-Follow [Rover safety](../../docs/safety.md) before commanding real motors. On `main`, [firmware/teensy_drive](../../firmware/teensy_drive/README.md) uses a dry-run output adapter in `src/main.cpp` and does not drive physical motor pins until the Sabertooth wiring and session protocol are integrated.
+Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels. It needs motor power on its sense pin for one second and then a zero command before it moves.
 
 ## Parameters
 
