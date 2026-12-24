@@ -6,8 +6,3 @@
     # UNCONFIRMED: these match the simulator. Measure the mounted tag, then change them.
     tag_position: [0.25, 4.38, 0.30]  # metres, to the centre of the tag
     tag_facing: -90.0  # degrees, the way the printed side looks
-
-    # Off until this package also decides who publishes odom -> base_link. In the simulator, Gazebo
-    # does, from the wheels, and joining that to our map -> odom would put the rover in the wrong
-    # place.
-    publish_tf: false

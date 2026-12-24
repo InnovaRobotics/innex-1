@@ -2,7 +2,7 @@
 
 import fake_room
 from geometry_msgs.msg import TransformStamped
-from innex_localisation.lidar_odometry_node import LidarOdometryNode, seconds
+from innex_localisation.lidar_odometry_node import LidarOdometryNode, odometry_message, seconds
 import numpy as np
 import pytest
 import rclpy
@@ -18,6 +18,8 @@ def node():
     node = LidarOdometryNode()
     node.published = []
     node.odom_pub.publish = node.published.append
+    node.transforms = []
+    node.tf_broadcaster.sendTransform = node.transforms.append
     yield node
     node.destroy_node()
     rclpy.shutdown()
@@ -38,8 +40,12 @@ def send_gyro(node, start, end):
         node.on_gyro(Imu(header=Header(stamp=Time(seconds=t).to_msg())))
 
 
-def send_cloud(node, start, point_times=True):
-    points, times = fake_room.scan(lambda t: (0.0, 0.0, 0.0), start)
+def stand_still(t):
+    return 0.0, 0.0, 0.0
+
+
+def send_cloud(node, start, point_times=True, rover_at=stand_still):
+    points, times = fake_room.scan(rover_at, start)
     fields = [PointField(name=name, offset=4 * i, datatype=PointField.FLOAT32, count=1)
               for i, name in enumerate('xyz')]
     columns = [('x', 'f4'), ('y', 'f4'), ('z', 'f4')]
@@ -95,3 +101,24 @@ def test_counts_missed_scans(node):
     for start in (1.0, 1.1, 1.4, 1.6):
         send_cloud(node, start)
     assert node.missed_scans == 3
+
+
+def test_publishes_the_movement_and_speed_that_nav2_reads(node):
+    def rover_at(t):
+        return max(0.0, 0.3 * (t - 1.1)), 0.0, 0.0
+
+    send_mount(node)
+    send_cloud(node, 0.9)
+    send_gyro(node, 1.0, 1.4)
+    for t in np.arange(1.0, 1.4, 0.01):
+        node.on_wheels(odometry_message(Time(seconds=t), *rover_at(t)))
+    for start in (1.0, 1.1, 1.2):
+        send_cloud(node, start, rover_at=rover_at)
+    odom, transform = node.published[-1], node.transforms[-1]
+    assert (transform.header.frame_id, transform.child_frame_id) == ('odom', 'base_link')
+    assert transform.header.stamp == odom.header.stamp
+    assert transform.transform.translation.x == odom.pose.pose.position.x
+    assert odom.pose.pose.position.x == pytest.approx(0.06, abs=0.002)
+    assert odom.twist.twist.linear.x == pytest.approx(0.3, abs=0.02)
+    assert odom.twist.twist.angular.z == pytest.approx(0.0, abs=0.02)
+    assert odom.twist.covariance[0] > 0

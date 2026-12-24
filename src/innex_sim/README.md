@@ -37,7 +37,7 @@ The Gazebo `DiffDrive` system drives all six wheels as a skid steer. It limits t
 
 The wheels have dry friction with no slip compliance, so the rover holds its position on a slope and when it stands still. The friction coefficient is 1 in the rolling direction and 0.5 along the axle. A six-wheel skid steer drags its front and rear wheels sideways to turn, so `DiffDrive` uses a calibrated effective wheel separation (`0.717 m` against the `0.675 m` geometric track) to keep `/wheel/odom` yaw aligned with true heading.
 
-The `/wheel/odom` topic starts at zero where the rover spawns, so it's relative to the spawn pose, not the arena frame. Pass `publish_sim_odom_tf:=false` when another node owns the `odom` to `base_link` transform.
+The `/wheel/odom` topic starts at zero where the rover spawns, so it's relative to the spawn pose, not the arena frame. Pass `publish_sim_odom_tf:=false` when you run `innex_localisation` as well, because `lidar_odometry_node` owns the `odom` to `base_link` transform.
 
 Drive the rover with a game controller (`innex_teleop`), or from a keyboard in a second terminal with `ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -p frame_id:=base_link -p speed:=0.25 -p turn:=0.4`.
 

@@ -3,6 +3,7 @@
 import math
 import time
 
+from geometry_msgs.msg import TransformStamped
 from innex_localisation.lidar_odometry import LidarOdometry, SCAN_TIME
 from nav_msgs.msg import Odometry
 import numpy as np
@@ -16,10 +17,11 @@ from rclpy.time import Time
 from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py.point_cloud2 import read_points
 from std_msgs.msg import Float64
-from tf2_ros import Buffer, TransformException, TransformListener
+from tf2_ros import Buffer, TransformBroadcaster, TransformException, TransformListener
 
 WARNING_INTERVAL = 5.0
 POSE_VARIANCE = (2.5e-4, 2.5e-4, 1.5e-4)  # x, y and yaw: 1.6 cm, 1.6 cm and 0.7 degrees
+SPEED_VARIANCE = (1.7e-4, 1.7e-4, 2.5e-5)  # 1.3 cm/s, 1.3 cm/s and 0.3 degrees/s
 
 
 class LidarOdometryNode(Node):
@@ -32,6 +34,7 @@ class LidarOdometryNode(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
+        self.tf_broadcaster = TransformBroadcaster(self)
         self.odom_pub = self.create_publisher(Odometry, '/lidar/odom', 10)
         self.ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)
         self.create_subscription(Imu, '/ouster/imu', self.on_gyro, qos_profile_sensor_data)
@@ -76,7 +79,12 @@ class LidarOdometryNode(Node):
         stamp = Time.from_msg(msg.header.stamp)
         if point_times is not None:
             stamp += Duration(seconds=SCAN_TIME)
-        self.odom_pub.publish(odometry_message(stamp, *pose))
+        self.tf_broadcaster.sendTransform(transform_message(stamp, 'odom', 'base_link', *pose))
+        odom = odometry_message(stamp, *pose)
+        speed = odom.twist.twist
+        speed.linear.x, speed.linear.y, speed.angular.z = self.odometry.speed()
+        odom.twist.covariance = covariance(SPEED_VARIANCE)
+        self.odom_pub.publish(odom)
         self.ms_pub.publish(Float64(data=(time.perf_counter() - began) * 1e3))
 
     def find_lidar_mount(self, lidar_frame):
@@ -105,9 +113,23 @@ def odometry_message(stamp, x, y, yaw, frame='odom', variance=POSE_VARIANCE):
     msg.pose.pose.position.x, msg.pose.pose.position.y = float(x), float(y)
     msg.pose.pose.orientation.z = math.sin(yaw / 2)
     msg.pose.pose.orientation.w = math.cos(yaw / 2)
-    # x, y, z, roll, pitch and yaw. A huge variance marks the three we do not measure.
-    msg.pose.covariance = np.diag([*variance[:2], 1e6, 1e6, 1e6, variance[2]]).ravel()
+    msg.pose.covariance = covariance(variance)
     return msg
+
+
+def transform_message(stamp, parent, child, x, y, yaw):
+    msg = TransformStamped()
+    msg.header.stamp = stamp.to_msg()
+    msg.header.frame_id, msg.child_frame_id = parent, child
+    msg.transform.translation.x, msg.transform.translation.y = float(x), float(y)
+    msg.transform.rotation.z, msg.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+    return msg
+
+
+def covariance(variance):
+    """Fill a ROS covariance. A huge value marks height, roll and pitch, which are not measured."""
+    x, y, yaw = variance
+    return np.diag([x, y, 1e6, 1e6, 1e6, yaw]).ravel()
 
 
 def seconds(stamp):

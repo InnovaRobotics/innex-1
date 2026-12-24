@@ -4,7 +4,7 @@ Before the rover can steer around a boulder or back up to the berm, its software
 
 [Navigation and mission](navigation-and-mission.md) uses the pose to plan and follow routes across the arena, and [Perception](perception.md) uses it to place detected boulders and craters onto the arena floor. To compute the estimate, localisation reads wheel encoder counts from [Teleop and rover control](teleop-and-control.md) alongside IMU data, camera images and LiDAR point clouds from [Sensors](sensors.md).
 
-**Status:** `src/innex_localisation` has LiDAR odometry, tag detection and the arena position, tested on recordings from the simulator. Nobody has run it on the Jetson or the real rover. The Ouster driver's launch file, `odom -> base_link` and `/odometry/local` are still open in [Chunk 2 in Software interfaces](../interfaces.md#chunk-2-localisation).
+**Status:** `src/innex_localisation` has LiDAR odometry, tag detection and the arena position, tested on recordings from the simulator. Nobody has run it on the Jetson or the real rover. The Ouster driver's launch file is still open in [Chunk 2 in Software interfaces](../interfaces.md#chunk-2-localisation).
 
 | Sensor layer | ROS 2 package / node | Topic | Role |
 | --- | --- | --- | --- |
@@ -79,7 +79,20 @@ The transform from `odom` to `base_link` follows continuous motion. It drifts sl
 
 This two-step chain also satisfies a structural requirement in ROS 2's transform library (**TF**): every frame has one parent. If an odometry node and a beacon node both published `map -> base_link` directly, subscribers would receive conflicting transforms. Placing `odom` between them gives each link a single publisher.
 
-INNEX-1 does not publish this whole chain yet. The team has not decided which node owns `odom -> base_link`, so `arena_pose_node` keeps its `map -> odom` switched off. [Software interfaces](../interfaces.md#architecture-and-transform-ownership) lists what is missing.
+On INNEX-1, `lidar_odometry_node` publishes `odom -> base_link` and `arena_pose_node` publishes `map -> odom`. The wheels publish neither.
+
+## How often Nav2 gets a position
+
+The LiDAR turns 10 times a second, so Nav2 gets 10 positions a second. The rover keeps moving between them, so the newest one is always a little behind. On eight simulated laps, at up to 0.38 m/s and 48 degrees a second, and assuming a 30 ms delay, it was typically 0.8 cm behind and 5 cm at worst. During fast spins the heading was up to 6 degrees behind, so turns on the spot need a modest speed limit.
+
+A good position matters more than a fast one. In Gazebo, Nav2's own controller turned the rover 90 degrees and followed a 2.5 m weave at 0.3 m/s, twice with each source:
+
+| Source | Rate | Position error at worst | Distance from the target at the end |
+| --- | --- | --- | --- |
+| `lidar_odometry_node` | 10 Hz | 0.5 cm | 7.5 to 7.6 cm (8 cm was allowed) |
+| Wheel odometry | 50 Hz | 8.3 to 9.3 cm | 13.3 to 16.4 cm |
+
+Nav2 also reads the rover's speed from `/lidar/odom`. With that left blank, the 90 degree turn took 15 seconds instead of 4.
 
 ## Failure modes
 

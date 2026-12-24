@@ -7,8 +7,8 @@ Works out where the rover is. [Localisation](../../docs/system/localisation.md) 
 | File | Job |
 | --- | --- |
 | `innex_localisation/lidar_odometry.py` | The maths: matches LiDAR scans to a map. No ROS. Start here. |
-| `innex_localisation/lidar_odometry_node.py` | Feeds it from ROS and publishes `/lidar/odom`. |
-| `innex_localisation/arena_pose_node.py` | Uses the tag to place the rover in the arena. Publishes `/odometry/global`. |
+| `innex_localisation/lidar_odometry_node.py` | Feeds it from ROS. Publishes `/lidar/odom` and `odom -> base_link`. |
+| `innex_localisation/arena_pose_node.py` | Uses the tag to place the rover in the arena. Publishes `/odometry/global` and `map -> odom`. |
 | `config/arena_pose.yaml` | Which tag, and where it is in the arena. The position is not confirmed. |
 | `config/apriltag.yaml` | Settings for `apriltag_ros`, which finds the tag in the camera images. |
 
@@ -28,7 +28,7 @@ Run `source scripts/env.sh` first, in this terminal and in the one that starts t
 ros2 launch innex_localisation localisation.launch.xml
 ```
 
-Turn parts off with `lidar_odometry:=false`, `arena_pose:=false` or `apriltag:=false`. The rover needs its transforms from `robot_state_publisher`, which the simulator and `rover_bringup.launch.xml` both start. Nothing appears on `/lidar/odom` until the gyro has covered one whole scan, or on `/odometry/global` until the front camera has seen the tag three times.
+Turn parts off with `lidar_odometry:=false`, `arena_pose:=false` or `apriltag:=false`. The rover needs its transforms from `robot_state_publisher`, which the simulator and `rover_bringup.launch.xml` both start. With `moon_yard.launch.xml`, also pass that launch file `publish_sim_odom_tf:=false`. Nothing appears on `/lidar/odom` until the gyro has covered one whole scan, or on `/odometry/global` until the front camera has seen the tag three times.
 
 To run the tag detector alone:
 

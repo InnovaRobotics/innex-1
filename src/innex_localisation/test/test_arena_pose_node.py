@@ -134,7 +134,6 @@ def test_publishes_the_arena_position_after_three_sightings(arena):
     assert place(arena.published[-1]) == ROVER
     assert arena.published[-1].header.frame_id == 'map'
     assert arena.published[-1].child_frame_id == 'base_link'
-    assert arena.transforms == []  # publish_tf is off
 
 
 def test_two_bad_sightings_in_five_have_no_effect(arena):
@@ -193,19 +192,15 @@ def test_starts_again_when_lidar_odometry_restarts(arena):
     assert place(arena.published[-1]) == pytest.approx((2.0, 2.0, math.pi))
 
 
-def test_can_publish_map_to_odom():
-    arena = Arena('publish_tf:=true')
-    try:
-        for t in (1.0, 1.1, 1.2):
-            arena.see_tag(t, ahead=TAG_AHEAD - 0.4)
-            arena.move(t, x=0.4)
-        tf = arena.transforms[-1]
-        assert (tf.header.frame_id, tf.child_frame_id) == ('map', 'odom')
-        # Odometry started at x = 3 facing back along x, and has driven 0.4 m since.
-        assert (tf.transform.translation.x, tf.transform.translation.y) == pytest.approx((3, 2))
-        assert abs(yaw_of(tf.transform.rotation)) == pytest.approx(math.pi)
-    finally:
-        arena.close()
+def test_publishes_map_to_odom(arena):
+    for t in (1.0, 1.1, 1.2):
+        arena.see_tag(t, ahead=TAG_AHEAD - 0.4)
+        arena.move(t, x=0.4)
+    tf = arena.transforms[-1]
+    assert (tf.header.frame_id, tf.child_frame_id) == ('map', 'odom')
+    # Odometry started at x = 3 facing back along x, and has driven 0.4 m since.
+    assert (tf.transform.translation.x, tf.transform.translation.y) == pytest.approx((3, 2))
+    assert abs(yaw_of(tf.transform.rotation)) == pytest.approx(math.pi)
 
 
 def test_median_of_headings_either_side_of_180_degrees():

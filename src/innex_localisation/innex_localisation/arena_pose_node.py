@@ -4,10 +4,9 @@ from collections import deque
 import math
 
 from apriltag_msgs.msg import AprilTagDetectionArray
-from geometry_msgs.msg import TransformStamped
 from innex_localisation.lidar_odometry import flat_pose, x_y_yaw
 from innex_localisation.lidar_odometry_node import (
-    matrix, odometry_message, POSE_VARIANCE, seconds, yaw_of)
+    matrix, odometry_message, POSE_VARIANCE, seconds, transform_message, yaw_of)
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -31,7 +30,6 @@ class ArenaPoseNode(Node):
         self.tag_frame = self.get_parameter('tag_frame').value
         x, y, z = self.get_parameter('tag_position').value
         facing = math.radians(self.get_parameter('tag_facing').value)
-        self.publish_tf = self.get_parameter('publish_tf').value
 
         # The tag's z axis points out of its printed side, and its y axis points up.
         cos, sin = math.cos(facing), math.sin(facing)
@@ -80,19 +78,14 @@ class ArenaPoseNode(Node):
         odom_from_base = flat_pose(position.x, position.y, yaw)
         pose, variance = median_pose(
             [x_y_yaw(map_from_odom @ odom_from_base) for map_from_odom in self.map_from_odom])
-        out = odometry_message(Time.from_msg(msg.header.stamp), *pose, frame='map',
-                               variance=variance + POSE_VARIANCE)
+        stamp = Time.from_msg(msg.header.stamp)
+        out = odometry_message(stamp, *pose, frame='map', variance=variance + POSE_VARIANCE)
         out.twist = msg.twist
         self.pub.publish(out)
 
-        if self.publish_tf:
-            x, y, yaw = x_y_yaw(flat_pose(*pose) @ np.linalg.inv(odom_from_base))
-            tf = TransformStamped()
-            tf.header.stamp = msg.header.stamp
-            tf.header.frame_id, tf.child_frame_id = 'map', msg.header.frame_id
-            tf.transform.translation.x, tf.transform.translation.y = x, y
-            tf.transform.rotation.z, tf.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
-            self.tf_broadcaster.sendTransform(tf)
+        map_from_odom = flat_pose(*pose) @ np.linalg.inv(odom_from_base)
+        self.tf_broadcaster.sendTransform(
+            transform_message(stamp, 'map', 'odom', *x_y_yaw(map_from_odom)))
 
     def use_sightings(self):
         """Work out where odometry started from each new sighting that it has caught up with."""

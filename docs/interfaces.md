@@ -5,7 +5,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
 | Chunk 1 | Teleop mux, drive bridge (`DR` v1 -> v2), mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` (`DR` v1), `teensy_drive`, `innex_ladder`, `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and `DR` v2 planned |
-| Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch, `odom -> base_link` and `/odometry/local` still open |
+| Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch still open |
 | Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
 
@@ -120,7 +120,7 @@ flowchart LR
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 2 Hz plus state transitions: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
 | `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Limit switches, `teensy_armed`, `estop_latched`, optional ladder position and chain stall flag |
-| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF once another node owns `odom -> base_link` |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
 
 ### Custom types (`innex_interfaces`)
@@ -245,7 +245,7 @@ Firmware hardware rules:
 
 ### Simulation parity (`innex_sim`)
 
-- Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf` (set it to `false` as soon as another node publishes `odom -> base_link`). `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
+- Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf`. It is off in `sim_autonomy.launch.xml`, where `lidar_odometry_node` publishes `odom -> base_link`, and on in `moon_yard.launch.xml`, which runs without localisation. `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
 - `ladder_lift_joint`, `dump_bed_joint`, and `dump_door_joint` use Gazebo Harmonic's `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` holding stowed `0.0` at spawn). Bridge their `/model/innex_1/joint/*/0/cmd_pos` topics via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`) when adding `sim_mechanism_bridge`.
 - Run `sim_mechanism_bridge` with the same 500 ms steady-clock watchdog as `cmd_vel_watchdog`: integrate active `/mechanism_cmd` into bounded joint position targets, hold position on zero or timeout, and publish `/mechanism_state` from `/joint_states`.
 
@@ -287,11 +287,7 @@ flowchart LR
 - `arena_pose_node` works out from the front camera's tag sightings where in the arena LiDAR odometry started. It uses the median of the last 30 sightings, so one bad sighting has no effect. It replaces `beacon_pose_node` and `ekf_global`. The tag's position is a setting and is not confirmed yet.
 - Neither node knows the size of the arena.
 
-Three parts of the Nav2 contract are not met yet:
-
-- Nothing on the rover publishes `odom -> base_link`. In simulation Gazebo does, from the wheels.
-- `arena_pose_node` can publish `map -> odom`, but `publish_tf` is off in `arena_pose.yaml`. Its `odom` is LiDAR odometry's, so joining it to Gazebo's `odom -> base_link` would put the rover in the wrong place.
-- Nothing publishes `/odometry/local`. `/lidar/odom` arrives 10 times a second and its `twist` is zero, so a controller cannot read the rover's speed from it.
+`lidar_odometry_node` is the only publisher of `odom -> base_link`, and `arena_pose_node` is the only publisher of `map -> odom`. When running localisation against `moon_yard.launch.xml` directly, pass `publish_sim_odom_tf:=false`, or Gazebo publishes a second `odom -> base_link` from the wheels.
 
 ### Topics and frames
 
@@ -301,10 +297,9 @@ Three parts of the Nav2 contract are not met yet:
 | `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` / Gazebo `gpu_lidar` | `lidar_odometry_node`, Perception (Chunk 3) | Sensor data (`BEST_EFFORT`, depth 5) | `lidar_mode: 512x10`; `proc_mask: IMU\|PCL` on hardware; about 3 MB a scan, so the sender needs the Fast DDS profile that `scripts/env.sh` loads; the `t` field (nanoseconds after the stamp) is used when present; never bridged to Foxglove |
 | `/oak_front/rgb/image_raw` and `camera_info` (plus `/oak_rear/...`) | `sensor_msgs/msg/Image`, `CameraInfo` | OAK-D camera node / Gazebo | `apriltag_ros` | Pub: `RELIABLE`, `KEEP_LAST` depth 1; Sub: `qos_profile: default` (`RELIABLE`) | Stays local on the Jetson (`~5 Hz`, rectified `1280x720` `bgr8`); `RELIABLE` depth 1 avoids Fast DDS 64 kB UDP fragment loss on `2.76 MB` frames and matches Gazebo `ros_gz_bridge` |
 | `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `apriltag_ros` | `arena_pose_node` | `RELIABLE`, `VOLATILE`, depth 10 | A sighting counts with no corrected bits, a decision margin of at least 40, and a range of 0.4 to 6 m; its position comes from `/tf` with the same stamp |
-| `/lidar/odom` | `nav_msgs/msg/Odometry` | `lidar_odometry_node` | `arena_pose_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; starts at zero where the node starts; stamped at the end of the scan when points carry times; empty `twist`; no TF |
+| `/lidar/odom` | `nav_msgs/msg/Odometry` | `lidar_odometry_node` | `arena_pose_node`, Nav2 (`odom_topic`) | `RELIABLE`, `VOLATILE`, depth 10 | 10 Hz; `frame_id: odom`, `child_frame_id: base_link`; starts at zero where the node starts; stamped at the end of the scan when points carry times; `twist` is the mean speed over the last scan; the same pose goes out on `/tf` |
 | `/lidar/odom_ms` | `std_msgs/msg/Float64` | `lidar_odometry_node` | Diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | Milliseconds spent on each scan; must stay well under 100 |
-| `/odometry/local` | `nav_msgs/msg/Odometry` | Not decided | Nav2 local controller, diagnostics | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; not published yet |
-| `/odometry/global` | `nav_msgs/msg/Odometry` | `arena_pose_node` | Nav2 planner, Mission Executive, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: map`, `child_frame_id: base_link`; one message for each `/lidar/odom`; silent until the tag has been seen three times, and again after LiDAR odometry restarts |
+| `/odometry/global` | `nav_msgs/msg/Odometry` | `arena_pose_node` | Nav2 planner, Mission Executive, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: map`, `child_frame_id: base_link`; sent with `map -> odom` on `/tf`; one message for each `/lidar/odom`; silent until the tag has been seen three times, and again after LiDAR odometry restarts |
 
 The covariance of `/odometry/global` holds the spread of the last 30 sightings plus the error of LiDAR odometry. It is large when sightings disagree. It does not show how long ago the tag was last seen, and it cannot show an error in `tag_position`. A readiness check that needs a recent sighting must watch `/oak_front/apriltag/detections` as well.
 
@@ -328,7 +323,6 @@ The covariance of `/odometry/global` holds the spread of the last 30 sightings p
 - Confirm physical beacon mount coordinates and AprilTag edge size (`INX-153`, `INX-159`), then set `tag_position` and `tag_facing` in `src/innex_localisation/config/arena_pose.yaml` and `size` in `apriltag.yaml`. Until then, every arena position is only right in the simulator.
 - Run `ouster_ros` (`512x10`, `proc_mask: IMU|PCL`) + `lidar_odometry_node` + `apriltag_ros` + `arena_pose_node` + the single OAK-D pipeline (see Chunk 3) on the real Jetson Orin Nano Super and record the load (`INX-195`). So far they have run only on recordings from the simulator.
 - Set the Ouster driver's `timestamp_mode` to `TIME_FROM_ROS_TIME`, so that its scans and gyro share a clock with the wheels and cameras. Check the stamps on the rover.
-- Decide who publishes `odom -> base_link` and `/odometry/local`, and how often. See the gaps above.
 
 ## Chunk 3: Perception to costmap
 
@@ -413,6 +407,7 @@ Navigation uses `ros-jazzy-navigation2` with zero custom C++ plugins, and missio
 - Costmap plugins: `["voxel_layer", "crater_layer", "inflation_layer"]` wired to the three Chunk 3 topics (`/perception/boulders`, `/perception/clearing`, `/perception/craters`).
 - Planner: `nav2_smac_planner::SmacPlannerHybrid` with `motion_model_for_search: "REEDS_SHEPP"`, `allow_unknown: true`, and a low `reverse_penalty` (around `1.1`) so reversing across the obstacle zone to dump is preferred over high-slip 180-degree spot turns.
 - Controller and recoveries: `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController` with `allow_reversing: true`, `use_rotate_to_heading: true` (supported alongside reversing from Nav2 Jazzy PR `#4140`), and `use_cancel_deceleration: true` (Nav2 Jazzy PR `#4441`), paired with Nav2's built-in `behavior_server` recoveries (`ClearCostmapAroundPose`, short backup, wait) under strict retry and time limits.
+- Speed and position: set `odom_topic: /lidar/odom` on every Nav2 server that has it. The controller limits each turn command from the speed on that topic, so an empty `twist` makes turns on the spot crawl. 10 Hz is enough at our speeds: see [Localisation](system/localisation.md#how-often-nav2-gets-a-position).
 - Stamped velocity: set `enable_stamped_cmd_vel: true` explicitly on `controller_server`, `behavior_server` and `velocity_smoother` (Nav2 Jazzy defaults to `false`), and remap `velocity_smoother`'s output to `/cmd_vel/nav` so Nav2 is the sole publisher on that topic. Leave `collision_monitor` off initially and enable it in YAML later only if field tests call for a near-field stop polygon.
 
 ### Mission executive (`mission_executive`)
