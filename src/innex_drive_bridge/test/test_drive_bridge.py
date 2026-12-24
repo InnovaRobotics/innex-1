@@ -205,6 +205,66 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         os.close(slave2)
 
 
+def test_reconnects_and_needs_a_centred_stick(tmp_path):
+    """Start with no Teensy, find it, lose it and find it again, with the stick held."""
+    port = tmp_path / 'teensy'
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false', '-p', f'serial_port:={port}'])
+    node = DriveBridge()
+    teensy = []
+
+    def plug_in():
+        master, slave = pty.openpty()
+        os.set_blocking(master, False)
+        port.symlink_to(os.ttyname(slave))
+        teensy[:] = [master, slave]
+
+    def unplug():
+        port.unlink()
+        for descriptor in teensy:
+            os.close(descriptor)
+        teensy.clear()
+
+    def hold(linear_x, seconds):
+        """Publish at 20 Hz. Return the wheel targets that reach the Teensy."""
+        received = b''
+        for _ in range(round(seconds * 20)):
+            publisher.publish(make_cmd(linear_x=linear_x))
+            end = time.monotonic() + 0.05
+            while time.monotonic() < end:
+                rclpy.spin_once(node, timeout_sec=0.01)
+            if teensy:
+                try:
+                    received += os.read(teensy[0], 4096)
+                except BlockingIOError:
+                    pass
+        return [decode(received[i:i + FRAME_SIZE])[1:]
+                for i in range(0, len(received) - FRAME_SIZE + 1, FRAME_SIZE)]
+
+    try:
+        publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        spin_until(node, lambda: node.fault is not None)
+        spin_until(node, lambda: publisher.get_subscription_count() > 0)
+
+        for _ in range(2):
+            plug_in()
+            spin_until(node, lambda: node.armed)
+            held = hold(0.0765, 0.7)
+            assert held and set(held) == {(0, 0)}
+            assert set(hold(0.0, 0.2)) == {(0, 0)}
+            assert hold(0.0765, 0.3)[-1] == (500, 500)
+
+            unplug()
+            spin_until(node, lambda: node.fault is not None)
+            assert node.target == (0, 0)
+            hold(0.0765, 0.3)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        for descriptor in teensy:
+            os.close(descriptor)
+
+
 def test_restart_sequence_stays_ahead():
     """Start a new bridge session with a sequence number higher than the prior run."""
     rclpy.init()

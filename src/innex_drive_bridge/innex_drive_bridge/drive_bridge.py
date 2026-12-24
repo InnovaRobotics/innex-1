@@ -18,6 +18,7 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.signals import SignalHandlerOptions
 import serial
 
+REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
 STATUS_RATE_HZ = 2.0
 WRITE_TIMEOUT_S = 0.01
@@ -27,12 +28,12 @@ class DriveBridge(Node):
     """Convert fresh /cmd_vel commands into 18-byte Teensy frames at a steady rate."""
 
     def __init__(self):
-        """Validate parameters and open the serial port unless running in dry-run mode."""
+        """Validate parameters. The first timer tick opens the serial port."""
         super().__init__('drive_bridge')
 
         read_only = ParameterDescriptor(read_only=True)
         self.dry_run = self.declare_parameter('dry_run', True, read_only).value
-        serial_port = self.declare_parameter('serial_port', '', read_only).value
+        self.serial_port = self.declare_parameter('serial_port', '', read_only).value
         rate = self.declare_parameter('send_rate_hz', 50.0, read_only).value
         self.radius = self.declare_parameter('wheel_radius_m', 0.153, read_only).value
         self.track = self.declare_parameter('track_width_m', 0.675, read_only).value
@@ -49,27 +50,15 @@ class DriveBridge(Node):
 
         wheel_targets(0.0, 0.0, self.radius, self.track, self.max_wheel_rad_s)
 
-        self.port = None
         if not self.dry_run:
             if self.get_parameter('use_sim_time').value:
                 raise ValueError('Serial mode cannot use simulation time')
 
-            if not serial_port:
+            if not self.serial_port:
                 raise ValueError('serial_port is required when dry_run is false')
 
-            self.port = serial.Serial(
-                port=serial_port,
-                timeout=0,
-                write_timeout=WRITE_TIMEOUT_S,
-                exclusive=True,
-            )
-            try:
-                self.port.reset_input_buffer()
-                self.port.reset_output_buffer()
-            except (OSError, termios.error) as exc:
-                self.port.close()
-                raise serial.SerialException(str(exc)) from exc
-
+        self.port = None
+        self.next_open_ns = 0
         self.sequence = (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
         self.last_seq = None
         self.watchdog = CommandWatchdog()
@@ -192,11 +181,13 @@ class DriveBridge(Node):
 
     def on_timer(self):
         """Send the wheel target, which is zero whenever the watchdog has stopped the wheels."""
-        if self.fault is not None:
-            return
+        now_ns = time.monotonic_ns()
+        if not self.dry_run and self.port is None:
+            if now_ns < self.next_open_ns or not self._open_port():
+                return
 
         moving = self.target != STOP
-        self.watchdog.expire(time.monotonic_ns())
+        self.watchdog.expire(now_ns)
         if moving and self.target == STOP:
             self.state = 'command_timeout'
             self.get_logger().warning(
@@ -205,12 +196,7 @@ class DriveBridge(Node):
         try:
             self._write_frame(*self.target)
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
-            self.fault = str(exc)
-            self.armed = False
-            self._stop('serial_fault')
-            self._discard_and_close_port()
-            self._publish_status_if_changed()
-            self.get_logger().error(f'Serial fault latched; restart after check: {self.fault}')
+            self._serial_fault(str(exc))
             return
 
         if not self.armed:
@@ -250,6 +236,37 @@ class DriveBridge(Node):
         self.watchdog.command = STOP
         self.state = reason
 
+    def _open_port(self):
+        """Try to open the port. Return whether it is open."""
+        try:
+            self.port = serial.Serial(
+                port=self.serial_port,
+                timeout=0,
+                write_timeout=WRITE_TIMEOUT_S,
+                exclusive=True,
+            )
+            self.port.reset_output_buffer()
+        except (OSError, termios.error, serial.SerialException) as exc:
+            self._serial_fault(str(exc))
+            return False
+
+        self.fault = None
+        self.state = 'waiting_for_startup_zero'
+        self.get_logger().info(f'Opened {self.serial_port}')
+        return True
+
+    def _serial_fault(self, reason):
+        """Stop, close the port and try again in 0.5 s. Motion then needs a zero command."""
+        if reason != self.fault:
+            self.get_logger().error(f'Cannot reach the Teensy, trying every 0.5 s: {reason}')
+        self.fault = reason
+        self.armed = False
+        self._stop('serial_fault')
+        self.watchdog.needs_zero = True
+        self._discard_and_close_port()
+        self.next_open_ns = time.monotonic_ns() + REOPEN_NS
+        self._publish_status_if_changed()
+
     def _write_frame(self, left_mrad_s, right_mrad_s):
         seq = self.sequence
         frame = encode(seq, left_mrad_s, right_mrad_s)
@@ -277,6 +294,7 @@ class DriveBridge(Node):
                 self.port.close()
             except OSError:
                 pass
+            self.port = None
 
 
 def main(args=None):
