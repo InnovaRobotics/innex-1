@@ -25,6 +25,7 @@ setup(
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
+            'arena_pose_node = innex_localisation.arena_pose_node:main',
             'lidar_odometry_node = innex_localisation.lidar_odometry_node:main',
         ],
     },
