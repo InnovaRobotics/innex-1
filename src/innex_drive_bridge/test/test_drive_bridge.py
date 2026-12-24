@@ -334,10 +334,11 @@ def test_xml_launch_ctrl_c():
         deadline = time.monotonic() + 10.0
         while 'state=startup_zero_sent' not in output and time.monotonic() < deadline:
             if selector.select(timeout=0.1):
-                line = process.stdout.readline()
-                if not line:
+                # readline() can hold back a second line where select() cannot see it.
+                text = os.read(process.stdout.fileno(), 4096).decode()
+                if not text:
                     break
-                output += line
+                output += text
         assert 'dry_run=True' in output, output
         assert 'state=startup_zero_sent' in output, output
 
