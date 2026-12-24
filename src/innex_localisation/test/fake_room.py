@@ -5,15 +5,15 @@ import math
 from innex_localisation.lidar_odometry import SCAN_TIME
 import numpy as np
 
-# Back, front, right and left walls, in metres. Neither is the size of any arena.
+# Metres. Walls are back, front, right and left. Boulders are x, y and radius.
 ROOM = (-3.0, 5.0, -2.0, 3.5)
-CORRIDOR = (-30.0, 30.0, -2.0, 3.5)  # Only the boulders show how far along it the rover is.
-BOULDERS = ((2.0, 1.2, 0.3), (-1.0, -1.4, 0.25), (0.7, 0.9, 0.3))  # m: x, y, radius
-WALL_HEIGHT = 0.6  # m
-COLUMNS = 512  # one turn of the LiDAR in 512x10 mode
+CORRIDOR = (-30.0, 30.0, -2.0, 3.5)
+BOULDERS = ((2.0, 1.2, 0.3), (-1.0, -1.4, 0.25), (0.7, 0.9, 0.3))
+WALL_HEIGHT = 0.6
+COLUMNS = 512
 BEAMS = np.radians(np.linspace(-20, 20, 64))
 
-MOUNT = np.eye(4)  # The LiDAR on the rover: turned round, like os_lidar, near the front left.
+MOUNT = np.eye(4)  # The LiDAR faces backwards, near the rover's front left.
 MOUNT[:3, :3] = np.diag([-1.0, -1.0, 1.0])
 MOUNT[:3, 3] = 0.6, 0.28, 0.7
 

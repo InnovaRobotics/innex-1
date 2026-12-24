@@ -33,8 +33,8 @@ class LidarOdometryNode(Node):
         self.missed_scans = 0
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
-
         self.tf_broadcaster = TransformBroadcaster(self)
+
         self.odom_pub = self.create_publisher(Odometry, '/lidar/odom', 10)
         self.ms_pub = self.create_publisher(Float64, '/lidar/odom_ms', 10)
         self.create_subscription(Imu, '/ouster/imu', self.on_gyro, qos_profile_sensor_data)

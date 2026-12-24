@@ -19,8 +19,7 @@ from tf2_ros import StaticTransformBroadcaster
 CONFIG = Path(__file__).resolve().parents[1] / 'config' / 'arena_pose.yaml'
 CAMERA = 'oak_front_rgb_camera_optical_frame'
 
-# The tag is at x = 1, y = 2 and looks along x. The rover looks straight back at it, from x = 3 m.
-# Its camera is level with the tag and 0.5 m ahead of base_link, so the tag is 1.5 m from it.
+# The tag looks along x and the rover faces it, 2 m away. The camera is 0.5 m ahead of base_link.
 TAG = '[1.0, 2.0, 0.5]'
 ROVER = pytest.approx((3.0, 2.0, math.pi))
 TAG_AHEAD = 1.5
@@ -29,10 +28,9 @@ TAG_AHEAD = 1.5
 class Arena:
     """Runs the node, and stands in for the camera, the tag detector and LiDAR odometry."""
 
-    def __init__(self, *settings):
-        overrides = [word for setting in settings for word in ('-p', setting)]
+    def __init__(self):
         rclpy.init(args=['--ros-args', '--params-file', str(CONFIG),
-                         '-p', f'tag_position:={TAG}', '-p', 'tag_facing:=0.0', *overrides])
+                         '-p', f'tag_position:={TAG}', '-p', 'tag_facing:=0.0'])
         self.node, self.helper = ArenaPoseNode(), rclpy.create_node('helper')
         self.executor = SingleThreadedExecutor()
         self.executor.add_node(self.node)
@@ -95,7 +93,7 @@ class Arena:
         tag.transform.rotation.x, tag.transform.rotation.w = 1.0, 0.0  # looking at the camera
         self.tf_pub.publish(TFMessage(transforms=[tag]))
         if node_busy:
-            time.sleep(0.05)  # Both messages are now waiting when the node next looks.
+            time.sleep(0.05)
         self.run()
 
     def move(self, t, x=0.0):
