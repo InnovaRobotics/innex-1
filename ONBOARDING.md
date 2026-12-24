@@ -77,10 +77,12 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    git clone git@github.com:InnovaRobotics/innex-1.git
    ```
 
-4. Install the dependencies from the workspace root.
+4. Install the dependencies from the workspace root. The last command adds the LiDAR matcher, which `rosdep` does not have.
    ```bash
    cd ~/innex_ws
    rosdep install --from-paths src --ignore-src -y
+   sudo apt install -y python3-pip
+   python3 -m pip install --user --break-system-packages -r src/innex-1/src/innex_localisation/requirements.txt
    ```
 
 5. Build the workspace and load it.

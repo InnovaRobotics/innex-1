@@ -173,6 +173,22 @@ The script checks the checkout, power mode, Wi-Fi power saving, Bluetooth block 
 
 If the commits differ, the script sends a [Git bundle](https://git-scm.com/docs/git-bundle) over SSH. It checks out the requested commit with a detached HEAD. It runs `colcon build --base-paths src` unless you pass `--no-build`. After a skipped build, the installed binaries can still belong to the previous commit. The Jetson records successful checks and deployments in `~/innex-deploy.log`.
 
+### Install the LiDAR matcher
+
+A deployment carries only our own code. LiDAR odometry also needs `small_gicp`, a Python package that neither `apt` nor `rosdep` has. The deployment script warns you if it is missing. A lead installs it once, and again if the version in `src/innex_localisation/requirements.txt` changes. The Jetson does not need the internet.
+
+1. On a laptop with internet, [download the Jetson's version](https://pip.pypa.io/en/stable/cli/pip_download/) from the repository root:
+   ```bash
+   python3 -m pip download --only-binary=:all: --platform manylinux_2_28_aarch64 --python-version 3.12 -d /tmp/wheels -r src/innex_localisation/requirements.txt
+   ```
+2. Copy it to the Jetson and install it there:
+   ```bash
+   scp /tmp/wheels/small_gicp-*.whl innex-1-usb:
+   ssh innex-1-usb 'python3 -m pip install --user --break-system-packages --no-index small_gicp-*.whl'
+   ```
+
+### Comm check
+
 For the [15-minute comm check](rules.md#comm-check), replace `ASSIGNED_NAME` with the visible SSID that the organisers give you.
 
 ```bash

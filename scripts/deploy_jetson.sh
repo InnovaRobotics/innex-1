@@ -79,6 +79,8 @@ if (( $3 )); then
   echo "${listener:-Foxglove Bridge is off. Check port 8765 when it runs.}"
 fi
 
+python3 -c 'import small_gicp' ||
+  echo 'Warning: LiDAR odometry cannot start. See "Install the LiDAR matcher" in docs/jetson.md.'
 if command -v chronyc >/dev/null; then chronyc tracking || echo 'No chrony tracking data.'; fi
 echo "$head" >&3
 PREFLIGHT
