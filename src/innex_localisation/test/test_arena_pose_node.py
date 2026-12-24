@@ -184,5 +184,24 @@ def test_can_publish_map_to_odom():
 
 
 def test_middle_of_headings_either_side_of_180_degrees():
-    _, _, yaw = middle([(0, 0, math.radians(a)) for a in (178, -178, 179, -179, 180)])
+    (_, _, yaw), (_, _, spread) = middle(
+        [(0, 0, math.radians(a)) for a in (178, -178, 179, -179, 180)])
     assert abs(math.degrees(yaw)) % 360 == pytest.approx(180)
+    assert math.degrees(math.sqrt(spread)) < 2
+
+
+def test_covariance_is_never_zero_and_grows_when_sightings_disagree(arena):
+    for t in (1.0, 1.1, 1.2):
+        arena.see_tag(t)
+        arena.move(t)
+    agree = arena.published[-1].pose.covariance
+    # x, y, z, roll, pitch and yaw. Zero would pass any readiness check.
+    assert all(agree[i * 7] > 0 for i in range(6))
+    assert min(agree[14], agree[21], agree[28]) >= 1e6  # not measured
+
+    arena.see_tag(1.3, ahead=TAG_AHEAD + 0.5)
+    arena.move(1.3)
+    disagree = arena.published[-1].pose.covariance
+    assert place(arena.published[-1]) == ROVER
+    # Four values of x, one of them 0.5 m out, have a variance of 0.5 squared times 3/16.
+    assert disagree[0] - agree[0] == pytest.approx(0.25 * 3 / 16)

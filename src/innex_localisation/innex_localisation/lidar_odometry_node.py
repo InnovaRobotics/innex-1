@@ -23,6 +23,7 @@ from std_msgs.msg import Float64
 from tf2_ros import Buffer, TransformException, TransformListener
 
 WARN_EVERY = 5.0  # s between repeats of the same warning
+VARIANCE = (2.5e-4, 2.5e-4, 1.5e-4)  # of x, y and yaw: 1.6 cm, 1.6 cm and 0.7 degrees, squared
 
 
 class LidarOdometryNode(Node):
@@ -98,16 +99,15 @@ class LidarOdometryNode(Node):
         self.ms_pub.publish(Float64(data=(time.perf_counter() - began) * 1e3))
 
 
-def odometry_message(stamp, x, y, yaw):
+def odometry_message(stamp, x, y, yaw, frame='odom', variance=VARIANCE):
     msg = Odometry()
     msg.header.stamp = stamp.to_msg()
-    msg.header.frame_id, msg.child_frame_id = 'odom', 'base_link'
+    msg.header.frame_id, msg.child_frame_id = frame, 'base_link'
     msg.pose.pose.position.x, msg.pose.pose.position.y = float(x), float(y)
     msg.pose.pose.orientation.z = math.sin(yaw / 2)
     msg.pose.pose.orientation.w = math.cos(yaw / 2)
-    # Variances in the order x, y, z, roll, pitch, yaw: 1.6 cm, 1.6 cm and 0.7 degrees, squared.
-    # Height, roll and pitch are not measured.
-    msg.pose.covariance = np.diag([2.5e-4, 2.5e-4, 1e6, 1e6, 1e6, 1.5e-4]).ravel()
+    # In the order x, y, z, roll, pitch, yaw. Height, roll and pitch are not measured.
+    msg.pose.covariance = np.diag([*variance[:2], 1e6, 1e6, 1e6, variance[2]]).ravel()
     return msg
 
 

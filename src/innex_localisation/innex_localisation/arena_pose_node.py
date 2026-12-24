@@ -12,7 +12,8 @@ import math
 from apriltag_msgs.msg import AprilTagDetectionArray
 from geometry_msgs.msg import TransformStamped
 from innex_localisation.lidar_odometry import flat_pose, x_y_yaw
-from innex_localisation.lidar_odometry_node import matrix, seconds, yaw_of
+from innex_localisation.lidar_odometry_node import (
+    matrix, odometry_message, seconds, VARIANCE, yaw_of)
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -76,19 +77,15 @@ class ArenaPoseNode(Node):
         # Take the middle of where each sighting puts the rover now, and not the middle of where
         # each puts the start: far from the start, a small heading error moves the rover a lot.
         odom_from_base = flat_pose(position.x, position.y, yaw)
-        x, y, yaw = middle([x_y_yaw(start @ odom_from_base) for start in self.map_from_odom])
-
-        out = Odometry()
-        out.header.stamp = msg.header.stamp
-        out.header.frame_id, out.child_frame_id = 'map', 'base_link'
-        out.pose.pose.position.x, out.pose.pose.position.y = x, y
-        out.pose.pose.orientation.z = math.sin(yaw / 2)
-        out.pose.pose.orientation.w = math.cos(yaw / 2)
+        pose, spread = middle([x_y_yaw(start @ odom_from_base) for start in self.map_from_odom])
+        # Sightings that agree perfectly still leave the error of LiDAR odometry itself.
+        out = odometry_message(
+            Time.from_msg(msg.header.stamp), *pose, frame='map', variance=spread + VARIANCE)
         out.twist = msg.twist
         self.pub.publish(out)
 
         if self.publish_tf:
-            x, y, yaw = x_y_yaw(flat_pose(x, y, yaw) @ np.linalg.inv(odom_from_base))
+            x, y, yaw = x_y_yaw(flat_pose(*pose) @ np.linalg.inv(odom_from_base))
             tf = TransformStamped()
             tf.header.stamp = msg.header.stamp
             tf.header.frame_id, tf.child_frame_id = 'map', msg.header.frame_id
@@ -126,11 +123,12 @@ class ArenaPoseNode(Node):
 
 
 def middle(poses):
-    """Return the median x, y and yaw."""
-    x, y, yaw = np.array(poses).T
+    """Return the median x, y and yaw, and the variance of each."""
+    poses = np.array(poses)
     # Measure headings from the newest, so that 179 and -179 degrees count as close.
-    turn = (yaw - yaw[-1] + math.pi) % (2 * math.pi) - math.pi
-    return float(np.median(x)), float(np.median(y)), float(yaw[-1] + np.median(turn))
+    newest = poses[-1, 2]
+    poses[:, 2] = newest + (poses[:, 2] - newest + math.pi) % (2 * math.pi) - math.pi
+    return np.median(poses, axis=0), np.var(poses, axis=0)
 
 
 def main():
