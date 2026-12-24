@@ -88,15 +88,6 @@ export function renderIcpWallDiagram(resolveImg, getDims) {
   );
 }
 
-export function renderInteractiveKalmanFigure(resolveImg, getDims) {
-  return renderImageFigure(
-    resolveImg("images/diagram-kalman-fusion.jpg"),
-    "Variance-weighted Kalman fusion probability curves showing wide wheel odometry (P = 0.09 at 2.0 m), narrow beacon fix (R = 0.01 at 1.6 m), and the sharper fused posterior at 1.64 m with Kalman gain K = 0.90.",
-    "Variance-weighted fusion pulls the fused estimate (1.64 m) nine-tenths of the way towards the tighter beacon measurement (K = 0.90), producing a narrower uncertainty curve than either sensor alone.",
-    getDims?.("images/diagram-kalman-fusion.jpg")
-  );
-}
-
 export function renderInteractiveOusterFigure(resolveImg, getDims) {
   return renderImageFigure(
     resolveImg("images/diagram-ouster-fov.jpg"),
@@ -333,84 +324,40 @@ export function renderInterfacesLocalisationDiagram() {
   return `
 <figure class="tech-figure">
   <div class="figure-frame">
-    <svg viewBox="0 0 720 260" width="720" height="260" role="img" aria-label="Dual EKF sensor fusion graph feeding wheel odometry, Ouster IMU, KISS-ICP LiDAR, and AprilTag detections into ekf_local and ekf_global to publish the TF tree.">
+    <svg viewBox="0 0 720 260" width="720" height="260" role="img" aria-label="Wheel odometry, the Ouster gyroscope and Ouster scans feed lidar_odometry_node, which publishes /lidar/odom. arena_pose_node combines that with AprilTag sightings from the front camera and publishes /odometry/global.">
       <rect width="720" height="260" fill="#141414"/>
       <defs>
         <marker id="loc-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#f5f5f5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
         </marker>
       </defs>
-      <g font-family="${SANS}" font-size="11" font-weight="500">
-        <rect x="28" y="24" width="176" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-        <text x="116" y="48" text-anchor="middle" fill="#f5f5f5">/wheel/odom (vx)</text>
-
-        <rect x="28" y="80" width="176" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-        <text x="116" y="104" text-anchor="middle" fill="#f5f5f5">/ouster/imu (vyaw)</text>
-
-        <rect x="28" y="136" width="176" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-        <text x="116" y="160" text-anchor="middle" fill="#f5f5f5">kiss_icp (delta)</text>
-
-        <rect x="28" y="192" width="176" height="40" fill="#191919" stroke="#f5f5f5" stroke-dasharray="4 3"/>
-        <text x="116" y="216" text-anchor="middle" fill="#f5f5f5">AprilTag (arena pose)</text>
+      <g font-family="${SANS}">
+      <rect x="24" y="24" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
+      <text x="108" y="48" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/wheel/odom (distance)</text>
+      <rect x="24" y="80" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
+      <text x="108" y="104" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/ouster/imu (turn rate)</text>
+      <rect x="24" y="136" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
+      <text x="108" y="160" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/ouster/points (scan)</text>
+      <rect x="24" y="196" width="168" height="40" fill="#191919" stroke="#f5f5f5" stroke-dasharray="4 3"/>
+      <text x="108" y="220" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">Front camera AprilTag</text>
+      <rect x="256" y="64" width="188" height="72" fill="#191919" stroke="#f5f5f5"/>
+      <text x="350" y="96" text-anchor="middle" fill="#f5f5f5" font-size="12" font-weight="600">lidar_odometry_node</text>
+      <text x="350" y="116" text-anchor="middle" fill="#9a9a9a" font-size="10.5">/lidar/odom, from the start</text>
+      <rect x="508" y="132" width="188" height="72" fill="#191919" stroke="#f5f5f5"/>
+      <text x="602" y="164" text-anchor="middle" fill="#f5f5f5" font-size="12" font-weight="600">arena_pose_node</text>
+      <text x="602" y="184" text-anchor="middle" fill="#9a9a9a" font-size="10.5">/odometry/global, in the arena</text>
       </g>
-
-      <rect x="276" y="42" width="184" height="72" fill="#141414" stroke="#f5f5f5" stroke-width="1.4"/>
-      <text x="368" y="72" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="12" font-weight="600">ekf_local</text>
-      <text x="368" y="94" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="11">odom -> base_link (smooth)</text>
-
-      <rect x="276" y="144" width="184" height="72" fill="#141414" stroke="#f5f5f5" stroke-width="1.4"/>
-      <text x="368" y="174" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="12" font-weight="600">ekf_global</text>
-      <text x="368" y="196" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="11">map -> odom (arena fixed)</text>
-
-      <rect x="524" y="92" width="168" height="76" fill="#191919" stroke="#f5f5f5" stroke-width="1.4"/>
-      <text x="608" y="124" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="12" font-weight="600">TF Tree</text>
-      <text x="608" y="146" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="10.5">map → odom → base_link</text>
-
       <g stroke="rgba(255,255,255,0.45)" stroke-width="1.2" fill="none" marker-end="url(#loc-w)">
-        <path d="M 204 44 L 272 64"/>
-        <path d="M 204 44 L 244 44 L 244 162 L 272 162"/>
-        <path d="M 204 100 L 272 78"/>
-        <path d="M 204 100 L 236 100 L 236 172 L 272 172"/>
-        <path d="M 204 156 L 272 96"/>
-        <path d="M 204 156 L 272 182"/>
-        <path d="M 204 212 L 272 198"/>
-        <path d="M 460 78 L 520 116"/>
-        <path d="M 460 180 L 520 144"/>
+        <path d="M 192 44 L 252 78"/>
+        <path d="M 192 100 L 252 100"/>
+        <path d="M 192 156 L 252 122"/>
+        <path d="M 444 100 L 504 150"/>
+        <path d="M 192 216 L 504 186"/>
       </g>
     </svg>
   </div>
-  <figcaption class="figure-caption">Dual EKF localisation: <code>ekf_local</code> fuses continuous odometry and IMU into <code>odom -> base_link</code>, while <code>ekf_global</code> incorporates discrete AprilTag beacon sightings into <code>map -> odom</code>.</figcaption>
+  <figcaption class="figure-caption"><code>lidar_odometry_node</code> matches each scan to a map, starting from the wheels and gyroscope. <code>arena_pose_node</code> uses sightings of the beacon tag to place that track in the arena.</figcaption>
 </figure>`;
-}
-
-export function renderKalmanMathBlock1() {
-  return `
-<div class="math-block" role="math" aria-label="weight equals prediction variance divided by prediction variance plus measurement variance">
-  <div class="math-row">
-    <span>weight =</span>
-    <span class="math-frac">
-      <span class="math-num">prediction variance</span>
-      <span class="math-den">prediction variance + measurement variance</span>
-    </span>
-  </div>
-</div>`;
-}
-
-export function renderKalmanMathBlock2() {
-  return `
-<div class="math-block" role="math" aria-label="weight equals 0.09 divided by 0.09 plus 0.01 equals 0.90; updated position equals 2.00 plus 0.90 times negative 0.40 equals 1.64 metres">
-  <div class="math-row">
-    <span>weight =</span>
-    <span class="math-frac">
-      <span class="math-num">0.09</span>
-      <span class="math-den">0.09 + 0.01</span>
-    </span>
-    <span>= <span class="math-accent">0.90</span></span>
-  </div>
-  <div class="math-row">
-    <span>updated position = 2.00 + 0.90 &times; (1.60 &minus; 2.00) = <span class="math-accent">1.64 m</span></span>
-  </div>
-</div>`;
 }
 
 export function renderSkidSteerMathBlock() {

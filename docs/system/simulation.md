@@ -11,7 +11,7 @@ Two packages implement the model and virtual arena:
 
 ## Sim-to-real boundary
 
-Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both target the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/wheel/odom` alongside `/odometry/local` and `/odometry/global`, `/tf`, `/joint_states`, `/ouster/points`, `/ouster/imu`, `/oak_front/video`, `/oak_rear/video`, and `/oak_*/{rgb,depth}/image_raw`). Setting `publish_sim_odom_tf:=false` in `moon_yard.launch.xml` disables Gazebo's `odom -> base_link` TF bridge whenever `ekf_local` owns that transform. Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
+Simulation saves testing time only when teleop and autonomy nodes use identical interfaces in Gazebo and on the Jetson. Above the drive bridge, both target the same ROS 2 topics and REP 105 frames (`/cmd_vel`, `/wheel/odom` alongside `/lidar/odom` and `/odometry/global`, `/tf`, `/joint_states`, `/ouster/points`, `/ouster/imu`, `/oak_front/video`, `/oak_rear/video`, and `/oak_*/{rgb,depth}/image_raw`). Gazebo's own `odom -> base_link` bridge (`publish_sim_odom_tf`) is off in `sim_autonomy.launch.xml`, because `lidar_odometry_node` owns that transform. Changing a topic name or moving a sensor mount requires updating both in the same pull request so code never diverges between simulation and hardware.
 
 At the same time, Gazebo omits two physical effects that always require hardware verification:
 

@@ -5,8 +5,8 @@
   <arg name="video" default="true" description="Start simulated cameras, relays, and Foxglove Bridge." />
   <arg name="lidar" default="true" description="Start simulated Ouster LiDAR." />
   <arg name="publish_sim_odom_tf"
-       default="true"
-       description="Bridge Gazebo odom -> base_link TF. Set to false when ekf_local publishes it." />
+       default="false"
+       description="Let Gazebo publish odom -> base_link. Use true only with localisation:=false." />
   <arg name="control" default="true" description="Start innex_control (Pod 1)." />
   <arg name="localisation" default="true" description="Start innex_localisation (Pod 2)." />
   <arg name="perception" default="true" description="Start innex_perception (Pod 3)." />

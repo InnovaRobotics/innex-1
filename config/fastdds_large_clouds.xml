@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- One LiDAR cloud is about 3 MB. Fast DDS's default 0.5 MB of shared memory silently loses a third
+     or more of them, so this gives each process 32 MB. scripts/env.sh loads this file.
+     https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/transport/shared_memory/shared_memory.html -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>large_shared_memory</transport_id>
+        <type>SHM</type>
+        <segment_size>33554432</segment_size>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="innex_large_clouds" is_default_profile="true">
+      <rtps>
+        <userTransports>
+          <transport_id>large_shared_memory</transport_id>
+        </userTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

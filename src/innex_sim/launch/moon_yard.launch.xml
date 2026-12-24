@@ -11,7 +11,7 @@
        description="Start the simulated Ouster LiDAR sensor." />
   <arg name="publish_sim_odom_tf"
        default="true"
-       description="Bridge Gazebo DiffDrive odom to base_link TF. Set false when ekf_local runs." />
+       description="Bridge Gazebo DiffDrive odom to base_link TF. Set false when another node publishes it." />
   <arg name="x"
        default="1.0"
        description="Rover spawn x in the arena frame, in metres." />

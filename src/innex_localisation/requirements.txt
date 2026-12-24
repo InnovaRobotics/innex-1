@@ -1,0 +1,2 @@
+# rosdep and apt only have the C++ library.
+small_gicp==1.0.1
