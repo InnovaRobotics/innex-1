@@ -297,6 +297,12 @@
           "label": "Good"
         }
       ]
+    },
+    "Markdown!controls": {
+      "foxglovePanelTitle": "Controls",
+      "renderMode": "static",
+      "fontSize": 14,
+      "markdown": "**LB** hold to move  \n**☰** start (let go first)  \n**RT / LT** belt dig / back  \n**Y / A** ladder up / down  \n**X / B** gate open / close  \n**RB** shake the bed"
     }
   },
   "globalVariables": {},
@@ -334,28 +340,33 @@
     },
     "second": {
       "direction": "column",
-      "splitPercentage": 75,
+      "splitPercentage": 78,
       "first": {
         "direction": "row",
-        "splitPercentage": 60,
+        "splitPercentage": 45,
         "first": "Image!front",
-        "second": "Image!rear"
+        "second": {
+          "direction": "row",
+          "splitPercentage": 64,
+          "first": "Image!rear",
+          "second": {
+            "direction": "column",
+            "splitPercentage": 50,
+            "first": "Markdown!controls",
+            "second": {
+              "direction": "column",
+              "splitPercentage": 50,
+              "first": "Indicator!gate",
+              "second": "Indicator!link"
+            }
+          }
+        }
       },
       "second": {
         "direction": "row",
-        "splitPercentage": 42,
+        "splitPercentage": 55,
         "first": "DiagnosticSummary!drive",
-        "second": {
-          "direction": "row",
-          "splitPercentage": 24,
-          "first": "Indicator!gate",
-          "second": {
-            "direction": "row",
-            "splitPercentage": 32,
-            "first": "Indicator!link",
-            "second": "Plot!belt"
-          }
-        }
+        "second": "Plot!belt"
       }
     }
   }
