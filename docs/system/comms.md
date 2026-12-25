@@ -38,7 +38,7 @@ We ruled out `rmw_zenoh_cpp` for this link. Its [default TCP transport](https://
 
 ## Comm check and operator display
 
-Set the router's 2.4 GHz radio to channel 1 at 20 MHz. Keep all radios off until your slot starts. You have 15 minutes to pass the [comm check](../rules.md#comm-check), including switching off 2.4 GHz on demand. [Pin the Jetson to 5 GHz](../jetson.md#rover-router) before the inspection.
+Set the router's 2.4 GHz radio to channel 1 at 20 MHz. Keep all radios off until your slot starts. You have 15 minutes to pass the [comm check](../rules.md#comm-check), including switching off 2.4 GHz on demand. The Jetson joins 2.4 GHz for the check, and you move it to 5 GHz before you turn 2.4 GHz off. Follow the [comm check steps](../jetson.md#comm-check).
 
 During a run, arena teammates cannot relay obstacle positions to mission control, and running without arena cameras earns up to 120 points (example weighting in [Scoring](../rules.md#scoring)). The Foxglove layout therefore carries full situational awareness on its own: front video framing the bucket ladder, rear video framing the dump chute and berm, plus link health, Teensy armed state, and active control mode.
 
