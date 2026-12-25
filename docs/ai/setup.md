@@ -6,19 +6,29 @@ Complete [Onboarding](../../ONBOARDING.md) first so your Ubuntu 24.04 workspace 
 
 All of the tools below read `AGENTS.md` and `.agents/skills/`. Prices and limits change, so check the linked vendor page before subscribing.
 
+### Recommended: Google AI Pro at the student price
+
+[Google Antigravity](https://antigravity.google/docs/getting-started/) is a coding agent with a desktop app, editor extensions and a terminal CLI (`agy`). We recommend it with a Google AI Pro plan. UK students pay £4.79 a month for up to four years instead of £18.99 (December 2026 price on Google's [student offers page](https://one.google.com/ai-student)).
+
+The paid Pro plan adds Gemini Neon, Gemini Carbon, Claude Sonnet 5.5 and Claude Opus 5.5 to Antigravity. Its quota resets every 5 hours, up to a weekly limit ([Antigravity plans](https://antigravity.google/docs/plans/)).
+
+1. Sign in to the [student offers page](https://one.google.com/ai-student) with a personal Google account. University accounts aren't eligible.
+2. Choose Google AI Pro. The same page offers Google AI Plus free for 12 months, but in Antigravity Plus has the same models as the free tier.
+3. Verify that you're a student and add a payment card. You must be 18 or over. If you get stuck, see [Google's help page](https://support.google.com/googleone/answer/17422238?hl=en-GB).
+4. Install the CLI inside Ubuntu:
+   ```bash
+   curl -fsSL https://antigravity.google/cli/install.sh | bash
+   ```
+
 ### Start for free
 
 - [GitHub Copilot Student](https://github.com/education/students) is free for verified University of Leicester students. Verify your university email through GitHub Education to use Copilot in VS Code (including Agent mode) and Copilot CLI. It uses automatic model selection and excludes third-party agents (see [GitHub Copilot plans](https://docs.github.com/en/copilot/get-started/plans)).
-- [Google Antigravity](https://antigravity.google/docs/getting-started/) has a free individual tier with weekly rate limits across its app, editor extensions and terminal CLI (`agy`). As of December 2026, the free tier includes Gemini Helium and Gemini Hydrogen ([Antigravity pricing](https://antigravity.google/pricing/)). Install the CLI inside Ubuntu:
-  ```bash
-  curl -fsSL https://antigravity.google/cli/install.sh | bash
-  ```
+- Antigravity also works without a paid plan. As of December 2026 the free tier includes Gemini Helium and Gemini Hydrogen, with a quota that resets once a week ([Antigravity pricing](https://antigravity.google/pricing/)). Install it with the command above.
 
-### Paid options
+### Other paid options
 
-If you hit free rate limits or want to choose stronger models manually, these plans work well with `innex-1`:
+These also work with `innex-1`:
 
-- [Google Antigravity with Google AI Pro](https://antigravity.google/pricing/) is the team's recommendation (£18.99/month in the UK as of December 2026 on [Google One](https://one.google.com/intl/en_uk/about/google-ai-plans/)). It adds Gemini Neon, Gemini Carbon, Orchestrator, Claude Sonnet 5.5 (thinking) and Claude Opus 5.5 (thinking), with quotas that reset every 5 hours and higher weekly limits. Check Google's [student AI page](https://one.google.com/intl/en_uk/about/articles/google-ai-for-students/) first, as eligible students can get a year of Google AI Plus (£4.49/month standard UK price) or Google AI Pro free of charge.
 - [GitHub Copilot Pro](https://github.com/features/copilot/plans) ($10 USD/month as of December 2026) adds manual model selection, a monthly credit allowance and third-party agents in VS Code and Copilot CLI.
 - [Claude Code](https://code.claude.com/docs/en/overview) runs in your terminal, IDE or desktop app with a Claude Pro subscription ($20 USD/month billed monthly before tax as of December 2026, see [Claude pricing](https://claude.com/pricing)). Install inside Ubuntu:
   ```bash
