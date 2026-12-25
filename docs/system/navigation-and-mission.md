@@ -2,7 +2,7 @@
 
 During an autonomous run, the rover has to cross a field of random boulders and craters, dig sand, drive back to the berm and dump. Navigation picks a clear path and steers along it with `/cmd_vel` commands. A mission loop decides which step comes next and when to stop.
 
-This page explains the ideas and competition constraints that navigation and mission control on INNEX-1 must handle.
+This page explains how each part works and which competition rules affect it.
 
 ## Costmap inflation
 

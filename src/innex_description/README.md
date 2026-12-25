@@ -6,7 +6,7 @@ The model has an enclosed, rounded-edge chassis (with a front bucket-ladder over
 
 ## Frames
 
-`base_link` sits on the ground directly beneath the middle axle. The x axis points forward, the y axis points left and the z axis points up, following REP 103 and REP 105.
+`base_link` is on the ground directly beneath the middle axle. The x axis points forward, the y axis points left and the z axis points up, following REP 103 and REP 105.
 
 ## Dimensions and masses
 

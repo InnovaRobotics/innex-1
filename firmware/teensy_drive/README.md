@@ -28,7 +28,7 @@ The encoders run from 3.3 V only. PJRC's `Encoder` library (1.4.4, part of `fram
 
 ## Digging belt and ladder lift
 
-The belt runs while the operator holds a trigger, and the lift moves while the operator holds Y or A. `lib/LadderCore/` holds the rules. Both switch off at once, with no ramp down, when the Teensy disarms.
+The belt runs while the operator holds a trigger, and the lift moves while the operator holds Y or A. `lib/LadderCore/` contains the rules. Both switch off at once, with no ramp down, when the Teensy disarms.
 
 The belt ramps to its one dig speed over 0.7 s, or to half that speed in reverse. To change direction it switches off, waits until it has had no speed pulse for 0.3 s, sets the direction pin and switches on 20 ms later.
 

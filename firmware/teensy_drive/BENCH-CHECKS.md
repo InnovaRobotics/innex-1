@@ -64,7 +64,7 @@ The tests on your machine can't show that WDOG3 resets a stuck Teensy. Do this o
 1. Make a test build in which `loop()` stops when you tell it to, for example with `while (true) {}` while a spare pin is joined to ground. Do not commit it.
 2. Disconnect the motors and wire a lamp to one motor output in place of a motor.
 3. With a person at the E-stop, press Start, drive until the lamp is lit, and make the program stop.
-4. Check that the lamp goes out within 0.3 s, the bridge reopens the Teensy within 2 s, and nothing moves until Start. The boards stop their own motors after 200 ms of silence, so the lamp alone doesn't prove the watchdog. The Teensy coming back does.
+4. Check that the lamp goes out within 0.3 s, the bridge reopens the Teensy within 2 s, and nothing moves until Start. The boards stop their own motors after 200 ms without a packet, so the lamp alone doesn't prove the watchdog. The Teensy coming back does.
 5. Upload the normal firmware, and check that the upload works while the watchdog is running.
 
 ## Belt and lift check

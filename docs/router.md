@@ -1,6 +1,6 @@
 # Rover router
 
-The competition router is a GL.iNet GL-A1300 at `192.168.8.1`. It has no internet connection. During competition it sits in the arena corner wired to mission control while the Jetson connects over Wi-Fi; the reserved Ethernet IP (`192.168.8.11`) is for lab bench work only. For SSH access, power mode, deployment and the boot service, see [Jetson](jetson.md). For why we choose each band and how we share the 4,000 kbps budget, see [Comms and mission control](system/comms.md).
+The competition router is a GL.iNet GL-A1300 at `192.168.8.1`. It has no internet connection. During competition it is in the arena corner, wired to mission control, while the Jetson connects over Wi-Fi; the reserved Ethernet IP (`192.168.8.11`) is for lab bench work only. For SSH access, power mode, deployment and the boot service, see [Jetson](jetson.md). For why we choose each band and how we share the 4,000 kbps budget, see [Comms and mission control](system/comms.md).
 
 ## Settings
 

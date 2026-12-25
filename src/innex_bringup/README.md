@@ -1,6 +1,6 @@
 # innex_bringup
 
-Shared top-level bringup wiring the rover and operator launch files defined in [docs/interfaces.md](../../docs/interfaces.md). Each subsystem sits behind an independent boolean launch argument so any pod can be enabled or disabled during integration or debugging.
+Shared top-level bringup wiring the rover and operator launch files defined in [docs/interfaces.md](../../docs/interfaces.md). Each subsystem has its own boolean launch argument, so you can turn any part on or off during integration or debugging.
 
 `rover_bringup.launch.xml` defaults to the teleop-ready stack (`description`, `drive`, `control`, `video`, and `link_meter` enabled; `localisation`, `perception`, and `navigation` disabled). `operator.launch.xml` starts the mission-control gamepad teleop stack.
 
