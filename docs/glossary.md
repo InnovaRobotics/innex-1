@@ -28,7 +28,7 @@ A brushless direct current motor. Because an electronic controller must energise
 ## Bridge
 <!-- subtitle: Protocol and format translator -->
 
-Software that translates messages between two systems with different protocols or formats. In simulation, `ros_gz_bridge` connects Gazebo Harmonic and ROS 2; on the rover, [`innex_drive_bridge`](../src/innex_drive_bridge/README.md) translates `/cmd_vel` into 18-byte USB serial frames for the Teensy, and `foxglove_bridge` streams allow-listed ROS 2 topics (such as `/oak_front/video` and `/oak_rear/video` from [`innex_video`](../src/innex_video/README.md)) to Foxglove over a WebSocket. See [`ros_gz_bridge`](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md) and [`foxglove_bridge`](https://index.ros.org/p/foxglove_bridge/).
+Software that translates messages between two systems with different protocols or formats. In simulation, `ros_gz_bridge` connects Gazebo Harmonic and ROS 2; on the rover, [`innex_drive_bridge`](../src/innex_drive_bridge/README.md) translates `/cmd_vel` and `/mechanism_cmd` into 24-byte USB serial frames for the Teensy, and `foxglove_bridge` streams allow-listed ROS 2 topics (such as `/oak_front/video` and `/oak_rear/video` from [`innex_video`](../src/innex_video/README.md)) to Foxglove over a WebSocket. See [`ros_gz_bridge`](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md) and [`foxglove_bridge`](https://index.ros.org/p/foxglove_bridge/).
 
 ## Costmap
 <!-- subtitle: 2D traversability penalty grid | aliases: costmaps -->

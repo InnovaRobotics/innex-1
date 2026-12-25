@@ -115,3 +115,24 @@ def test_clock_that_steps_back_needs_a_zero():
         (150, 5, GO, -60_000), (200, 5, GO, -60_000),
         (250, 5, STOP, -60_000), (300, 5, GO, -60_000)]
     assert [command for _, command in play(messages)][3:] == [STOP, STOP, STOP, GO]
+
+
+def test_start_held_through_a_stop_does_nothing():
+    """Take Start, one more mechanism command, only as a fresh press after neutral."""
+    neutral, start = (0, 0, 0, False, False), (0, 0, 0, False, True)
+    watchdog = CommandWatchdog(neutral)
+
+    def receive(command, sent_ms, delay_ms=0):
+        watchdog.expire((sent_ms + delay_ms) * MS)
+        watchdog.receive(command, sent_ms * MS, (sent_ms + delay_ms) * MS)
+        return watchdog.command
+
+    assert receive(start, 0) == neutral        # held since the bridge started
+    assert receive(start, 50) == neutral
+    assert receive(neutral, 100) == neutral
+    assert receive(start, 150) == start
+    assert receive(start, 700) == neutral      # held through a dropout of over 500 ms
+    assert receive(neutral, 750) == neutral
+    assert receive(start, 800, 300) == neutral  # a late press
+    assert receive(start, 1100) == start
+    assert receive(start, 900) == neutral      # the laptop's clock went back

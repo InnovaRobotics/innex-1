@@ -33,7 +33,7 @@ In a distrobox container, `game_controller_node` does not open a controller that
 
 Press LB with the sticks, triggers and buttons let go, then use them. If one is already pushed when you press LB, nothing moves until you let go of all of them. Two opposite controls at once, such as both triggers or Y with A, give zero.
 
-`innex_drive_bridge` drives only the wheels. No node on the rover reads `/mechanism_cmd`, so the mechanism controls move nothing.
+`innex_drive_bridge` sends every control to the Teensy. The firmware drives only the wheels, so the ladder, belt, gate and vibration controls move nothing. While you hold a belt trigger, the bridge still drives the rover straight and at most 0.05 m/s, until you release it and centre the sticks.
 
 `game_controller_node` uses SDL's controller database, so the controls are the same on every controller that SDL recognises. To check that it found yours, look for `Opened game controller` in the launch output, or run:
 
@@ -56,7 +56,7 @@ It describes the laptop only. `/drive/status` says why the rover is not moving.
 
 ## Speed limits
 
-Full stick is 0.15 m/s and 0.45 rad/s. These are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels a little under the 1 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
+Full stick is 0.15 m/s and 0.45 rad/s. These are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels at about 1 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
 
 The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less than 10% from its centre counts as zero (`DEADZONE` in the same file). Keep the driver's `deadzone` in `config/joy.yaml` at 0: with a driver deadzone, `/joy` stops while a resting stick trembles inside it ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). Rebuild the workspace after you change these values.
 

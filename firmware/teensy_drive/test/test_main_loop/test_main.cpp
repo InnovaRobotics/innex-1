@@ -4,9 +4,9 @@
 
 uint32_t sequence = 0;
 
-void send(int32_t left, int32_t right) {
-    uint8_t frame[drive::kFrameSize];
-    drive::encode({++sequence, left, right}, frame);
+void send(int32_t left, int32_t right, bool rearm = false) {
+    uint8_t frame[drive::kCommandSize];
+    drive::encode({++sequence, {left, right}, rearm}, frame);
     Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
 }
 
@@ -25,6 +25,13 @@ void command(int32_t left, int32_t right, int duration) {
     }
 }
 
+// Start goes down with everything at rest, then comes up again.
+void pressStart() {
+    send(0, 0, true);
+    waitMs(20);
+    command(0, 0, 20);
+}
+
 // The power in the newest packet for the left (motor 1) or right (motor 2) of the last board.
 int power(int motor) {
     const uint8_t* packet = &Serial1.sent[Serial1.sent.size() - (motor == 1 ? 20 : 10)];
@@ -38,19 +45,44 @@ void assertPower(int left, int right) {
     TEST_ASSERT_EQUAL_INT(left || right ? HIGH : LOW, pin_level[LED_BUILTIN]);
 }
 
-// Every test starts armed and still, with the USB connected and the motors powered.
+// Every test starts started, armed and still, with the USB connected and the motors powered.
 void setUp() {
     Serial.connected = true;
     Serial1.space = 63;
+    Serial.space = 6144;
     pin_level[kMotorPowerPin] = HIGH;
     command(0, 0, 1200);
+    pressStart();
     Serial1.sent.clear();
+    Serial.sent.clear();
+    counter_writes.clear();
 }
 void tearDown() {}
 
 void test_setup() {
     TEST_ASSERT_EQUAL_INT(INPUT_PULLDOWN, pin_mode[9]);
     TEST_ASSERT_EQUAL_UINT32(115200, Serial1.baud);
+}
+
+void test_watchdog_runs_for_250_ms_and_cannot_be_changed() {
+    TEST_ASSERT_EQUAL_UINT32(8000, WDOG3_TOVAL);  // counts of a 32 kHz clock
+    TEST_ASSERT_EQUAL_HEX32(WDOG_CS_CMD32EN | WDOG_CS_CLK(1) | WDOG_CS_EN,
+                            WDOG3_CS.value & ~(WDOG_CS_RCS | WDOG_CS_ULK));
+}
+
+void test_watchdog_fed_once_a_tick_after_the_outputs() {
+    command(1000, 1000, 100);
+    TEST_ASSERT_EQUAL_UINT(5, counter_writes.size());
+    for (size_t tick = 0; tick < 5; ++tick) {
+        TEST_ASSERT_EQUAL_HEX32(0xB480A602, counter_writes[tick].value);
+        TEST_ASSERT_EQUAL_UINT((tick + 1) * 60, counter_writes[tick].to_drivers);
+        TEST_ASSERT_EQUAL_UINT((tick + 1) * 32, counter_writes[tick].to_jetson);
+    }
+    // A full buffer is no reason to reset the Teensy.
+    Serial1.space = 0;
+    Serial.space = 0;
+    command(1000, 1000, 100);
+    TEST_ASSERT_EQUAL_UINT(10, counter_writes.size());
 }
 
 void test_exact_bytes_every_20_ms() {
@@ -112,16 +144,22 @@ void test_estop_release_with_stick_held_does_not_move() {
     pin_level[kMotorPowerPin] = HIGH;
     command(1000, 1000, 3000);
     assertPower(0, 0);
+    command(0, 0, 100);  // centred, but Start has not been pressed
+    command(1000, 1000, 400);
+    assertPower(0, 0);
     command(0, 0, 20);
+    pressStart();
     command(1000, 1000, 400);
     assertPower(383, 383);
 }
 
-void test_zero_in_first_second_after_estop_does_not_arm() {
+void test_start_in_the_first_second_of_power_does_nothing() {
     pin_level[kMotorPowerPin] = LOW;
     command(0, 0, 100);
     pin_level[kMotorPowerPin] = HIGH;
     command(0, 0, 500);
+    pressStart();
+    command(0, 0, 1000);
     command(1000, 1000, 2000);
     assertPower(0, 0);
 }
@@ -130,10 +168,11 @@ void test_never_moves_without_the_motor_power_wire() {
     pin_level[kMotorPowerPin] = LOW;
     for (int i = 0; i < 20; ++i) {
         command(0, 0, 100);
+        pressStart();
         command(1000, 1000, 400);
         assertPower(0, 0);
     }
-    TEST_ASSERT_EQUAL_UINT(20 * 25 * 60, Serial1.sent.size());  // zeros still go out
+    TEST_ASSERT_EQUAL_UINT(20 * 27 * 60, Serial1.sent.size());  // zeros still go out
 }
 
 void test_corrupt_frame_stops() {
@@ -142,6 +181,41 @@ void test_corrupt_frame_stops() {
     Serial.incoming.back() ^= 1;
     waitMs(20);
     assertPower(0, 0);
+}
+
+// The newest status frame sent to the Jetson.
+const uint8_t* status() { return &Serial.sent[Serial.sent.size() - drive::kStatusSize]; }
+
+void test_status_frame_every_20_ms() {
+    command(1000, 1000, 1000);
+    TEST_ASSERT_EQUAL_UINT(50 * 32, Serial.sent.size());
+    TEST_ASSERT_EQUAL_HEX8('S', status()[0]);
+    TEST_ASSERT_EQUAL_HEX8('T', status()[1]);
+    TEST_ASSERT_EQUAL_HEX8(2, status()[2]);
+    TEST_ASSERT_EQUAL_HEX8(drive::kArmed | drive::kMotorPowerOk, status()[3]);
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(sequence), status()[4]);  // the last accepted command
+    waitMs(280);
+    TEST_ASSERT_EQUAL_HEX8(drive::kMotorPowerOk | drive::kTimeoutFault, status()[3]);
+    command(0, 0, 100);  // a dropout needs no Start
+    TEST_ASSERT_EQUAL_HEX8(drive::kArmed | drive::kMotorPowerOk, status()[3]);
+    pin_level[kMotorPowerPin] = LOW;
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_HEX8(drive::kEstopLatched, status()[3]);
+    pin_level[kMotorPowerPin] = HIGH;
+    command(0, 0, 1100);
+    TEST_ASSERT_EQUAL_HEX8(drive::kMotorPowerOk | drive::kEstopLatched, status()[3]);
+}
+
+void test_status_frame_never_waits_for_usb() {
+    Serial.space = 31;
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_UINT(0, Serial.sent.size());
+    Serial.space = 32;
+    command(0, 0, 20);
+    TEST_ASSERT_EQUAL_UINT(32, Serial.sent.size());
+    Serial.connected = false;  // nothing has the port open
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_UINT(32, Serial.sent.size());
 }
 
 void test_full_buffer_skips_the_whole_frame() {
@@ -178,14 +252,18 @@ int main() {
     setup();
     UNITY_BEGIN();
     RUN_TEST(test_setup);
+    RUN_TEST(test_watchdog_runs_for_250_ms_and_cannot_be_changed);
+    RUN_TEST(test_watchdog_fed_once_a_tick_after_the_outputs);
     RUN_TEST(test_exact_bytes_every_20_ms);
     RUN_TEST(test_zero_command_ramps_down);
     RUN_TEST(test_stops_when_usb_goes_quiet_and_waits_for_zero);
     RUN_TEST(test_stops_when_usb_is_unplugged_and_waits_for_zero);
     RUN_TEST(test_estop_release_with_stick_held_does_not_move);
-    RUN_TEST(test_zero_in_first_second_after_estop_does_not_arm);
+    RUN_TEST(test_start_in_the_first_second_of_power_does_nothing);
     RUN_TEST(test_never_moves_without_the_motor_power_wire);
     RUN_TEST(test_corrupt_frame_stops);
+    RUN_TEST(test_status_frame_every_20_ms);
+    RUN_TEST(test_status_frame_never_waits_for_usb);
     RUN_TEST(test_full_buffer_skips_the_whole_frame);
     RUN_TEST(test_endless_usb_noise_does_not_delay_the_stop);
     RUN_TEST(test_clock_wrap);

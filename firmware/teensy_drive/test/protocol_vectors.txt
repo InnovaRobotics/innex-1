@@ -1,9 +1,11 @@
-# Shared Teensy drive protocol golden vectors (18-byte frames, CRC-16/CCITT-FALSE).
-# Verified by both firmware/teensy_drive/test/test_drive_core/test_main.cpp and
-# src/innex_drive_bridge/test/test_protocol.py so Python and C++ cannot drift.
+# Shared golden frames for the Jetson and Teensy serial link, with CRC-16/CCITT-FALSE.
+# Both firmware/teensy_drive/test/test_drive_core/test_main.cpp and
+# src/innex_drive_bridge/test/test_protocol.py read this file, so Python and C++ cannot drift.
 #
-# Valid vectors:   valid <seq> <left_mrad_s> <right_mrad_s> <36-hex-chars>
-# Invalid vectors: invalid <reason> <hex-chars>
+# Version 1 frames (18 bytes). Version 2 firmware must reject all of them, although the CRC of
+# every "valid" one is right. Do not change or delete them.
+#   valid <seq> <left_mrad_s> <right_mrad_s> <hex>
+#   invalid <reason> <hex>
 
 valid 1 0 0 44520100010000000000000000000000be37
 valid 2 1000 1000 4452010002000000e8030000e803000039dc
@@ -19,3 +21,12 @@ invalid bad_crc 44520100010000000000000000000000be36
 invalid left_over_limit 445201000a000000e9030000000000003bd8
 invalid right_under_limit 445201000b0000000000000017fcffff4aeb
 invalid truncated 44520100010000000000000000000000be
+
+# Version 2 command frames (24 bytes), Jetson to Teensy.
+#   command <seq> <left_mrad_s> <right_mrad_s> <lift> <belt> <gate> <rearm> <vibration> <hex>
+command 2 500 -500 0 1000 0 0 0 4452020002000000f40100000cfeffff0000e8030000e42e
+command 3 0 0 0 0 0 1 0 44520201030000000000000000000000000000000000d276
+
+# Version 2 status frame (32 bytes), Teensy to Jetson.
+#   status <flags> <ack_seq> <left_ticks> <right_ticks> <belt_pulses> <gate_state> <battery_mv> <fault_code> <hex>
+status 3 2 -120 144 36 0 25600 0 535402030200000088ffffff90000000240000000000000000640000000098a4

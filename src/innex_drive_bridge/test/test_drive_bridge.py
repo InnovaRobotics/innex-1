@@ -9,9 +9,13 @@ import subprocess
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from frames import decode, fields, status_frame
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.drive_bridge import DriveBridge
-from innex_drive_bridge.protocol import decode, FRAME_SIZE
+from innex_drive_bridge.protocol import (
+    ARMED, CHAIN_ALARM, CHAIN_STALLED, COMMAND_SIZE, ESTOP_LATCHED, LADDER_AT_UP, MOTOR_POWER_OK,
+    TIMEOUT_FAULT, VIBRATION_ON)
+from innex_interfaces.msg import MechanismCommand, MechanismState
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -36,6 +40,15 @@ def make_cmd(frame_id='base_link', linear_x=0.0765, angular_z=0.0, sec=None, nan
     msg.header.stamp.nanosec = nanosec
     msg.twist.linear.x = linear_x
     msg.twist.angular.z = angular_z
+    return msg
+
+
+def make_mechanisms(**values):
+    """Build a MechanismCommand, stamped now."""
+    msg = MechanismCommand(**values)
+    sec, nanosec = divmod(time.time_ns(), 1_000_000_000)
+    msg.header.stamp.sec = sec
+    msg.header.stamp.nanosec = nanosec
     return msg
 
 
@@ -153,9 +166,9 @@ def test_virtual_serial_shutdown_zero_and_unplug():
                 received.extend(chunk)
             except (BlockingIOError, OSError):
                 break
-        while len(received) >= FRAME_SIZE:
-            frames.append(decode(bytes(received[:FRAME_SIZE])))
-            del received[:FRAME_SIZE]
+        while len(received) >= COMMAND_SIZE:
+            frames.append(decode(bytes(received[:COMMAND_SIZE])))
+            del received[:COMMAND_SIZE]
         return frames
 
     rclpy.init(args=['--ros-args', '-p', 'dry_run:=false', '-p', f'serial_port:={port}'])
@@ -224,11 +237,12 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
             os.close(descriptor)
         teensy.clear()
 
-    def hold(linear_x, seconds):
-        """Publish at 20 Hz. Return the wheel targets that reach the Teensy."""
+    def hold(linear_x, seconds, start=False):
+        """Publish both at 20 Hz. Return the wheel targets and the Start bits sent."""
         received = b''
         for _ in range(round(seconds * 20)):
             publisher.publish(make_cmd(linear_x=linear_x))
+            mechanisms.publish(make_mechanisms(rearm=start))
             end = time.monotonic() + 0.05
             while time.monotonic() < end:
                 rclpy.spin_once(node, timeout_sec=0.01)
@@ -237,34 +251,109 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
                     received += os.read(teensy[0], 4096)
                 except BlockingIOError:
                     pass
-        return [decode(received[i:i + FRAME_SIZE])[1:]
-                for i in range(0, len(received) - FRAME_SIZE + 1, FRAME_SIZE)]
+        frames = [fields(received[i:i + COMMAND_SIZE])
+                  for i in range(0, len(received) - COMMAND_SIZE + 1, COMMAND_SIZE)]
+        return [frame[2:4] for frame in frames], {frame[0] & 1 for frame in frames}
 
     try:
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
         spin_until(node, lambda: node.fault is not None)
-        spin_until(node, lambda: publisher.get_subscription_count() > 0)
+        spin_until(node, lambda: publisher.get_subscription_count()
+                   and mechanisms.get_subscription_count())
 
         for _ in range(2):
             plug_in()
             spin_until(node, lambda: node.armed)
-            held = hold(0.0765, 0.7)
-            assert held and set(held) == {(0, 0)}
-            assert set(hold(0.0, 0.2)) == {(0, 0)}
-            assert hold(0.0765, 0.3)[-1] == (500, 500)
+            held, starts = hold(0.0765, 0.7, start=True)
+            assert held and set(held) == {(0, 0)} and starts == {0}
+            targets, starts = hold(0.0, 0.2)
+            assert set(targets) == {(0, 0)} and starts == {0}
+            targets, starts = hold(0.0765, 0.3, start=True)  # a fresh press
+            assert targets[-1] == (500, 500) and 1 in starts
 
             unplug()
             spin_until(node, lambda: node.fault is not None)
             assert node.watchdog.command == (0, 0)
             assert node.watchdog.needs_zero
+            assert node.mechanisms.command == (0, 0, 0, False, False)
+            assert node.mechanisms.needs_zero
             hold(0.0, 0.2)  # centring the stick now does not count
-            hold(0.0765, 0.2)
+            hold(0.0765, 0.2, start=True)
     finally:
         node.close()
         node.destroy_node()
         rclpy.shutdown()
         for descriptor in teensy:
             os.close(descriptor)
+
+
+def test_belt_limits_speed_and_silent_mechanisms_stop():
+    """Send straight and at most 0.05 m/s with the belt on, until it is off and sticks centred."""
+    rclpy.init()
+    node = DriveBridge()
+    try:
+        drive = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
+        spin_until(node, lambda: node.armed and drive.get_subscription_count()
+                   and mechanisms.get_subscription_count())
+
+        def hold(linear_x, angular_z=0.0, seconds=0.2, silent=False, **values):
+            """Publish both at 20 Hz, unless mechanisms are silent. Return the last frame."""
+            for _ in range(round(seconds * 20)):
+                drive.publish(make_cmd(linear_x=linear_x, angular_z=angular_z))
+                if not silent:
+                    mechanisms.publish(make_mechanisms(**values))
+                end = time.monotonic() + 0.05
+                while time.monotonic() < end:
+                    rclpy.spin_once(node, timeout_sec=0.01)
+            flags, _, left, right, lift, chain, gate = fields(node.last_frame)
+            return (left, right), (lift, chain, gate, flags)
+
+        hold(0.0)
+        wheels, sent = hold(
+            0.0, ladder_lift=1.0, ladder_chain=-0.5, gate=-2.0, vibration=True)
+        assert sent == (1000, -500, -1000, 2)
+
+        slow = 326  # 0.05 m/s at a 0.153 m wheel radius
+        for chain in (1.0, -1.0):
+            for speed, limited in ((0.15, slow), (-0.15, -slow)):
+                hold(0.0)
+                wheels, sent = hold(speed, 0.45, ladder_chain=chain)
+                assert wheels == (limited, limited) and sent[1] == chain * 1000
+                # Belt off with the stick still held: nothing speeds up.
+                wheels, sent = hold(speed, 0.45)
+                assert wheels == (limited, limited) and sent[1] == 0
+                hold(0.0)
+                wheels, _ = hold(speed, 0.45)
+                assert wheels[0] != wheels[1] and max(map(abs, wheels)) > 900
+
+        # The mechanism topic goes quiet with the belt on. Its outputs stop, and the wheels
+        # stay slow.
+        hold(0.0)
+        hold(0.15, ladder_lift=1.0, ladder_chain=1.0)
+        wheels, sent = hold(0.15, seconds=0.7, silent=True)
+        assert wheels == (slow, slow) and sent == (0, 0, 0, 0)
+
+        # A command the bridge refuses stops the wheels. That is not the sticks being centred.
+        hold(0.0)
+        hold(0.15, ladder_chain=1.0)
+        hold(0.15)  # belt off, stick still held
+        drive.publish(make_cmd(frame_id='map', linear_x=0.15))
+        spin_until(node, lambda: node.state == 'invalid_frame'
+                   and decode(node.last_frame)[1:] == (0, 0))
+        wheels, _ = hold(0.15)
+        assert wheels == (slow, slow)
+
+        # A number that is not finite stops every mechanism at once.
+        hold(0.0)
+        hold(0.0, ladder_chain=1.0, gate=1.0)
+        _, sent = hold(0.0, ladder_chain=math.nan, gate=1.0)
+        assert sent == (0, 0, 0, 0)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
 
 
 def test_restart_sequence_stays_ahead():
@@ -442,14 +531,14 @@ def test_status_says_why_the_rover_is_not_moving():
                 rclpy.spin_once(node, timeout_sec=0.05)
 
         ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
-        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'No commands: check teleop and the Wi-Fi')
         expect(warn, 'Centre the sticks to start', linear_x=0.0765)
         expect(ok, 'Ready', linear_x=0.0)
         expect(ok, 'Sending drive commands', linear_x=0.0765)
         expect(warn, 'Commands must use the base_link frame', linear_x=0.0765, frame_id='map')
         expect(warn, 'Commands contain an invalid speed', linear_x=math.nan)
         expect(ok, 'Ready', linear_x=0.0)
-        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'No commands: check teleop and the Wi-Fi')
 
         node.fault = 'unplugged'
         assert node.explain() == (
@@ -462,3 +551,82 @@ def test_status_says_why_the_rover_is_not_moving():
         node.close()
         node.destroy_node()
         rclpy.shutdown()
+
+
+def test_reports_what_the_teensy_says_and_nothing_old():
+    """Publish the Teensy's state and why the rover is still. Forget both when it goes quiet."""
+    master, slave = pty.openpty()
+    os.set_blocking(master, False)
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false',
+                     '-p', f'serial_port:={os.ttyname(slave)}'])
+    node = DriveBridge()
+    states = []
+    try:
+        node.create_subscription(MechanismState, '/mechanism_state', states.append, 10)
+        drive = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
+        spin_until(node, lambda: node.armed and drive.get_subscription_count()
+                   and mechanisms.get_subscription_count())
+
+        def run(reply, seconds=0.5, linear_x=0.0, ladder_chain=0.0):
+            """Command at 20 Hz, with a reply split in two. Return the state and the sentence."""
+            for _ in range(round(seconds * 20)):
+                drive.publish(make_cmd(linear_x=linear_x))
+                mechanisms.publish(make_mechanisms(ladder_chain=ladder_chain))
+                for part in (reply[:7], reply[7:]):
+                    if part:
+                        os.write(master, part)
+                    end = time.monotonic() + 0.025
+                    while time.monotonic() < end:
+                        rclpy.spin_once(node, timeout_sec=0.01)
+                try:
+                    os.read(master, 4096)
+                except BlockingIOError:
+                    pass
+            return states[-1], node.explain()
+
+        ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
+        quiet = (DiagnosticStatus.ERROR,
+                 'No reply from the Teensy: check its firmware and USB cable')
+        assert run(b'')[1] == quiet
+
+        live = MOTOR_POWER_OK | ARMED
+        for flags, level, sentence in (
+                (ESTOP_LATCHED, warn, 'No motor power: check the E-stop, fuses and battery'),
+                (MOTOR_POWER_OK | ESTOP_LATCHED, warn,
+                 'Press Start with LB up and everything let go'),
+                (MOTOR_POWER_OK, warn, 'Let go of the sticks and buttons to start'),
+                (live, ok, 'Ready')):
+            assert run(status_frame(flags))[1] == (level, sentence)
+        assert run(status_frame(live), linear_x=0.0765)[1] == (ok, 'Sending drive commands')
+        assert run(status_frame(live), ladder_chain=1.0)[1] == (
+            ok, 'Belt limit: slow and straight until you centre the sticks')
+
+        # The link drops with the sticks centred and the belt trigger held.
+        spin_until(node, lambda: node.mechanisms.needs_zero)
+        assert run(status_frame(live), ladder_chain=1.0)[1] == (
+            warn, 'Let go of the sticks and buttons to start')
+        assert run(status_frame(live))[1] == (ok, 'Ready')
+
+        names = ('armed', 'motor_power_ok', 'estop_latched', 'chain_stalled', 'chain_alarm',
+                 'vibration_on', 'ladder_at_up')
+        bits = (ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON,
+                LADDER_AT_UP)
+        for name, bit in zip(names, bits):
+            state, _ = run(status_frame(bit), seconds=0.25)
+            assert [n for n in names if getattr(state, n)] == [name]
+
+        state, _ = run(status_frame(
+            live | TIMEOUT_FAULT, belt_pulses=36, gate_state=1, battery_mv=25600))
+        assert (state.belt_pulses, state.gate_state, state.battery_mv) == (36, 1, 25600)
+        assert state.armed
+
+        state, sentence = run(b'')
+        assert sentence == quiet
+        assert not (state.armed or state.motor_power_ok or state.belt_pulses or state.battery_mv)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        os.close(master)
+        os.close(slave)
