@@ -359,7 +359,11 @@ def test_rover_stops_when_commands_stop(sim, ros):
         killed = time.monotonic()
         os.killpg(publisher.pid, signal.SIGKILL)
         publisher.wait(timeout=CLI_TIMEOUT)
-        spin(STOP_TIMEOUT + STOP_TEST_SPEED / REVERSE_BRAKING + 2.0)
+        # The watchdog runs on wall-clock time. The rover brakes in simulation time, which passes
+        # more slowly on a busy computer.
+        spin(STOP_TIMEOUT + 0.5)
+        end = odometry[-1][3] + Duration(seconds=STOP_TEST_SPEED / REVERSE_BRAKING + 1.5)
+        ros.spin_until(lambda: odometry[-1][3] >= end, 'the simulation clock stopped')
     finally:
         if publisher.poll() is None:
             os.killpg(publisher.pid, signal.SIGKILL)
@@ -369,13 +373,12 @@ def test_rover_stops_when_commands_stop(sim, ros):
     slowing = [(t, stamp) for t, speed, stamp in after if speed < 0.9 * STOP_TEST_SPEED]
     stopped = [stamp for _, speed, stamp in after if speed < 0.01]
     assert stopped, 'the rover kept driving after the commands stopped'
-    # The watchdog runs on wall-clock time. The rover brakes in simulation time, which passes more
-    # slowly on a busy computer.
     assert slowing[0][0] - killed <= STOP_TIMEOUT + 0.5
     braking = (stopped[0] - slowing[0][1]).nanoseconds / 1e9
     assert braking <= STOP_TEST_SPEED / REVERSE_BRAKING + 0.1
 
-    last_second = [position for t, _, position, _ in odometry if t > odometry[-1][0] - 1.0]
+    last_second = [position for _, _, position, stamp in odometry
+                   if stamp > odometry[-1][3] - Duration(seconds=1.0)]
     assert math.dist((last_second[0].x, last_second[0].y),
                      (last_second[-1].x, last_second[-1].y)) < 0.005
 
