@@ -1,7 +1,7 @@
 drive_bridge:
   ros__parameters:
     dry_run: true
-    serial_port: ""
+    serial_port: /dev/innex_teensy  # from config/60-innex-teensy.rules
     send_rate_hz: 50.0
     # Provisional geometry from innex_description until measured on the rover.
     wheel_radius_m: 0.153

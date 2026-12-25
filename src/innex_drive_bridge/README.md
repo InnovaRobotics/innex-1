@@ -18,11 +18,14 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
    ```bash
    sudo usermod -aG dialout $USER
    ```
-2. Plug in the Teensy and copy its stable path under `/dev/serial/by-id/` so USB port numbers cannot swap across reboots:
+2. Install the udev rule once, from the repository root. It gives the Teensy the name `/dev/innex_teensy`, which stays the same when USB port numbers change. On the Jetson, follow [Start the rover at boot](../../docs/jetson.md#start-the-rover-at-boot).
    ```bash
-   ls -l /dev/serial/by-id/
+   sudo cp config/60-innex-teensy.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   sudo udevadm trigger --subsystem-match=tty
    ```
-3. Set `dry_run: false` and `serial_port` in `config/drive_bridge.yaml` (or pass `config:=/path/to/bridge.yaml` to `ros2 launch`).
+3. Plug in one Teensy, and check that `ls -l /dev/innex_teensy` shows a link to a `ttyACM` port.
+4. Set `dry_run: false` in `config/drive_bridge.yaml`, or pass `config:=/path/to/bridge.yaml` to `ros2 launch`.
 
 Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels, the digging belt and the ladder lift. It needs motor power on its sense pin for one second, a press of Start and a zero command before it moves.
 
@@ -33,7 +36,7 @@ The defaults live in `config/drive_bridge.yaml`. All parameters are read-only on
 | Parameter | Default | Meaning |
 |---|---|---|
 | `dry_run` | `true` | Run without opening a serial port |
-| `serial_port` | `""` | Path to the Teensy serial device, such as `/dev/serial/by-id/...` |
+| `serial_port` | `/dev/innex_teensy` | Path to the Teensy serial device. A dry run does not open it |
 | `send_rate_hz` | `50.0` | Rate at which command frames are sent to the Teensy, in Hz (20 to 100) |
 | `wheel_radius_m` | `0.153` | Wheel radius in metres (CAD estimate until measured on the rover) |
 | `track_width_m` | `0.675` | Distance between left and right wheel centres in metres (CAD estimate) |
