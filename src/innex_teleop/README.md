@@ -1,6 +1,6 @@
 # innex_teleop
 
-Drive the INNEX-1 rover from a game controller plugged into the laptop.
+Control the INNEX-1 rover from a game controller plugged into the laptop.
 
 ## Launch
 
@@ -13,7 +13,7 @@ ros2 launch innex_teleop joy.launch.xml
 The launch file starts two nodes:
 
 - `game_controller_node` from `joy` reads the controller and publishes `/joy`.
-- `teleop_node` from `teleop_twist_joy` turns `/joy` into velocity commands on `/cmd_vel`.
+- `teleop` turns each `/joy` message into one drive command and one mechanism command.
 
 In a distrobox container, `game_controller_node` does not open a controller that you plug in after it starts. If the launch output has no `Opened game controller` line, stop the launch and start it again.
 
@@ -21,13 +21,19 @@ In a distrobox container, `game_controller_node` does not open a controller that
 
 | Control | What it does |
 |---|---|
-| Left shoulder button (LB or L1) | Enable. Hold it to drive. |
+| Left shoulder button (LB or L1) | Enable. Hold it for anything to move. |
 | Left stick, up and down | Drive forward and back. |
 | Right stick, left and right | Turn left and right. |
+| Right trigger, past 20% | Run the digging belt. |
+| Left trigger, past 20% | Run the belt backwards to clear a jam. |
+| Y and A | Raise and lower the ladder. |
+| X and B | Open and close the gate. |
+| Right shoulder button (RB or R1) | Vibrate. |
+| Start | Re-arm after power-up or an E-stop. Press it with LB up and everything else let go. |
 
-Hold the enable button with the sticks centred, then push a stick. If a stick is already pushed when you press the button, the rover stays still until you centre it.
+Press LB with the sticks, triggers and buttons let go, then use them. If one is already pushed when you press LB, nothing moves until you let go of all of them. Two opposite controls at once, such as both triggers or Y with A, give zero.
 
-The rover moves only while you hold the enable button. When you let go, `teleop_node` sends one zero command and then stops sending.
+`innex_drive_bridge` drives only the wheels. No node on the rover reads `/mechanism_cmd`, so the mechanism controls move nothing.
 
 `game_controller_node` uses SDL's controller database, so the controls are the same on every controller that SDL recognises. To check that it found yours, look for `Opened game controller` in the launch output, or run:
 
@@ -35,38 +41,49 @@ The rover moves only while you hold the enable button. When you let go, `teleop_
 ros2 run joy joy_enumerate_devices
 ```
 
+## Status
+
+`teleop` publishes one sentence on `/teleop/status` five times a second.
+
+| Sentence | Meaning |
+|---|---|
+| Gamepad missing | No `/joy` message has arrived for 0.5 seconds. |
+| Hold LB to move | LB is up, so every command is zero. |
+| Let go of the sticks and buttons | LB is held, but something else was pushed when you pressed it. |
+| Live | Your sticks, triggers and buttons reach the rover. |
+
+It describes the laptop only. `/drive/status` says why the rover is not moving.
+
 ## Speed limits
 
-The limits are in `config/joy.yaml`. They are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels at just under the 1 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
+Full stick is 0.15 m/s and 0.45 rad/s. These are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels a little under the 1 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
 
-| Parameter | Value | Meaning |
-|---|---|---|
-| `scale_linear.x` | 0.15 | Speed at full stick, in m/s |
-| `scale_angular.yaw` | 0.45 | Turn rate at full stick, in rad/s |
-| `enable_turbo_button` | -1 | No button raises the limits |
-
-Rebuild the workspace after you change the file.
+The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. Rebuild the workspace after you change them.
 
 ## Topics
 
 | ROS topic | Type | Description |
 |---|---|---|
-| `/joy` | `sensor_msgs/msg/Joy` | The controller state. The driver sends it on every change, and at 20 Hz while nothing changes. |
-| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | The velocity command in `base_link`. `teleop_node` sends one for every `/joy` message while you hold the enable button. |
+| `/joy` | `sensor_msgs/msg/Joy` | The controller state. The driver sends it on changes, and at 20 Hz while nothing changes. |
+| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | The velocity command in `base_link`. One for every `/joy` message, zero while LB is up. |
+| `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | Ladder, belt, gate, vibration and re-arm. One for every `/joy` message. |
+| `/teleop/status` | `std_msgs/msg/String` | The status sentence. |
 
-The rover side must subscribe to `/cmd_vel` with best-effort QoS and a depth of 1, as INX-140 specifies. `teleop_node` publishes with reliable QoS and a depth of 10, and has no parameter to change that. A best-effort subscriber never gets a resent command, so it never acts on an old one.
+`/cmd_vel` and `/mechanism_cmd` use best-effort QoS and a depth of 1, so a lost command is never sent again and an old one never arrives late.
 
 ## When commands stop
 
-Letting go of the enable button is the only case that sends a zero command. In every other case no zero command reaches the rover:
+`teleop` sends zero in these cases:
 
-- a node crashes
-- the laptop loses its link to the rover
-- the network drops the zero command
+- You let go of LB. It keeps sending zeros with every `/joy` message.
+- You unplug the controller. The driver reports every button as released before it goes quiet.
+- You stop the launch. `teleop` sends one last zero.
 
-The rover side must then stop on its own. The Jetson bridge sends zero when no `/cmd_vel` arrives on time for 500 ms (INX-140). To drive again, centre the sticks first. `/drive/status` says what is stopping the rover.
+In other cases no zero command reaches the rover: the node crashes, the laptop loses its link to the rover, or the network drops the messages. The rover side must then stop on its own. The Jetson bridge sends zero when no `/cmd_vel` arrives on time for 500 ms (INX-140). To drive again, centre the sticks first.
 
 The simulation does the same. Its `cmd_vel_watchdog` node sends zero when no `/cmd_vel` arrives for 500 ms. See [When commands stop](../innex_sim/README.md#when-commands-stop) in the `innex_sim` README.
+
+`game_controller_node` 3.3.0 can stop sending while a resting stick trembles inside the deadzone ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). The rover then stops, and the status says "Gamepad missing". Let go of everything, then hold LB again.
 
 Use a wired controller. If a wireless controller loses its connection, the driver keeps repeating the last stick position until the laptop notices that the controller has gone.
 
@@ -78,4 +95,4 @@ colcon test --packages-select innex_teleop
 colcon test-result --verbose
 ```
 
-The test needs no controller. It starts the launch file, publishes `/joy` messages itself and checks `/cmd_vel`.
+The test needs no controller. It starts the launch file, publishes `/joy` messages itself and checks the commands and the status.

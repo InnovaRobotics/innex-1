@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Turn the gamepad into drive and mechanism commands. Holding LB is the only enable."""
+
+import signal
+import time
+
+from geometry_msgs.msg import TwistStamped
+from innex_interfaces.msg import MechanismCommand
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
+from sensor_msgs.msg import Joy
+from std_msgs.msg import String
+
+# The numbers game_controller_node uses.
+A, B, X, Y, START, LB, RB = 0, 1, 2, 3, 6, 9, 10
+DRIVE, TURN, LT, RT = 1, 2, 4, 5
+TRIGGER = -0.2     # a trigger rests at 0 and reads -1 fully pulled
+MAX_SPEED = 0.15   # m/s at full stick
+MAX_TURN = 0.45    # rad/s at full stick
+JOY_TIMEOUT = 0.5  # s
+
+
+class Teleop(Node):
+
+    def __init__(self):
+        super().__init__('teleop')
+        self.ready = self.start_fresh = False
+        self.state = ''
+        self.last_joy = float('-inf')
+        # Only the newest command matters. An old one must never arrive late.
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.drive_publisher = self.create_publisher(TwistStamped, '/cmd_vel', qos)
+        self.mechanism_publisher = self.create_publisher(MechanismCommand, '/mechanism_cmd', qos)
+        self.status_publisher = self.create_publisher(String, '/teleop/status', 10)
+        self.create_subscription(Joy, '/joy', self.on_joy, 10)
+        self.create_timer(0.2, self.report)
+
+    def gamepad_missing(self):
+        return time.monotonic() - self.last_joy > JOY_TIMEOUT
+
+    def on_joy(self, joy):
+        if self.gamepad_missing():
+            self.ready = self.start_fresh = False  # after a dropout, start from rest again
+        self.last_joy = time.monotonic()
+
+        axis, button = joy.axes, joy.buttons
+        speed, turn = axis[DRIVE], axis[TURN]
+        dig, back = axis[RT] < TRIGGER, axis[LT] < TRIGGER
+        at_rest = not any((speed, turn, dig, back, button[A], button[B],
+                           button[X], button[Y], button[RB]))
+        self.ready = bool(button[LB]) and (self.ready or at_rest)
+        # Start counts only if the whole press has LB up and everything at rest.
+        if not button[START]:
+            self.start_fresh = True
+        elif button[LB] or not at_rest:
+            self.start_fresh = False
+        self.state = ('Live' if self.ready else
+                      'Let go of the sticks and buttons' if button[LB] else 'Hold LB to move')
+
+        drive, mechanism = TwistStamped(), MechanismCommand()
+        if self.ready:
+            drive.twist.linear.x = speed * MAX_SPEED
+            drive.twist.angular.z = turn * MAX_TURN
+            mechanism.ladder_lift = float(button[Y] - button[A])  # both pressed gives 0
+            mechanism.ladder_chain = float(dig - back)            # both pulled gives 0
+            mechanism.gate = float(button[X] - button[B])
+            mechanism.vibration = bool(button[RB])
+        mechanism.rearm = bool(button[START]) and self.start_fresh
+        self.send(drive, mechanism)
+
+    def send(self, drive, mechanism):
+        drive.header.frame_id = 'base_link'
+        drive.header.stamp = mechanism.header.stamp = self.get_clock().now().to_msg()
+        self.drive_publisher.publish(drive)
+        self.mechanism_publisher.publish(mechanism)
+
+    def report(self):
+        text = 'Gamepad missing' if self.gamepad_missing() else self.state
+        self.status_publisher.publish(String(data=text))
+
+
+def main():
+    stop_requested = False
+
+    def request_stop(signum, frame):
+        nonlocal stop_requested
+        stop_requested = True
+
+    # rclpy's own signal handlers shut ROS down before the last zero can go out.
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
+    node = Teleop()
+    try:
+        while not stop_requested:
+            rclpy.spin_once(node, timeout_sec=0.05)
+    finally:
+        node.send(TwistStamped(), MechanismCommand())  # stop now, not after a timeout
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
