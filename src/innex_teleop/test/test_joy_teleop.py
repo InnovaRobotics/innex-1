@@ -163,14 +163,14 @@ def test_drives_at_full_speed_while_enable_held(controller):
     # The bridge ignores a command with an old stamp.
     age = controller.node.get_clock().now() - Time.from_msg(drive.header.stamp)
     assert 0 <= age.nanoseconds < 1_000_000_000
-    assert drive.twist.linear.x == pytest.approx(0.15)
-    assert drive.twist.angular.z == pytest.approx(0.45)
+    assert drive.twist.linear.x == pytest.approx(0.25)
+    assert drive.twist.angular.z == pytest.approx(0.70)
     assert not any((drive.twist.linear.y, drive.twist.linear.z,
                     drive.twist.angular.x, drive.twist.angular.y))
 
     drive, _ = controller.hold(pad(LB, drive=-1.0, turn=-1.0))
-    assert drive.twist.linear.x == pytest.approx(-0.15)
-    assert drive.twist.angular.z == pytest.approx(-0.45)
+    assert drive.twist.linear.x == pytest.approx(-0.25)
+    assert drive.twist.angular.z == pytest.approx(-0.70)
 
 
 def test_releasing_enable_button_sends_zero(controller):
