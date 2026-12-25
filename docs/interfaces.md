@@ -7,7 +7,6 @@ This index maps each subsystem to the reference page that defines its ROS 2 topi
 | Teleop, drive bridge, `innex_interfaces` and Teensy serial | [Control interfaces](interfaces/control.md) | [Teleop and rover control](system/teleop-and-control.md) |
 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros` and arena position | [Localisation interfaces](interfaces/localisation.md) | [Localisation](system/localisation.md) |
 | Cameras, LiDAR and hazard detection | [Perception interfaces](interfaces/perception.md) | [Sensors](system/sensors.md), [Perception](system/perception.md) |
-| Navigation and mission | No nodes, so no topics. [What exists in code](interfaces/perception.md#limits-and-gaps) | [Navigation and mission](system/navigation-and-mission.md) |
 
 The bytes that cross the USB cable to the Teensy are in [`PROTOCOL.md`](../firmware/teensy_drive/PROTOCOL.md).
 

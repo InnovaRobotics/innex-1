@@ -27,8 +27,8 @@ The Jetson compresses the camera video so it fits through the Wi-Fi link, then s
 
 The next figure omits the wires and shows how the software is split into seven subsystems.
 
-![Subsystem data-flow diagram. Sensors feed Perception and Localisation, and send video to Comms. Comms sends gamepad commands to Control, which drives the wheels and digging parts. Navigation is drawn as a dashed box, with dashed arrows coming from Perception (obstacles) and Localisation (position), and a dashed arrow going to Control.](images/subsystem-loop.svg)
-*Solid boxes and arrows run in code. The dashed box and dashed arrows are parts with no code.*
+![Subsystem data-flow diagram. Sensors send data to Perception and Localisation, and video to Comms. Comms sends gamepad commands to Control, which drives the wheels and digging parts. Navigation takes obstacles from Perception and position from Localisation, and sends drive commands to Control.](images/subsystem-loop.svg)
+*Data flow between the seven subsystems. Arrows point from the subsystem that publishes data to the one that receives it.*
 
 [Sensors](system/sensors.md) turns the real world around the rover into camera images, 3D laser scans and motion measurements. From there, the data splits three ways:
 
@@ -38,7 +38,7 @@ The next figure omits the wires and shows how the software is split into seven s
 
 In teleop, those gamepad commands go straight into [Teleop and rover control](system/teleop-and-control.md), which converts them into wheel and mechanism targets for the Teensy. If commands stop arriving from the laptop, the Jetson bridge stops the rover after 500 ms; if the Jetson stops sending commands, the Teensy stops it after 250 ms; if the Teensy stops sending commands, the Sabertooths stop it after 200 ms.
 
-[Navigation and mission](system/navigation-and-mission.md) is drawn dashed because its package holds no nodes. In the full loop, it takes the obstacles from Perception and the rover's position from Localisation to plan a route and send commands to Control.
+In an autonomous run, [Navigation and mission](system/navigation-and-mission.md) takes the obstacles from Perception and the rover's position from Localisation, plans a route and sends drive commands to Control.
 
 ## Competition rules that shape the rover
 

@@ -2,7 +2,7 @@
 
 The topics, frames and settings of `innex_perception` and `innex_video`. To learn how the sensors work and why boulders and craters need different rules, read [Sensors](../system/sensors.md) and [Perception](../system/perception.md).
 
-`innex_perception` contains one node, `hazard_detector`, which reads LiDAR scans, IMU readings, joint angles and depth images. `innex_video` runs two copies of `video_relay` (front and rear) and `foxglove_bridge`. For what isn't in this repository, see [Limits and gaps](#limits-and-gaps).
+`innex_perception` contains one node, `hazard_detector`, which reads LiDAR scans, IMU readings, joint angles and depth images. `innex_video` runs two copies of `video_relay` (front and rear) and `foxglove_bridge`.
 
 ## Topics `hazard_detector` publishes
 
@@ -97,8 +97,7 @@ All defaults are in [`hazard_detector.yaml`](../../src/innex_perception/config/h
 - `video_relay` publishes H.264 video and 5 Hz colour images, not stereo depth. Depth topics come from Gazebo's `rgbd_camera` sensor in [`bridge_cameras.yaml`](../../src/innex_sim/config/bridge_cameras.yaml) (15 Hz default in [`oak_d_pro.xacro`](../../src/innex_description/urdf/sensors/oak_d_pro.xacro)). Gazebo's `/points` topic stays unbridged because `gz-sensors` issue `#545` rotates `rgbd_camera` point clouds out of the ROS optical frame, so `hazard_detector` projects `depth_image` using `camera_info` directly.
 - Set `device_id` for both cameras in [`camera_ids.yaml`](../../src/innex_video/config/camera_ids.yaml) when two OAK-D Pro units are connected.
 
-## Limits and gaps
+## Limits
 
-- `src/innex_navigation` holds no nodes or Nav2 config. The costmap layers, planner and mission loop described in [Navigation and mission](../system/navigation-and-mission.md) are design ideas and requirements, not running code.
 - There is no `ouster_ros` launch file in this repository.
 - The `allow_wall_obstacles` default (`true`) matches the provisional competition rule clarification. Check the final 2027 rulebook before a run.

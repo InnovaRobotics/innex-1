@@ -1,6 +1,6 @@
 # innex_control
 
-Placeholder package for control nodes. It contains no nodes.
+This package contains no nodes.
 
 For the built teleop and drive path, see [Control interfaces](../../docs/interfaces/control.md).
 

@@ -2,7 +2,7 @@
 
 During an autonomous run, the rover has to cross a field of random boulders and craters, dig sand, drive back to the berm and dump. Navigation picks a clear path and steers along it with `/cmd_vel` commands. A mission loop decides which step comes next and when to stop.
 
-`src/innex_navigation` holds no nodes. This page explains the ideas and competition constraints that a navigation and mission stack for INNEX-1 must handle, not running code.
+This page explains the ideas and competition constraints that navigation and mission control on INNEX-1 must handle.
 
 ## Costmap inflation
 
@@ -48,7 +48,7 @@ Competition rules define the exact point where manual control must stop for each
 
 ## Further reading
 
-- [Perception and sensor interfaces](../interfaces/perception.md#limits-and-gaps) and [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
+- [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
 - [Nav2 Jazzy documentation](https://docs.nav2.org/)
 - [Nav2 Smac Planner](https://docs.nav2.org/configuration/packages/configuring-smac-planner.html) and [Regulated Pure Pursuit](https://docs.nav2.org/configuration/packages/configuring-regulated-pure-pursuit.html)
 
