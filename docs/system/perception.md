@@ -18,7 +18,7 @@ The two side views below show what happens when LiDAR beams strike a boulder and
 
 In the top view, beams hit flat sand in front of the boulder, then hit its front face and return white dots above the ground line. Behind the boulder, the rock blocks every beam, leaving the sand hidden. Obstacles that rise above the floor are called **positive obstacles**.
 
-To separate boulders from the sand, `hazard_detector` first estimates where the flat sand lies around the rover. It takes Ouster points in a ring from `1.0 m` to `6.0 m` away and fits a flat plane to them. It then lowers the weight of points far from that plane, such as boulders, and fits the plane a second time. This two-step method is called **iteratively reweighted least squares (IRLS)**.
+To separate boulders from the sand, `hazard_detector` first estimates where the flat sand lies around the rover. It takes Ouster points in a ring from `1.0 m` to `6.0 m` away and fits a flat plane to them. It then lowers the weight of points far from that plane, such as boulders, and fits the plane a second time. This two-step method is called [**iteratively reweighted least squares (IRLS)**](https://en.wikipedia.org/wiki/Iteratively_reweighted_least_squares).
 
 If the LiDAR plane goes stale for more than a second, the node falls back to a slow tilt estimate from the 6-axis gyroscope and accelerometer. Once it has a ground plane, it keeps points at least `0.08 m` above it (up to `1.10 m`) as boulders.
 
@@ -50,10 +50,9 @@ A crater layer can't clear cells that way. A line from the sensor to flat sand b
 
 ## Spatial filters
 
-Three filtering ideas act at different points in the stack:
+Two filtering ideas act at different points in the stack:
 
 - A **crop box** drops 3D points inside a fixed box around the rover. `hazard_detector` uses one for the chassis and a second moving box for the bucket ladder (tracking `ladder_lift_joint` from `/joint_states`), so software never mistakes the 15 cm overhanging ladder for a boulder.
-- An **image mask** blanks fixed 2D pixel regions before stereo matching or tag detection, hiding a bracket at the edge of a lens.
 - A **keepout zone** is a planner-level polygon marking off-limits areas. Competition rules forbid hard-coding the arena's `7.9 m × 4.4 m` dimensions, so static rectangular fences can't represent the pit walls. Wall positions must come from live sensor returns.
 
 ## Arena walls
