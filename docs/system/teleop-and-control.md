@@ -11,7 +11,7 @@ For exact topic names, message types, QoS settings and limits, see [Control inte
 Hold the LB button on the gamepad and push a stick. `innex_teleop` reads the stick position and sends two ROS messages over Wi-Fi: a drive command on `/cmd_vel` (forward speed in m/s and turn rate in rad/s) and a mechanism command on `/mechanism_cmd` (belt, lift, gate, vibration and Start). Only `innex_teleop` publishes these two topics.
 
 ![Five boxes in a row from left to right. The Gamepad connects by USB to innex_teleop on the Laptop, which sends commands over Wi-Fi to innex_drive_bridge on the Jetson. The Jetson connects by USB to teensy_drive on the Teensy, which sends serial commands to the Motor controllers for the six wheels.](../images/command-path.svg)
-*Each arrow shows one link in the path from the gamepad to the six wheels. Belt, lift, gate and vibration commands take the same path as far as the Teensy. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
+*Each arrow shows one link in the path from the gamepad to the six wheels. The laptop is plugged into the router by Ethernet, and the router sends the Wi-Fi. Belt, lift, gate and vibration commands take the same path as far as the Teensy. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
 
 On the Jetson, `innex_drive_bridge` turns the requested forward speed and turn rate into one target speed for the left wheels and one for the right wheels, in milliradians per second.
 
