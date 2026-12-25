@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" role="img" aria-labelledby="scan-matching-title" font-family="'Plus Jakarta Sans Variable','Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif" font-size="17">
+  <title id="scan-matching-title">Two views from above. In the first, the points of a new LiDAR scan sit at an angle to the walls and boulder already in the map. In the second, the scan has been moved until the points lie on them.</title>
+  <rect width="760" height="290" fill="#141414"/>
+  <g transform="translate(20 24)" fill="none">
+    <path d="M20 20H320V210H20Z" stroke="#969696" stroke-width="1.5"/>
+    <circle cx="232" cy="132" r="17" stroke="#969696" stroke-width="1.5"/>
+    <path d="M229.6 149.0h0M325.7 187.2h0M322.9 210.4h0M298.4 223.9h0M249.9 218.0h0M218.7 214.1h0M196.4 211.4h0M179.4 209.3h0M165.8 207.6h0M154.3 206.2h0M144.4 205.0h0M135.5 203.9h0M127.4 202.9h0M119.7 202.0h0M112.3 201.1h0M105.0 200.2h0M97.7 199.3h0M90.1 198.4h0M82.2 197.4h0M73.6 196.3h0M64.1 195.1h0M53.2 193.8h0M40.4 192.2h0M24.7 190.3h0M24.6 177.5h0M26.1 165.5h0M27.4 154.7h0M28.7 144.8h0M29.8 135.5h0M30.9 126.5h0M32.0 117.7h0M33.1 108.8h0M34.2 99.6h0M35.4 89.9h0M36.7 79.5h0M38.1 67.9h0M39.7 54.7h0M41.6 39.2h0M44.0 20.1h0M50.3 2.0h0M67.3 4.1h0M82.5 6.0h0M96.5 7.7h0M109.6 9.3h0M122.3 10.9h0M134.8 12.4h0M147.4 13.9h0M160.3 15.5h0M174.0 17.2h0M188.7 19.0h0M205.0 21.0h0M223.7 23.3h0M245.6 26.0h0M272.6 29.3h0M307.2 33.6h0M343.3 43.7h0M340.0 71.0h0M336.9 96.0h0M232.9 124.9h0M226.1 136.8h0" stroke="#f5f5f5" stroke-width="5" stroke-linecap="round"/>
+    <g transform="translate(116 131) rotate(7)" stroke="#c8c8c8" stroke-width="1.5"><rect x="-22" y="-13" width="44" height="26" rx="3"/><path d="M6 -6l7 6l-7 6"/></g>
+    <text x="20" y="246" fill="#f5f5f5">First guess</text>
+  </g>
+  <g transform="translate(400 24)" fill="none">
+    <path d="M20 20H320V210H20Z" stroke="#969696" stroke-width="1.5"/>
+    <circle cx="232" cy="132" r="17" stroke="#969696" stroke-width="1.5"/>
+    <path d="M220.0 144.0h0M320.0 170.2h0M320.0 193.6h0M297.3 210.0h0M248.5 210.0h0M217.0 210.0h0M194.6 210.0h0M177.5 210.0h0M163.7 210.0h0M152.2 210.0h0M142.2 210.0h0M133.3 210.0h0M125.1 210.0h0M117.3 210.0h0M109.9 210.0h0M102.6 210.0h0M95.2 210.0h0M87.5 210.0h0M79.5 210.0h0M70.9 210.0h0M61.3 210.0h0M50.3 210.0h0M37.4 210.0h0M21.6 210.0h0M20.0 197.3h0M20.0 185.2h0M20.0 174.3h0M20.0 164.4h0M20.0 155.0h0M20.0 145.9h0M20.0 137.0h0M20.0 128.1h0M20.0 118.8h0M20.0 109.1h0M20.0 98.5h0M20.0 86.9h0M20.0 73.6h0M20.0 57.9h0M20.0 38.7h0M24.1 20.0h0M41.2 20.0h0M56.5 20.0h0M70.6 20.0h0M83.8 20.0h0M96.6 20.0h0M109.2 20.0h0M121.9 20.0h0M134.9 20.0h0M148.7 20.0h0M163.5 20.0h0M180.0 20.0h0M198.8 20.0h0M220.9 20.0h0M248.0 20.0h0M282.9 20.0h0M320.0 25.7h0M320.0 53.1h0M320.0 78.3h0M220.3 119.7h0M215.0 132.3h0" stroke="#f5f5f5" stroke-width="5" stroke-linecap="round"/>
+    <g transform="translate(105 140) rotate(0)" stroke="#c8c8c8" stroke-width="1.5"><rect x="-22" y="-13" width="44" height="26" rx="3"/><path d="M6 -6l7 6l-7 6"/></g>
+    <text x="20" y="246" fill="#f5f5f5">After matching</text>
+  </g>
+</svg>

@@ -995,15 +995,30 @@ html[data-theme="light"] .theme-icon-sun {
   height: auto;
 }
 
-.photo-frame.is-tag {
-  display: grid;
-  place-items: center;
-  padding: 28px;
-  background: #141414;
+.figure-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 12px;
+  font-size: 14px;
 }
 
-.photo-frame.is-tag img {
-  width: min(220px, 60%);
+.figure-controls label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.figure-controls input[type="range"] {
+  width: 200px;
+  height: 24px;
+  accent-color: var(--text);
+}
+
+.figure-controls output {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .photo-frame.is-product {

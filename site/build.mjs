@@ -3,8 +3,6 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  renderIcpWallDiagram,
-  renderRep105Diagram,
   renderPositiveNegativeObstaclesDiagram,
   renderMissionCycleDiagram,
   renderHardwareConnectionsDiagram,
@@ -13,11 +11,9 @@ import {
   renderSerialPacketDiagram,
   renderSkidSteerMathBlock,
   renderOusterMathBlock,
-  renderInteractiveOusterFigure,
   renderAiWorkspaceDiagram,
   renderInterfacesSystemDiagram,
   renderInterfacesMuxDiagram,
-  renderInterfacesLocalisationDiagram,
   renderInterfacesPerceptionDiagram,
   renderInterfacesMissionFsmDiagram,
 } from "./diagrams.mjs";
@@ -28,6 +24,8 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(__dirname, "dist");
 const FONTS_DIR = path.join(__dirname, "fonts");
 const IMAGES_DIR = path.join(__dirname, "images");
+const DOC_IMAGES_DIR = path.join(REPO_ROOT, "docs", "images");
+const FIGURES_DIR = path.join(__dirname, "figures");
 
 const imageDimCache = new Map();
 function getImageDimensions(imgRel) {
@@ -72,6 +70,7 @@ const START_ORDER = [
 const ARCHITECTURE_ORDER = [
   "docs/system-design.md",
   "docs/interfaces.md",
+  "docs/interfaces/localisation.md",
   "docs/hardware-software-icd.md",
   "docs/system/simulation.md",
 ];
@@ -555,13 +554,28 @@ function parseListBlock(lines, startIdx, ordered, currentPage, pageMap, glossary
   return { html: `<${tag}>\n${items.join("\n")}\n</${tag}>`, nextIdx: i };
 }
 
+// Figures live in docs/images so GitHub and the site show the same file.
+// If site/figures/<name>.js exists, the site puts the SVG in the page and the script adds controls.
+function renderDocFigure(src, alt, caption, currentPage) {
+  const repoPath = path.posix.join(path.posix.dirname(currentPage.repoRel), src);
+  const name = path.posix.basename(src, ".svg");
+  const scriptPath = path.join(FIGURES_DIR, `${name}.js`);
+  const captionHtml = caption ? `<figcaption class="figure-caption">${caption}</figcaption>` : "";
+  if (src.endsWith(".svg") && fs.existsSync(scriptPath)) {
+    const svg = fs.readFileSync(path.join(REPO_ROOT, repoPath), "utf8");
+    const scriptHref = relativeHref(currentPage.outRel, `figures/${name}.js`);
+    return `<figure class="tech-figure" data-figure="${name}"><div class="figure-frame">${svg}</div>${captionHtml}</figure><script src="${scriptHref}" defer></script>`;
+  }
+  const href = relativeHref(currentPage.outRel, repoPath);
+  return `<figure class="tech-figure"><div class="figure-frame"><img src="${href}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"/></div>${captionHtml}</figure>`;
+}
+
 function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
   const cleaned = md.replace(/<!--[\s\S]*?-->/g, "").replace(/\r\n/g, "\n");
   const lines = cleaned.split("\n");
   const htmlParts = [];
   const tocSections = [];
   let currentH2Section = null;
-  let currentH3 = "";
   let i = 0;
 
   const glossaryCtx = glossaryCatalogue
@@ -590,9 +604,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       const resolveImg = (imgRel) => relativeHref(currentPage.outRel, imgRel);
 
       if (lang === "mermaid") {
-        if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("base_link")) {
-          htmlParts.push(renderRep105Diagram());
-        } else if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
+        if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
           htmlParts.push(renderMissionCycleDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md" && content.includes("sabertooth")) {
           htmlParts.push(renderHardwareConnectionsDiagram());
@@ -604,8 +616,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           htmlParts.push(renderInterfacesSystemDiagram(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("/cmd_vel/teleop")) {
           htmlParts.push(renderInterfacesMuxDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("lidar_odometry_node")) {
-          htmlParts.push(renderInterfacesLocalisationDiagram());
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("hazard_detector")) {
           htmlParts.push(renderInterfacesPerceptionDiagram(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("CHECK_READINESS")) {
@@ -642,6 +652,18 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       } else {
         htmlParts.push(renderCodeBlock(content));
       }
+      continue;
+    }
+
+    // An image on its own line is a figure. A following line in *italics* is its caption.
+    const imageLine = line.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (imageLine) {
+      i++;
+      while (i < lines.length && !lines[i].trim()) i++;
+      const captionLine = (lines[i] ?? "").trim().match(/^\*([^*].*)\*$/);
+      if (captionLine) i++;
+      const caption = captionLine ? formatInline(captionLine[1], currentPage, pageMap, null) : "";
+      htmlParts.push(renderDocFigure(imageLine[2], imageLine[1], caption, currentPage));
       continue;
     }
 
@@ -689,9 +711,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       if (hMatch[1].length === 2) {
         currentH2Section = { id, title: cleanTitle, children: [] };
         tocSections.push(currentH2Section);
-        currentH3 = "";
       } else if (hMatch[1].length === 3) {
-        currentH3 = id;
         if (currentH2Section) {
           currentH2Section.children.push({ id, title: cleanTitle });
         }
@@ -744,29 +764,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
     }
 
     if (
-      currentPage.repoRel === "docs/system/localisation.md" &&
-      currentH3 === "lidar-odometry" &&
-      paraText.includes("iterative closest point (ICP)")
-    ) {
-      htmlParts.push(
-        renderIcpWallDiagram((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/system/localisation.md" &&
-      currentH3 === "arena-beacon" &&
-      paraText.includes("AprilTag detector")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/apriltag.png",
-          "AprilTag 36h11 marker ID 0",
-          "Real <code>tag36h11</code> AprilTag (ID 0) from <code>innex_sim</code>. Knowing the physical width of the printed square turns its apparent pixel size and tilt into a 3D pose relative to the camera.",
-          "is-tag"
-        )
-      );
-    }
-    if (
       currentPage.repoRel === "docs/system/sensors.md" &&
       currentH2Section?.id === "stereo-depth-on-sand" &&
       paraText.includes("active stereo")
@@ -791,15 +788,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           "Ouster OS1-128 Rev 7 LiDAR sensor",
           "Ouster OS1-128 3D spinning LiDAR sensor. Its 128 vertical laser beams sweep 360 degrees horizontally across a 42.4-degree vertical field of view. Image: Ouster."
         )
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/system/sensors.md" &&
-      currentH2Section?.id === "lidar-field-of-view" &&
-      paraText.includes("0.75 m")
-    ) {
-      htmlParts.push(
-        renderInteractiveOusterFigure((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
       );
     }
     if (
@@ -1418,6 +1406,8 @@ function copyStaticAssets() {
       fs.copyFileSync(path.join(IMAGES_DIR, f), path.join(distImages, f));
     }
   }
+  fs.cpSync(DOC_IMAGES_DIR, path.join(DIST_DIR, "docs", "images"), { recursive: true });
+  fs.cpSync(FIGURES_DIR, path.join(DIST_DIR, "figures"), { recursive: true });
 }
 
 function buildAllPages() {

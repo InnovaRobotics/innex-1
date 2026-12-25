@@ -79,24 +79,6 @@ export function renderSubsystemLoopDiagram(resolveImg, getDims) {
   );
 }
 
-export function renderIcpWallDiagram(resolveImg, getDims) {
-  return renderImageFigure(
-    resolveImg("images/diagram-icp-walls.jpg"),
-    "Two-panel LiDAR wall scan matching diagram comparing consecutive scans 100 ms apart and aligning the rigid arena corner walls to recover true rover motion independent of wheel slip.",
-    "Aligning consecutive 3D LiDAR scans against the rigid arena walls recovers how far the rover moved and turned over 100 ms, even when the tyres slip in loose regolith.",
-    getDims?.("images/diagram-icp-walls.jpg")
-  );
-}
-
-export function renderInteractiveOusterFigure(resolveImg, getDims) {
-  return renderImageFigure(
-    resolveImg("images/diagram-ouster-fov.jpg"),
-    "Side-profile optical geometry of the Ouster OS1-128 with a 42.4-degree vertical field of view and near ground blind zone covered by OAK-D stereo.",
-    "At the fixed front-left corner bracket height (0.66 m base, 0.70 m optical origin), the lowest Ouster OS1-128 beam (-21.2 degrees) first strikes level ground 1.80 m ahead of the rover, leaving the near dead zone to the front OAK-D Pro stereo camera.",
-    getDims?.("images/diagram-ouster-fov.jpg")
-  );
-}
-
 export function renderPositiveNegativeObstaclesDiagram(resolveImg, getDims) {
   return renderImageFigure(
     resolveImg("images/diagram-obstacles.jpg"),
@@ -161,65 +143,6 @@ export function renderInterfacesMissionFsmDiagram(resolveImg, getDims) {
 }
 
 /* Monochrome fallback schematics for the 4 diagrams queued past the image quota window */
-
-export function renderRep105Diagram() {
-  return `
-<figure class="tech-figure">
-  <div class="figure-frame">
-    <svg viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Comparison between a single coordinate frame where a 25 cm beacon fix causes a steering jump into a boulder, and the REP 105 map-to-odom-to-base_link chain where local steering stays smooth.">
-      <rect width="720" height="300" fill="#141414"/>
-      <defs>
-        <marker id="m-arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#f5f5f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </marker>
-        <marker id="m-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#9a9a9a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </marker>
-      </defs>
-      <text x="20" y="24" fill="#f5f5f5" font-family="${SANS}" font-size="10.5" font-weight="600" letter-spacing="0.06em">SINGLE FRAME: BEACON SNAP</text>
-      <rect x="20" y="34" width="328" height="170" fill="#141414" stroke="rgba(255,255,255,0.16)"/>
-      <path d="M 46 156 C 96 156, 130 90, 178 86" fill="none" stroke="#9a9a9a" stroke-width="1.5"/>
-      <line x1="178" y1="86" x2="178" y2="120" stroke="#f5f5f5" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#m-arr-w)"/>
-      <path d="M 178 120 C 198 138, 212 146, 226 150" fill="none" stroke="#f5f5f5" stroke-width="1.6"/>
-      <circle cx="246" cy="154" r="20" fill="#1c1c1c" stroke="#9a9a9a" stroke-width="1.3"/>
-      <text x="246" y="190" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="11">Boulder</text>
-      <text x="188" y="106" fill="#f5f5f5" font-family="${SANS}" font-size="10.5" font-weight="500">25 cm snap</text>
-      <text x="46" y="56" fill="#9a9a9a" font-family="${SANS}" font-size="11">Controller jerks into obstacle</text>
-
-      <text x="372" y="24" fill="#f5f5f5" font-family="${SANS}" font-size="10.5" font-weight="600" letter-spacing="0.06em">REP 105: SMOOTH LOCAL STEERING</text>
-      <rect x="372" y="34" width="328" height="170" fill="#141414" stroke="rgba(255,255,255,0.16)"/>
-      <path d="M 400 132 C 454 132, 496 76, 566 76 C 610 76, 640 88, 670 92" fill="none" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="5 4"/>
-      <path d="M 400 164 C 454 164, 496 108, 566 108 C 610 108, 640 120, 670 124" fill="none" stroke="#f5f5f5" stroke-width="1.9"/>
-      <line x1="400" y1="134" x2="400" y2="158" stroke="#f5f5f5" stroke-width="1.5" marker-end="url(#m-arr-w)"/>
-      <text x="394" y="188" fill="#d6d6d6" font-family="${SANS}" font-size="10.5" font-weight="500">Origin shifts 25 cm</text>
-      <circle cx="592" cy="154" r="20" fill="#1c1c1c" stroke="#9a9a9a" stroke-width="1.3"/>
-      <text x="592" y="190" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="11">Boulder cleared</text>
-      <text x="398" y="56" fill="#9a9a9a" font-family="${SANS}" font-size="11">Wheel controller sees zero step jump</text>
-
-      <rect x="20" y="222" width="168" height="58" fill="#141414" stroke="rgba(255,255,255,0.22)"/>
-      <text x="34" y="246" fill="#f5f5f5" font-family="${SANS}" font-size="12.5" font-weight="600">map</text>
-      <text x="34" y="266" fill="#9a9a9a" font-family="${SANS}" font-size="11">Fixed to arena</text>
-
-      <line x1="188" y1="251" x2="274" y2="251" stroke="#f5f5f5" stroke-width="1.5" marker-end="url(#m-arr-w)"/>
-      <text x="231" y="241" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="10.5" font-weight="500">Beacon fix</text>
-      <text x="231" y="268" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="10.5">can jump</text>
-
-      <rect x="276" y="222" width="168" height="58" fill="#141414" stroke="rgba(255,255,255,0.22)"/>
-      <text x="290" y="246" fill="#f5f5f5" font-family="${SANS}" font-size="12.5" font-weight="600">odom</text>
-      <text x="290" y="266" fill="#9a9a9a" font-family="${SANS}" font-size="11">Smooth local origin</text>
-
-      <line x1="444" y1="251" x2="530" y2="251" stroke="#9a9a9a" stroke-width="1.4" marker-end="url(#m-arr-g)"/>
-      <text x="487" y="241" text-anchor="middle" fill="#d6d6d6" font-family="${SANS}" font-size="10.5" font-weight="500">Odometry</text>
-      <text x="487" y="268" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="10.5">continuous</text>
-
-      <rect x="532" y="222" width="168" height="58" fill="#141414" stroke="rgba(255,255,255,0.22)"/>
-      <text x="546" y="246" fill="#f5f5f5" font-family="${SANS}" font-size="12.5" font-weight="600">base_link</text>
-      <text x="546" y="266" fill="#9a9a9a" font-family="${SANS}" font-size="11">Rover body</text>
-    </svg>
-  </div>
-  <figcaption class="figure-caption">Placing <code>odom</code> between <code>map</code> and <code>base_link</code> lets discrete beacon updates correct arena drift in <code>map -> odom</code> while short-range controllers steer on the continuous <code>odom -> base_link</code> transform.</figcaption>
-</figure>`;
-}
 
 export function renderMissionCycleDiagram() {
   return `
@@ -332,46 +255,6 @@ export function renderSerialPacketDiagram() {
     </svg>
   </div>
   <figcaption class="figure-caption">24-byte <code>DR</code> v2 command frame streamed over USB serial at 50 Hz from <code>innex_drive_bridge</code> to the Teensy 4.1. A CRC-16 mismatch or 250 ms of silence disarms the Teensy.</figcaption>
-</figure>`;
-}
-
-export function renderInterfacesLocalisationDiagram() {
-  return `
-<figure class="tech-figure">
-  <div class="figure-frame">
-    <svg viewBox="0 0 720 260" width="720" height="260" role="img" aria-label="Wheel odometry, the Ouster gyroscope and Ouster scans feed lidar_odometry_node, which publishes /lidar/odom. arena_pose_node combines that with AprilTag sightings from the front camera and publishes /odometry/global.">
-      <rect width="720" height="260" fill="#141414"/>
-      <defs>
-        <marker id="loc-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" fill="none" stroke="#f5f5f5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </marker>
-      </defs>
-      <g font-family="${SANS}">
-      <rect x="24" y="24" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-      <text x="108" y="48" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/wheel/odom (distance)</text>
-      <rect x="24" y="80" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-      <text x="108" y="104" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/ouster/imu (turn rate)</text>
-      <rect x="24" y="136" width="168" height="40" fill="#191919" stroke="rgba(255,255,255,0.2)"/>
-      <text x="108" y="160" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">/ouster/points (scan)</text>
-      <rect x="24" y="196" width="168" height="40" fill="#191919" stroke="#f5f5f5" stroke-dasharray="4 3"/>
-      <text x="108" y="220" text-anchor="middle" fill="#f5f5f5" font-size="11" font-weight="500">Front camera AprilTag</text>
-      <rect x="256" y="64" width="188" height="72" fill="#191919" stroke="#f5f5f5"/>
-      <text x="350" y="96" text-anchor="middle" fill="#f5f5f5" font-size="12" font-weight="600">lidar_odometry_node</text>
-      <text x="350" y="116" text-anchor="middle" fill="#9a9a9a" font-size="10.5">/lidar/odom, from the start</text>
-      <rect x="508" y="132" width="188" height="72" fill="#191919" stroke="#f5f5f5"/>
-      <text x="602" y="164" text-anchor="middle" fill="#f5f5f5" font-size="12" font-weight="600">arena_pose_node</text>
-      <text x="602" y="184" text-anchor="middle" fill="#9a9a9a" font-size="10.5">/odometry/global, in the arena</text>
-      </g>
-      <g stroke="rgba(255,255,255,0.45)" stroke-width="1.2" fill="none" marker-end="url(#loc-w)">
-        <path d="M 192 44 L 252 78"/>
-        <path d="M 192 100 L 252 100"/>
-        <path d="M 192 156 L 252 122"/>
-        <path d="M 444 100 L 504 150"/>
-        <path d="M 192 216 L 504 186"/>
-      </g>
-    </svg>
-  </div>
-  <figcaption class="figure-caption"><code>lidar_odometry_node</code> matches each scan to a map, starting from the wheels and gyroscope. <code>arena_pose_node</code> uses sightings of the beacon tag to place that track in the arena.</figcaption>
 </figure>`;
 }
 

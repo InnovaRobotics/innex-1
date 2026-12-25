@@ -1,8 +1,6 @@
 # innex_localisation
 
-Owned by Pod 2, implementing [Chunk 2: Localisation](../../docs/interfaces.md#chunk-2-localisation).
-
-Works out where the rover is. [Localisation](../../docs/system/localisation.md) explains how, and [Software interfaces](../../docs/interfaces.md#chunk-2-localisation) lists the topics and what is still missing.
+Works out where the rover is. [Localisation](../../docs/system/localisation.md) explains how, and [Localisation interfaces](../../docs/interfaces/localisation.md) lists the topics, transforms and settings.
 
 | File | Job |
 | --- | --- |
@@ -22,7 +20,7 @@ python3 -m pip install --user --break-system-packages -r src/innex_localisation/
 
 ## Launch
 
-Run `source scripts/env.sh` first, in this terminal and in the one that starts the Ouster driver, the simulator or `ros2 bag play`. Without it, Fast DDS loses LiDAR scans.
+Run `source scripts/env.sh local` first (`jetson` on the rover), in this terminal and in the one that starts the Ouster driver, the simulator or `ros2 bag play`. Without it, Fast DDS loses LiDAR scans.
 
 ```bash
 ros2 launch innex_localisation localisation.launch.xml

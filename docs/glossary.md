@@ -13,7 +13,7 @@ A stereo camera pair aided by an onboard infrared dot projector so depth matchin
 ## AprilTag
 <!-- subtitle: Square visual fiducial marker | aliases: AprilTags -->
 
-A square black-and-white visual marker that camera software detects to report the marker's ID and 3D pose relative to the lens. The arena beacon can carry AprilTags on its face alongside LiDAR reflectors. See [Localisation](system/localisation.md) and the [AprilTag library](https://github.com/AprilRobotics/apriltag).
+A square black-and-white visual marker that camera software detects to report the marker's ID and 3D pose relative to the lens. The arena beacon carries one. See [Localisation](system/localisation.md) and the [AprilTag library](https://github.com/AprilRobotics/apriltag).
 
 ## Berm
 <!-- subtitle: Construction target pile | aliases: regolith -->
@@ -63,7 +63,7 @@ Emergency stop, a latching red hardware button required by the rules. One push h
 ## EKF
 <!-- subtitle: Extended Kalman filter | aliases: extended Kalman filter, Kalman filter -->
 
-Extended Kalman filter, a state-estimation algorithm that projects motion forward using a curved (non-linear) motion model and incorporates incoming sensor readings weighted by their covariances. INNEX-1 planned to use two and now uses [LiDAR odometry](system/localisation.md#lidar-odometry) and a median of tag sightings instead. See [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
+Extended Kalman filter, a state-estimation algorithm that projects motion forward using a curved (non-linear) motion model and incorporates incoming sensor readings weighted by their covariances. INNEX-1 uses [LiDAR odometry](system/localisation.md#lidar-odometry) and a median of tag sightings instead. See [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
 
 ## Encoder
 <!-- subtitle: Hall-effect quadrature rotation sensor | aliases: encoders, quadrature encoder, quadrature encoders -->

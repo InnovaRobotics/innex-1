@@ -1,117 +1,90 @@
 # Localisation
 
-Before the rover can steer around a boulder or back up to the berm, its software needs two facts: where the rover sits on the arena floor and which way it faces. Together, that position and heading are the rover's **pose**. Localisation estimates the pose from wheel motion, a gyroscope, LiDAR scans and the beacon on the arena frame, along with a measure of how uncertain that estimate is.
+Before the rover can steer past a boulder or back up to the berm, its software needs two numbers: where the rover sits on the arena floor, and which way it faces. Together, that position and heading are the rover's **pose**. No single sensor gives a good pose for a whole run on sand, so localisation combines four: the wheel encoders, a gyroscope, the LiDAR and a camera.
 
-[Navigation and mission](navigation-and-mission.md) uses the pose to plan and follow routes across the arena, and [Perception](perception.md) uses it to place detected boulders and craters onto the arena floor. To compute the estimate, localisation reads wheel encoder counts from [Teleop and rover control](teleop-and-control.md) alongside IMU data, camera images and LiDAR point clouds from [Sensors](sensors.md).
+The judges place the rover at a random spot in the start zone, facing north, east, south or west ([The run](../rules.md#the-run)). GPS and compasses aren't allowed ([Not allowed](../rules.md#not-allowed)), so the rover has no arena position when it starts. Before hands-free autonomy begins, the operator can drive inside the start zone by remote control to point the front camera at the arena beacon, which gives the starting pose.
 
-**Status:** `src/innex_localisation` has LiDAR odometry, tag detection and the arena position, tested on recordings from the simulator. Nobody has run it on the Jetson or the real rover. The Ouster driver's launch file is still open in [Chunk 2 in Software interfaces](../interfaces.md#chunk-2-localisation).
+For exact topic names, message types, QoS settings and limits, see [Localisation interfaces](../interfaces/localisation.md). The code is in [`src/innex_localisation/`](../../src/innex_localisation/).
 
-| Sensor layer | ROS 2 package / node | Topic | Role |
-| --- | --- | --- | --- |
-| Wheel encoders | `innex_drive_bridge` / Gazebo | `/wheel/odom` | First guess at distance driven |
-| 6-axis IMU | `ouster_ros` | `/ouster/imu` | First guess at turn |
-| LiDAR odometry | `lidar_odometry_node` | `/lidar/odom` | Position since the start |
-| Arena beacon | `apriltag_ros` + `arena_pose_node` | `/odometry/global` | Position in the arena |
+## Wheel odometry and the gyroscope
 
-## Starting pose
+Encoders on the wheel motors count shaft turns. Multiplying those counts by wheel circumference gives a first guess at distance driven. Adding small motions together like this is called **odometry**. On loose sand, paddle tyres sink and drag sideways during skid-steer turns ([Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)), so the wheels turn further than the rover moves. The encoders count the wheels, so they can't tell that this has happened, and the error grows with every turn.
 
-The judges place the rover at a random spot and cardinal heading inside the 2 m by 2 m start zone ([The run](../rules.md#the-run)), and GPS and compasses are banned ([Not allowed](../rules.md#not-allowed)), so the rover starts with no knowledge of its arena coordinates.
+The Ouster OS1-128 contains a 6-axis inertial measurement unit (**IMU**) with no magnetometer ([Compass compliance](sensors.md#compass-compliance)). Its **gyroscope** measures turn rate directly, so tyre slip doesn't affect it. A still gyroscope doesn't read quite zero, though, and over several minutes that tiny offset turns into a wrong heading. Whenever the wheels have been still for 0.5 s, `lidar_odometry_node` averages the gyroscope's readings to find that offset, then subtracts it from then on.
 
-Before announcing hands-free autonomy, the operator can drive inside the start zone by remote control to bring the single-face arena beacon into camera view and fix the starting pose.
+A gyroscope measures how far the rover has turned since it started. It can't tell you which way the rover was facing at the start.
 
-## Sensor layers
+## LiDAR odometry
 
-No single sensor on INNEX-1 tracks the pose reliably across a full run on sand. Each source compensates for a limitation in the others, so localisation combines four inputs in layers.
+Say the wheels spin in loose sand and the rover stays where it is. The encoders report that it drove forward. The LiDAR measures the same distance to the walls as before, which shows that it didn't move.
 
-### Wheel odometry
+This is the idea behind **LiDAR odometry**: compare each new scan with the earlier ones, and work out how far the rover moved from how the walls and boulders shifted. `lidar_odometry_node` does this 10 times a second, once for each turn of the Ouster.
 
-Quadrature encoders on the six wheel motors count shaft rotations; multiplying those counts by wheel circumference gives distance travelled. Summing small motion increments over time like this is called **odometry**.
+The node starts with a guess at the movement: the turn from the gyroscope and the forward distance from the wheels. It uses the guess twice. The first use is to correct the scan. The Ouster takes 0.1 s to turn once, and the rover moves during that time, so the points in one scan are measured from slightly different places. The Ouster records when it measured each point, so the node can shift them all to where they'd be if the LiDAR had measured them at the same moment, at the end of the turn.
 
-On loose sand, counting wheel turns overestimates motion because paddle tyres sink and drag sideways during skid-steer turns (see [Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)). Encoders cannot detect tyre slip, so every turn adds permanent drift.
+Next, the node drops points on the ground, above the walls and on the rover itself. It places the remaining points on a map built from the earlier scans, using the guess for where the rover is.
 
-### IMU gyroscope
+![Two views from above. Under First guess, the rover and its scan are turned by the same angle, so the scan points cross the walls in the map. Under After matching, the points lie on the walls and the boulder.](../images/scan-matching.svg)
+*The lines are the walls and boulder in the map. The dots are the new scan. The error in the guess is drawn larger than usual.*
 
-Inside an inertial measurement unit (IMU), a **gyroscope** measures body angular velocity directly, giving turn rate regardless of tyre slip. A gyroscope that is standing still does not read quite zero, and over several minutes that small error turns into a wrong heading. Whenever the wheels have been still for half a second, `lidar_odometry_node` takes what the gyroscope reads as this error and subtracts it from then on. Without a compass, the IMU measures relative turns rather than arena north.
+The guess is never exact, because the wheels slip and the gyroscope has a small error. On the left, it has the rover turned 7 degrees from its real heading and a little out of place. The LiDAR measures every point from the rover, so the whole scan is drawn with the same 7 degree error, and its points sit at an angle to the walls. The walls haven't moved, so that angle is the error in the guess.
 
-INNEX-1 reads the Ouster OS1-128's magnetometer-free 6-axis IMU directly (see [Compass compliance](sensors.md#compass-compliance)).
+The node then turns and moves the scan until the points lie on the walls, as on the right. It turns and moves the rover's pose by the same amount, which corrects the guess. Last, it adds the scan to the map.
 
-### LiDAR odometry
+The method for lining up the points is called **VGICP**, from the [`small_gicp`](https://github.com/koide3/small_gicp) library. The letters stand for voxelised generalised iterative closest point, and each part of the name is one part of the method:
 
-Spinning tyres do not move the walls. If the rover compares what the LiDAR sees now with what it saw before, it can tell how far it has really moved. `lidar_odometry_node` does this about 10 times a second, once for each turn of the Ouster.
+- Iterative closest point: match each scan point to the nearest part of the map, move the scan to bring the pairs closer together, and repeat until it stops improving.
+- Generalised: match each point to a small flat patch of wall instead of a single point. Two scans hit different spots on the same wall. Matching point to point would shift the scan along the wall to line up those spots, even if the rover hadn't moved.
+- Voxelised: divide the map into 0.3 m cubes, called voxels, and store one patch for each cube. Finding the nearest patch is then quick enough to do 10 times a second.
 
-It starts with a guess: the turn from the gyroscope and the distance from the wheels. The LiDAR takes 0.1 seconds to turn, and the rover moves in that time, so the scan is smeared. The node uses the guess to undo the smear. It then slides the scan over a map of everything seen so far until the two fit, and adds the scan to the map. The guess may be wrong when tyres slip, so the fit can move away from it, but only as far as the wheels and gyroscope can plausibly be wrong.
+The node doesn't accept a match that's far from the guess unless the points line up much better there. This stops a poor match from moving the rover to the wrong place. Sometimes the guess is wrong for a good reason, such as a boulder pushing the rover sideways, which the wheels can't measure. If the last scan showed the rover moving in a way the wheels missed, the node also tries a guess that adds the same movement again, and keeps whichever match is better.
 
-The map stores small patches of surface, and the fit matches each point to a patch. This is **VGICP** (voxelised generalised iterative closest point), from the `small_gicp` library. A point on a flat wall can slide along its patch at no cost. Matching single points to single points, as KISS-ICP does, turned the rover's heading back whenever it began to spin.
+The code uses the walls as the LiDAR finds them and contains no arena dimensions, because the rules forbid hard-coding them. Read [Navigation and sensing](../rules.md#navigation-and-sensing) before you use the walls for anything new. You can read the maths top to bottom in [`lidar_odometry.py`](../../src/innex_localisation/innex_localisation/lidar_odometry.py).
 
-A boulder can push the rover sideways while the wheels report nothing. If the last scan showed such a slide, the node tries a second fit that assumes the slide carried on, and keeps the better of the two.
+LiDAR odometry has two limits. Each match has a small error, and these add up over a long drive. The pit is also a rectangle, so its walls look the same from both ends, and a scan can't show which end the rover is at. The arena beacon fixes both.
 
-The walls are used as they are seen, and no arena dimension appears in the code. The maths is in [`lidar_odometry.py`](../../src/innex_localisation/innex_localisation/lidar_odometry.py) and reads from top to bottom.
+## Arena beacon
 
-Two limits remain: small alignment errors accumulate over long drives, and a rectangular pit looks identical when rotated 180 degrees, so wall scans alone cannot tell the start end from the excavation end.
+The beacon is a square **AprilTag** on a frame near the start zone, facing the construction zone. It never moves, and its place in the arena is known, so a camera image of it is enough to work out where the rover is.
 
-### Arena beacon
+An AprilTag is a printed black-and-white marker, a little like a QR code. The pattern of white cells gives its ID. The width of the black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to the tag using the square's size and shape in the image.
 
-To orient the rover to the arena zones and cancel long-term drift, localisation uses one fixed external reference: the beacon mounted on the frame near the start zone, facing the construction zone.
+![The same AprilTag twice. From in front, it's a black square with a pattern of white cells. From 71 degrees to the side, it looks a third as wide and the cells are hard to tell apart.](../images/apriltag.svg)
+*This is tag 0, the one the rover looks for.*
 
-Markers of known physical size, called **fiducials**, sit on that single flat beacon face. Because an AprilTag detector knows the exact width of the printed black-and-white square, the tag's apparent size and perspective tilt in a camera image give the 3D distance and angle from the lens to the beacon. A single flat square tag suffers planar PnP perspective ambiguity at shallow angles or long range, which can flip estimated yaw between frames; arranging multiple `36h11` markers as a rigid bundle (`tag_bundles`) eliminates that flip, while per-camera child frame names (`beacon_tag_front`, `beacon_tag_rear`) keep front and rear detections from colliding on `/tf`. Retroreflective strips on the same face provide high-intensity returns for the Ouster LiDAR as well.
+The tag gets harder to read at the far end of the pit. From the excavation zone, the beacon is roughly 6.6 m away and the camera views it from about 71 degrees to one side, so the square looks small and narrow. When the camera can't find the tag, LiDAR odometry keeps the position up to date.
 
-Camera AprilTag detections lose accuracy at the far end of the pit: from the centre of the excavation zone, the beacon sits roughly 6.6 m away at about 71 degrees off its face normal, where flat tags appear narrow. LiDAR odometry carries the position between sightings.
+`lidar_odometry_node` tracks how far the rover has moved since it started, and each good tag sighting gives the rover's position in the arena. Together, they give the place in the arena where LiDAR odometry started. `arena_pose_node` works that out from each good sighting and takes the median of the last 30, so one bad sighting has almost no effect. It waits for 3 sightings before it publishes anything. After a long gap, those 30 are mostly old, so the node needs new sightings to replace them before the position is right again. At 5 camera images a second, 30 good sightings take at least 6 seconds, so keep the tag in view for that long before the rover dumps.
 
-LiDAR odometry knows how the rover has moved since it started, and a tag sighting says where the rover is in the arena. Together they show where in the arena LiDAR odometry started. `arena_pose_node` works that out afresh from each good sighting and takes the median of the last 30, so one bad sighting has no effect. It needs three sightings before it publishes anything. When the tag comes back into view after a long gap, the correction takes about 4 seconds, so the rover must look at the tag for that long before it dumps.
-
-The tag's place in the arena is a setting in `src/innex_localisation/config/arena_pose.yaml`. The organisers have not published the size of the beacon frame, so the value there matches the simulator and is **not confirmed**. An error in the position moves every arena position by the same amount, and an error in the direction swings them all round the tag.
+Warning: the tag's coordinates in [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) match the simulator. Measure the real beacon and change them before you trust `/odometry/global` on the rover. An error in `tag_position` shifts every arena coordinate by the same distance, and an error in `tag_facing` rotates them all around the tag.
 
 ## Coordinate frames
 
-Combining continuous odometry with occasional beacon fixes creates a control problem if everything shares one coordinate frame. Suppose the rover publishes its pose in a single arena frame and drives 3 m across the obstacle zone, picking up 25 cm of sideways drift on loose sand. Halfway around a boulder, a camera detects the beacon, and localisation shifts the estimated position 25 cm sideways in one update.
+A **coordinate frame** is an origin and a set of axes to measure positions from. Using one frame for everything causes a problem when the tag comes into view. Suppose the rover drives 3 m across the obstacle zone and picks up 25 cm of sideways drift on loose sand. Halfway past a boulder, the front camera detects the tag and shifts the arena position 25 cm sideways in one update.
 
-To the path-following controller steering past that boulder, the rover appeared to jump 25 cm off its path in an instant. The controller reacts to that sudden position error with a sharp steering correction, which can drive the rover into the boulder it was passing. Ignoring the beacon avoids that sudden steering jump, at the cost of leaving the route planner 40 cm off target when lining up with the berm.
+With a single frame, the rover's position moves 25 cm off its path in an instant. The path follower corrects this with a sharp turn, which can steer the rover into the boulder. Ignoring the tag avoids the jump, but then the route to the berm is planned from a position that's 25 cm wrong.
 
-Short-range steering needs a smooth, continuous pose, while arena-wide planning needs drift-free global coordinates. [REP 105](https://www.ros.org/reps/rep-0105.html) provides both at once by chaining two fixed frames above `base_link`:
+The answer is to keep two positions, one for steering and one for planning. Each is measured in its own frame, and ROS has standard names for them ([REP 105](https://www.ros.org/reps/rep-0105.html)). The frame fixed to the rover is called `base_link`.
 
-```mermaid
-flowchart LR
-    map["map<br/>fixed to arena"] -->|"beacon fix (can jump)"| odom["odom<br/>smooth local origin"]
-    odom -->|"LiDAR odometry (continuous)"| base["base_link<br/>on rover"]
-```
+- `odom` starts where the rover was when `lidar_odometry_node` started. The position in `odom` drifts slowly but never jumps, so steering uses it.
+- `map` is fixed to the arena. The position in `map` jumps when the tag corrects it, but that removes the drift, so planning uses it.
 
-The transform from `odom` to `base_link` follows continuous motion. It drifts slowly over minutes and never jumps, giving local motion controllers a smooth trajectory to track. The transform from `map` to `odom` holds discrete corrections from the beacon: when a beacon sighting reveals 25 cm of accumulated drift, localisation shifts `map -> odom` by 25 cm, placing the rover at its true arena coordinates for the planner while `base_link` continues smoothly inside `odom`.
+![Graph of sideways position against distance driven: drift builds to 25 cm until the tag is seen, then the position in map jumps back to the true path while the position in odom carries on smoothly](../images/map-odom.svg)
+*Drift builds to 25 cm until the tag is seen. The position in `map` jumps back to the true path, while the position in `odom` carries on smoothly.*
 
-This two-step chain also satisfies a structural requirement in ROS 2's transform library (**TF**): every frame has one parent. If an odometry node and a beacon node both published `map -> base_link` directly, subscribers would receive conflicting transforms. Placing `odom` between them gives each link a single publisher.
+A **transform** says where one frame is relative to another, and **TF** is the ROS 2 library that shares them. TF links the frames in a line: `map` to `odom`, then `odom` to `base_link`. Each link needs exactly one publisher, because two would send conflicting positions. On INNEX-1, `lidar_odometry_node` is the only publisher of `odom -> base_link`, and `arena_pose_node` is the only publisher of `map -> odom`. Wheel odometry publishes neither.
 
-On INNEX-1, `lidar_odometry_node` publishes `odom -> base_link` and `arena_pose_node` publishes `map -> odom`. The wheels publish neither.
+## Common problems
 
-## How often Nav2 gets a position
-
-The LiDAR turns 10 times a second, so Nav2 gets 10 positions a second. The rover keeps moving between them, so the newest one is always a little behind. On eight simulated laps, at up to 0.38 m/s and 48 degrees a second, and assuming a 30 ms delay, it was typically 0.8 cm behind and 5 cm at worst. During fast spins the heading was up to 6 degrees behind, so turns on the spot need a modest speed limit.
-
-A good position matters more than a fast one. In Gazebo, Nav2's own controller turned the rover 90 degrees and followed a 2.5 m weave at 0.3 m/s, twice with each source:
-
-| Source | Rate | Position error at worst | Distance from the target at the end |
-| --- | --- | --- | --- |
-| `lidar_odometry_node` | 10 Hz | 0.5 cm | 7.5 to 7.6 cm (8 cm was allowed) |
-| Wheel odometry | 50 Hz | 8.3 to 9.3 cm | 13.3 to 16.4 cm |
-
-Nav2 also reads the rover's speed from `/lidar/odom`. With that left blank, the 90 degree turn took 15 seconds instead of 4.
-
-## Failure modes
-
-The estimate is only as good as the measurements fed into it. These failures matter most on a rover:
-
-- Lost scans: one LiDAR scan is about 3 MB, and Fast DDS drops scans of that size without an error unless the sender has loaded `scripts/env.sh`. `lidar_odometry_node` counts the gaps and warns.
-- A silent wheel topic: LiDAR odometry carries on without the wheels, but it stops learning the gyroscope's error until they return.
-- A tag seen badly: a poor sighting is one vote among 30. If most of them are poor, the covariance of `/odometry/global` grows.
-- A tag not seen for a long time: the covariance does not grow while the tag is out of view, so it cannot warn you.
-- A restart in the run: if `lidar_odometry_node` restarts, it measures from a new place. `arena_pose_node` then publishes nothing until it has seen the tag three more times.
-- Late timestamps: stamping a camera frame or LiDAR scan when a ROS callback runs instead of when the sensor captured it pairs the measurement with the wrong point in a turn.
-- Inaccurate sensor offsets: if a camera or LiDAR sits tilted by a few degrees from its URDF transform, every measurement carries a constant offset that averaging cannot remove.
-- Sparse wall geometry: airborne dust during digging or close-range mounds can block enough of the pit walls to degrade scan matching until the view clears.
+- Lost scans: one LiDAR scan is about 3 MB, and Fast DDS, which carries ROS messages between programs, drops it without an error unless the sender loaded `scripts/env.sh`. `lidar_odometry_node` counts the gaps and logs a warning.
+- Silent wheel topic: LiDAR odometry keeps running without `/wheel/odom`, but it stops updating the gyroscope offset until wheel messages return.
+- Tag out of view: each pose carries a **covariance**, a measure of how uncertain it is. It doesn't grow while the tag is hidden, so a small covariance doesn't mean the pose is fresh. Check `/oak_front/apriltag/detections` when you need a recent sighting.
+- Restart during a run: if `lidar_odometry_node` restarts, its frame resets to a new origin. `arena_pose_node` stops publishing `/odometry/global` and `map -> odom` until it accepts 3 new tag sightings.
 
 ## Further reading
 
-- [Software interfaces: Chunk 2 (Localisation)](../interfaces.md#chunk-2-localisation) and [Competition rules](../rules.md#navigation-and-sensing)
+- [Localisation interfaces](../interfaces/localisation.md) and [Competition rules](../rules.md#navigation-and-sensing)
 - [REP 103](https://www.ros.org/reps/rep-0103.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
-- [small_gicp](https://github.com/koide3/small_gicp), the matching library
-- [AprilTag library](https://github.com/AprilRobotics/apriltag) and [apriltag_ros](https://index.ros.org/p/apriltag_ros/)
+- [apriltag_ros](https://index.ros.org/p/apriltag_ros/)
 
 Autonomy track: Previous [Perception](perception.md) · Next [Navigation and mission](navigation-and-mission.md)

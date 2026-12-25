@@ -36,6 +36,9 @@ At a mount height of 0.60 m, the innermost ring meets flat ground about 1.55 m f
 
 In `innex_1.urdf.xacro`, a fixed front-left corner bracket places the Ouster base at `0.66 m` (`0.70 m` optical origin, `0.718 m` bare top, `0.734 m` top with the Rev 7 thermal cap). That stays permanently inside the `0.75 m` stowed height limit ([Before we compete](../rules.md#before-we-compete)) and `0.375 m` half-width limit (`0.328 m` outer edge) with zero moving parts and zero intrusion into the bed. It opens an unobstructed `278`-degree horizontal view, pulls the nearest level-ground LiDAR hit in to `1.80 m`, and relies on a `base_link` body-frame crop box in `lidar_odometry_node` and `hazard_detector` to strip self-hits off the rear-right chassis diagonal while the front and rear OAK-D Pro cameras (`0.70 m` high, pitched 15 degrees downward) cover the near ground and reverse blind wedge.
 
+![Side view of the rover. A LiDAR 0.70 m above the ground sends its lowest beam down to flat ground 1.80 m away, leaving a gap in front of the wheels.](../images/lidar-height.svg)
+*The lowest beam points 21.2 degrees down. A higher LiDAR leaves a longer gap in front of the rover.*
+
 ## Quality of service
 
 Suppose a camera publishes 15 or 30 depth frames per second and CPU load briefly delays an obstacle detector. If the middleware buffers every missed frame and retransmits dropped packets in sequence, the detector processes two-second-old images while the rover rolls forward.
