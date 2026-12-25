@@ -47,7 +47,7 @@ Drive the rover with a game controller (`innex_teleop`), or from a keyboard in a
 | `/cmd_vel_watchdog/cmd_vel` | `geometry_msgs/msg/TwistStamped` | to Gazebo | The commands that reach Gazebo. Only `cmd_vel_watchdog` publishes here. `ros_gz_bridge` keeps only the latest command. |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | from Gazebo | Wheel odometry in the `odom` frame. |
 | `/tf` | `tf2_msgs/msg/TFMessage` | from Gazebo | The `odom` to `base_link` transform (when `publish_sim_odom_tf:=true`). |
-| `/joint_states` | `sensor_msgs/msg/JointState` | from Gazebo | Wheel and placeholder mechanism joint positions and velocities. |
+| `/joint_states` | `sensor_msgs/msg/JointState` | from Gazebo | Wheel, ladder and gate joint positions and velocities. The ladder joint is a placeholder. |
 | `/ouster/points` | `sensor_msgs/msg/PointCloud2` | from Gazebo | Simulated Ouster OS1-128 LiDAR point cloud in `os_sensor`. |
 | `/ouster/imu` | `sensor_msgs/msg/Imu` | from Gazebo | Simulated 6-axis Ouster IMU in `os_imu`. |
 | `/clock` | `rosgraph_msgs/msg/Clock` | from Gazebo | Simulation time. |
