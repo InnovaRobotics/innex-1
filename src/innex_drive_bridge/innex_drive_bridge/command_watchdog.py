@@ -58,6 +58,10 @@ class CommandWatchdog:
         elif not self.needs_zero:
             self.command = command
 
+    def silent(self, now_ns):
+        """Return True if no command, late or not, has arrived for 500 ms."""
+        return self.received_ns is None or now_ns - self.received_ns > TIMEOUT_NS
+
     def expire(self, now_ns):
         """Stop after 500 ms without a command that arrived on time."""
         if now_ns >= self._deadline_ns:

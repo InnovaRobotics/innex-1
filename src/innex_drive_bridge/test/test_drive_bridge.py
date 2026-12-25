@@ -602,8 +602,13 @@ def test_reports_what_the_teensy_says_and_nothing_old():
         assert run(status_frame(live), ladder_chain=1.0)[1] == (
             ok, 'Belt limit: slow and straight until you centre the sticks')
 
+        # The link drops with the sticks centred and the belt trigger held.
+        spin_until(node, lambda: node.mechanisms.needs_zero)
+        assert run(status_frame(live), ladder_chain=1.0)[1] == (
+            warn, 'Let go of the sticks and buttons to start')
+        assert run(status_frame(live))[1] == (ok, 'Ready')
+
         # An encoder fault shows while the rover can move, and hides no reason why it cannot.
-        run(status_frame(live))  # centred sticks end the belt limit
         for fault, sides in ((1, 'left'), (2, 'right'), (3, 'left and right')):
             assert run(status_frame(live, fault_code=fault), linear_x=0.0765)[1] == (
                 warn, f'The {sides} wheels got stuck, or an encoder failed')

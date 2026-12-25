@@ -7,7 +7,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
-from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
+from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP
 from innex_drive_bridge.protocol import (
     ARMED, CHAIN_ALARM, CHAIN_STALLED, encode, ESTOP_LATCHED, LADDER_AT_UP, LEFT_ENCODER_FAULT,
     MECHANISM_LIMIT, MOTOR_POWER_OK, RIGHT_ENCODER_FAULT, take_state, VIBRATION_ON, wheel_targets)
@@ -137,9 +137,9 @@ class DriveBridge(Node):
             return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
         if self.state == 'invalid_velocity':
             return DiagnosticStatus.WARN, 'Commands contain an invalid speed'
+        now_ns = time.monotonic_ns()
         if self.watchdog.needs_zero:
-            received_ns = self.watchdog.received_ns
-            if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
+            if self.watchdog.silent(now_ns):
                 return DiagnosticStatus.WARN, 'No commands: check teleop and the Wi-Fi'
             if self.watchdog.late_ns > LATE_NS:
                 late_ms = round(self.watchdog.late_ns / 1_000_000)
@@ -148,7 +148,9 @@ class DriveBridge(Node):
             return DiagnosticStatus.WARN, 'Press Start with LB up and everything let go'
         if self.watchdog.needs_zero:
             return DiagnosticStatus.WARN, 'Centre the sticks to start'
-        if teensy is not None and not teensy.flags & ARMED:
+        # A button held through a dropout. bench_drive.py sends no mechanism commands at all.
+        button_held = self.mechanisms.needs_zero and not self.mechanisms.silent(now_ns)
+        if button_held or teensy is not None and not teensy.flags & ARMED:
             return DiagnosticStatus.WARN, 'Let go of the sticks and buttons to start'
         if self.belt_limit:
             return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
