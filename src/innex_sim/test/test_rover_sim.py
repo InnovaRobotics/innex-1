@@ -251,7 +251,7 @@ def test_oak_images(ros, role):
 
     depth = ros.receive(Image, f'/oak_{role}/depth/image_raw')
     assert depth.header.frame_id == frame
-    assert (depth.encoding, depth.width, depth.height) == ('32FC1', 864, 480)
+    assert (depth.encoding, depth.width, depth.height) == ('32FC1', 768, 576)
     samples = [struct.unpack_from('<f', depth.data, i)[0]
                for i in range(0, len(depth.data), 4 * 97)]
     assert any(math.isfinite(d) and d > 0.0 for d in samples), 'no finite depths'
@@ -259,7 +259,7 @@ def test_oak_images(ros, role):
     for stream in ('rgb', 'depth'):
         info = ros.receive(CameraInfo, f'/oak_{role}/{stream}/camera_info')
         assert info.header.frame_id == frame
-        assert (info.width, info.height) == (864, 480)
+        assert (info.width, info.height) == (768, 576)
         assert info.k[0] > 0.0
 
 

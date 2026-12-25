@@ -78,7 +78,8 @@ class VideoRelay(Node):
             'frame_id', 'oak_front_rgb_camera_optical_frame')
         self.declare_parameter('fps', 15)
         self.declare_parameter('bitrate', 1000)
-        self.declare_parameter('video_size', [864, 480])
+        # 4:3 like the sensor. DepthAI crops any other shape, and a wide one hides the near ground.
+        self.declare_parameter('video_size', [768, 576])
         self.declare_parameter('rgb_fps', 5)
         self.declare_parameter('rgb_size', [1280, 720])
         self.declare_parameter('device_id', '')
