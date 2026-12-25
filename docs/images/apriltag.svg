@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-labelledby="apriltag-title" font-family="'Plus Jakarta Sans Variable','Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif" font-size="17">
+  <title id="apriltag-title">The same AprilTag twice. From straight in front it is a black square on a white border, with white cells inside. From 71 degrees to one side it looks a third as wide, so its cells are hard to tell apart.</title>
+  <rect width="760" height="300" fill="#141414"/>
+  <g transform="translate(230 118) scale(1.000 1)">
+    <path d="M-90 -90H90V90H-90Z" fill="#f5f5f5"/>
+    <path d="M-72 -72H72V72H-72Z" fill="#141414"/>
+    <path d="M-54 -54h18v18h-18zM-36 -54h18v18h-18zM0 -54h18v18h-18zM36 -54h18v18h-18zM-36 -36h18v18h-18zM-18 -36h18v18h-18zM0 -36h18v18h-18zM36 -36h18v18h-18zM-36 -18h18v18h-18zM-18 -18h18v18h-18zM-54 0h18v18h-18zM-18 0h18v18h-18zM-36 18h18v18h-18zM0 18h18v18h-18zM18 18h18v18h-18zM0 36h18v18h-18z" fill="#f5f5f5"/>
+  </g>
+  <g transform="translate(540 118) scale(0.326 1)">
+    <path d="M-90 -90H90V90H-90Z" fill="#f5f5f5"/>
+    <path d="M-72 -72H72V72H-72Z" fill="#141414"/>
+    <path d="M-54 -54h18v18h-18zM-36 -54h18v18h-18zM0 -54h18v18h-18zM36 -54h18v18h-18zM-36 -36h18v18h-18zM-18 -36h18v18h-18zM0 -36h18v18h-18zM36 -36h18v18h-18zM-36 -18h18v18h-18zM-18 -18h18v18h-18zM-54 0h18v18h-18zM-18 0h18v18h-18zM-36 18h18v18h-18zM0 18h18v18h-18zM18 18h18v18h-18zM0 36h18v18h-18z" fill="#f5f5f5"/>
+  </g>
+  <path d="M158 220v12M158 226H302M302 220v12" stroke="#c8c8c8" fill="none"/>
+  <g text-anchor="middle">
+    <text x="230" y="250" fill="#f5f5f5">Known width</text>
+    <text x="230" y="282" fill="#c8c8c8">From in front</text>
+    <text x="540" y="282" fill="#c8c8c8">From 71 degrees to the side</text>
+  </g>
+</svg>

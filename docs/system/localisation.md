@@ -22,12 +22,20 @@ This is the idea behind **LiDAR odometry**: compare each new scan with the earli
 
 The node starts with a guess at the movement: the turn from the gyroscope and the forward distance from the wheels. It uses the guess twice. The first use is to correct the scan. The Ouster takes 0.1 s to turn once, and the rover moves during that time, so the points in one scan are measured from slightly different places. The Ouster records when it measured each point, so the node can shift them all to where they'd be if the LiDAR had measured them at the same moment, at the end of the turn.
 
-Next, the node drops points on the ground, above the walls and on the rover itself. It places the remaining points on a map built from the earlier scans, using the guess for where to put them. Then it moves and turns the scan a little at a time until the points line up with the map. How far it had to move the scan is the error in the guess. The node corrects the pose by that amount and adds the scan to the map.
+Next, the node drops points on the ground, above the walls and on the rover itself. It places the remaining points on a map built from the earlier scans, using the guess for where the rover is.
 
-The matching method is called **VGICP** (voxelised generalised iterative closest point), and it comes from the `small_gicp` library. The map stores small patches of surface, not single points. Two scans hit different spots on the same wall. Matching point to point would shift the scan along the wall to line up those spots, even if the rover hadn't moved. Matching each point to a small flat patch of wall avoids that.
+![Two views from above. Under First guess, the rover and its scan are turned by the same angle, so the scan points cross the walls in the map. Under After matching, the points lie on the walls and the boulder.](../images/scan-matching.svg)
+*The lines are the walls and boulder in the map. The dots are the new scan. The error in the guess is drawn larger than usual.*
 
-![Two views from above: under First guess, new LiDAR scan points sit at an angle to the walls and boulder in the map; under After matching, the scan has shifted until the points lie on them](../images/scan-matching.svg)
-*In the first guess, the new scan points sit at an angle to the mapped walls and boulder; after matching, they lie on them.*
+The guess is never exact, because the wheels slip and the gyroscope has a small error. On the left, it has the rover turned 7 degrees from its real heading and a little out of place. The LiDAR measures every point from the rover, so the whole scan is drawn with the same 7 degree error, and its points sit at an angle to the walls. The walls haven't moved, so that angle is the error in the guess.
+
+The node then turns and moves the scan until the points lie on the walls, as on the right. It turns and moves the rover's pose by the same amount, which corrects the guess. Last, it adds the scan to the map.
+
+The method for lining up the points is called **VGICP**, from the [`small_gicp`](https://github.com/koide3/small_gicp) library. The letters stand for voxelised generalised iterative closest point, and each part of the name is one part of the method:
+
+- Iterative closest point: match each scan point to the nearest part of the map, move the scan to bring the pairs closer together, and repeat until it stops improving.
+- Generalised: match each point to a small flat patch of wall instead of a single point. Two scans hit different spots on the same wall. Matching point to point would shift the scan along the wall to line up those spots, even if the rover hadn't moved.
+- Voxelised: divide the map into 0.3 m cubes, called voxels, and store one patch for each cube. Finding the nearest patch is then quick enough to do 10 times a second.
 
 The node doesn't accept a match that's far from the guess unless the points line up much better there. This stops a poor match from moving the rover to the wrong place. Sometimes the guess is wrong for a good reason, such as a boulder pushing the rover sideways, which the wheels can't measure. If the last scan showed the rover moving in a way the wheels missed, the node also tries a guess that adds the same movement again, and keeps whichever match is better.
 
@@ -39,7 +47,12 @@ LiDAR odometry has two limits. Each match has a small error, and these add up ov
 
 The beacon is a square **AprilTag** on a frame near the start zone, facing the construction zone. It never moves, and its place in the arena is known, so a camera image of it is enough to work out where the rover is.
 
-An AprilTag is a printed black-and-white marker, a little like a QR code. The width of the black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to the tag using the square's size and shape in the image. Flat tags get harder to read at the far end of the pit: from the excavation zone, the beacon sits roughly 6.6 m away, and the camera views the tag from about 71 degrees to one side, so the square looks narrow. When the camera can't find the tag, LiDAR odometry keeps the position up to date.
+An AprilTag is a printed black-and-white marker, a little like a QR code. The pattern of white cells gives its ID. The width of the black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to the tag using the square's size and shape in the image.
+
+![The same AprilTag twice. From in front, it's a black square with a pattern of white cells. From 71 degrees to the side, it looks a third as wide and the cells are hard to tell apart.](../images/apriltag.svg)
+*This is tag 0, the one the rover looks for.*
+
+The tag gets harder to read at the far end of the pit. From the excavation zone, the beacon is roughly 6.6 m away and the camera views it from about 71 degrees to one side, so the square looks small and narrow. When the camera can't find the tag, LiDAR odometry keeps the position up to date.
 
 `lidar_odometry_node` tracks how far the rover has moved since it started, and each good tag sighting gives the rover's position in the arena. Together, they give the place in the arena where LiDAR odometry started. `arena_pose_node` works that out from each good sighting and takes the median of the last 30, so one bad sighting has almost no effect. It waits for 3 sightings before it publishes anything. After a long gap, those 30 are mostly old, so the node needs new sightings to replace them before the position is right again. At 5 camera images a second, 30 good sightings take at least 6 seconds, so keep the tag in view for that long before the rover dumps.
 
@@ -72,6 +85,6 @@ A **transform** says where one frame is relative to another, and **TF** is the R
 
 - [Localisation interfaces](../interfaces/localisation.md) and [Competition rules](../rules.md#navigation-and-sensing)
 - [REP 103](https://www.ros.org/reps/rep-0103.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
-- [small_gicp](https://github.com/koide3/small_gicp) and [apriltag_ros](https://index.ros.org/p/apriltag_ros/)
+- [apriltag_ros](https://index.ros.org/p/apriltag_ros/)
 
 Autonomy track: Previous [Perception](perception.md) · Next [Navigation and mission](navigation-and-mission.md)

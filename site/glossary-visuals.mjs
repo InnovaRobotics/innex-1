@@ -52,16 +52,16 @@ export const GLOSSARY_VISUALS = {
 
   icp: {
     type: "img",
-    src: "images/diagram-icp-walls.jpg",
-    alt: "LiDAR ICP wall scan matching diagram",
-    fit: "cover",
+    src: "docs/images/scan-matching.svg",
+    alt: "A new scan at an angle to the mapped walls, then lined up with them",
+    fit: "contain",
   },
 
   "lidar-odometry": {
     type: "img",
-    src: "images/diagram-icp-walls.jpg",
-    alt: "LiDAR odometry scan alignment diagram",
-    fit: "cover",
+    src: "docs/images/scan-matching.svg",
+    alt: "A new scan at an angle to the mapped walls, then lined up with them",
+    fit: "contain",
   },
 
   covariance: `<svg viewBox="0 0 340 108" aria-hidden="true">

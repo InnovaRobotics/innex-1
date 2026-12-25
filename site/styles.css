@@ -1021,17 +1021,6 @@ html[data-theme="light"] .theme-icon-sun {
   font-variant-numeric: tabular-nums;
 }
 
-.photo-frame.is-tag {
-  display: grid;
-  place-items: center;
-  padding: 28px;
-  background: #141414;
-}
-
-.photo-frame.is-tag img {
-  width: min(220px, 60%);
-}
-
 .photo-frame.is-product {
   display: grid;
   place-items: center;

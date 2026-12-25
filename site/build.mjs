@@ -576,7 +576,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
   const htmlParts = [];
   const tocSections = [];
   let currentH2Section = null;
-  let currentH3 = "";
   let i = 0;
 
   const glossaryCtx = glossaryCatalogue
@@ -712,9 +711,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       if (hMatch[1].length === 2) {
         currentH2Section = { id, title: cleanTitle, children: [] };
         tocSections.push(currentH2Section);
-        currentH3 = "";
       } else if (hMatch[1].length === 3) {
-        currentH3 = id;
         if (currentH2Section) {
           currentH2Section.children.push({ id, title: cleanTitle });
         }
@@ -766,20 +763,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       )}"${dimAttrs} loading="lazy" decoding="async"/></div><figcaption class="figure-caption">${caption}</figcaption></figure>`;
     }
 
-    if (
-      currentPage.repoRel === "docs/system/localisation.md" &&
-      currentH3 === "arena-beacon" &&
-      paraText.includes("AprilTag detector")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/apriltag.png",
-          "AprilTag 36h11 marker ID 0",
-          "Real <code>tag36h11</code> AprilTag (ID 0) from <code>innex_sim</code>. Knowing the physical width of the printed square turns its apparent pixel size and tilt into a 3D pose relative to the camera.",
-          "is-tag"
-        )
-      );
-    }
     if (
       currentPage.repoRel === "docs/system/sensors.md" &&
       currentH2Section?.id === "stereo-depth-on-sand" &&
