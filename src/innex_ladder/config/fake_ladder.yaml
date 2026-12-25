@@ -1,3 +1,0 @@
-fake_ladder:
-  ros__parameters:
-    ladder_travel_time_s: 10.0

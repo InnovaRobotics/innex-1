@@ -43,7 +43,6 @@ If you are setting up a workstation for the first time, follow [ONBOARDING.md](O
 | [`src/innex_drive_bridge`](src/innex_drive_bridge/README.md) | Jetson node translating `/cmd_vel` and `/mechanism_cmd` into USB serial frames with a `500 ms` watchdog |
 | [`src/innex_video`](src/innex_video/README.md) | Hardware H.264 and rectified RGB camera streaming from front and rear OAK-D Pro units to Foxglove |
 | [`src/innex_linkmeter`](src/innex_linkmeter/README.md) | Link-budget throughput monitor for checking the `4,000 kbps` average limit |
-| [`src/innex_ladder`](src/innex_ladder/README.md) | Standalone bucket-ladder controller and fake-actuator test harness |
 | [`src/innex_control`](src/innex_control/README.md) | Pod 1 package for Chunk 1 (`command_mux`, `mechanism_actions` and `sim_mechanism_bridge`) |
 | [`src/innex_localisation`](src/innex_localisation/README.md) | Pod 2 package for Chunk 2 (LiDAR odometry, `apriltag_ros` per-camera launch/config, arena position, `localisation.launch.xml`) |
 | [`src/innex_perception`](src/innex_perception/README.md) | Pod 3 package for Chunk 3 (`hazard_detector` for boulders, craters and walls) |
