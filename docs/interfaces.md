@@ -140,10 +140,7 @@ bool rearm              # a fresh press of Start: clears the stop that follows a
 
 ```text
 # MechanismState.msg
-uint8 GATE_UNKNOWN=0
-uint8 GATE_CLOSED=1
-uint8 GATE_PART_OPEN=2
-uint8 GATE_OPEN=3
+uint8 GATE_UNKNOWN=255
 
 std_msgs/Header header
 bool armed
@@ -153,7 +150,7 @@ bool chain_stalled
 bool chain_alarm
 bool vibration_on
 bool ladder_at_up
-uint8 gate_state        # one of the GATE_ values
+uint8 gate_percent      # 0 closed, 100 open, or GATE_UNKNOWN
 uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
 uint16 battery_mv       # 0 if not measured
 ```
@@ -232,14 +229,14 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 | 12 | 4 | `right_ticks` | Signed `int32` running total of right wheel encoder counts |
 | 16 | 4 | `belt_pulses` | `uint32`, forward only |
 | 20 | 2 | Reserved | `0` |
-| 22 | 1 | `gate_state` | One of the `GATE_` values in `MechanismState` |
+| 22 | 1 | `gate_percent` | `0` closed to `100` open, or `255` when the Teensy does not know |
 | 23 | 1 | Reserved | `0` |
 | 24 | 2 | `battery_mv` | `uint16`, `0` means not measured |
 | 26 | 2 | `fault_code` | `uint16`. Bit 0: left encoder fault; bit 1: right encoder fault. `0` means no fault |
 | 28 | 2 | Reserved | `0` |
 | 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
 
-The firmware drives the wheels, the digging belt, the ladder lift, the gate and the two vibration motors. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). `gate_state` comes from the gate actuator's Hall counts and is for display only ([gate and vibration rules](../firmware/teensy_drive/README.md#gate-and-vibration)). A field with no source reads as not known: `battery_mv` is `0` and status flag 7 is clear.
+The firmware drives the wheels, the digging belt, the ladder lift, the gate and the two vibration motors. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). `gate_percent` comes from the gate actuator's Hall counts and is for display only ([gate and vibration rules](../firmware/teensy_drive/README.md#gate-and-vibration)). A field with no source reads as not known: `battery_mv` is `0` and status flag 7 is clear.
 
 Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops the rover. No ROS topic carries the totals.
 

@@ -19,7 +19,7 @@ LEFT_ENCODER_FAULT, RIGHT_ENCODER_FAULT = 1, 2
  CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON, LADDER_AT_UP) = (1 << bit for bit in range(8))
 
 State = namedtuple('State', (
-    'flags ack_seq left_ticks right_ticks belt_pulses gate_state battery_mv fault_code'))
+    'flags ack_seq left_ticks right_ticks belt_pulses gate_percent battery_mv fault_code'))
 _STATE = struct.Struct('<3xBIiiI2xBxHH2x')
 
 

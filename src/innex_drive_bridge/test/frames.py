@@ -23,9 +23,9 @@ def decode(frame):
     return fields(frame)[1:4]
 
 
-def status_frame(flags, ack_seq=0, ticks=(0, 0), belt_pulses=0, gate_state=0, battery_mv=0,
+def status_frame(flags, ack_seq=0, ticks=(0, 0), belt_pulses=0, gate_percent=0, battery_mv=0,
                  fault_code=0):
     """Return a status frame."""
     return seal(struct.pack(
-        '<2sBBIiiIhBxHHh', b'ST', 2, flags, ack_seq, *ticks, belt_pulses, 0, gate_state,
+        '<2sBBIiiIhBxHHh', b'ST', 2, flags, ack_seq, *ticks, belt_pulses, 0, gate_percent,
         battery_mv, fault_code, 0))

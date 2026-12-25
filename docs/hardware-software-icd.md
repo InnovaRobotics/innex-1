@@ -83,7 +83,7 @@ The bridge and the firmware exchange `DR` v2 and `ST` v2 frames. The firmware dr
 | Direction | Frame | Bytes | Payload summary | Safety rule |
 | --- | --- | --- | --- | --- |
 | Jetson -> Teensy | `DR` v2 | `24` | `DR`, `v2`, `flags` (bit 0 `rearm`, bit 1 vibration), `seq` (`u32`), `left/right_mrad_s` (`2×i32`), `ladder_lift`, `ladder_chain`, `gate` (`3×i16`, `-1000..1000`), `crc16` | Jetson watchdog zeros at `500 ms`; Teensy firmware disarms at `250 ms`, on CRC or range error, and ignores a stale `seq`. |
-| Teensy -> Jetson | `ST` v2 | `32` | `ST`, `v2`, `flags`, `ack_seq` (`u32`), `left/right_ticks` (`2×i32`), `belt_pulses` (`u32`), `gate_state`, `battery_mv`, `fault_code`, reserved bytes, `crc16` | Losing motor power latches `estop_latched`; every target stays zero until power has been steady for `1 s` and a fresh press of Start arrives with every target zero. |
+| Teensy -> Jetson | `ST` v2 | `32` | `ST`, `v2`, `flags`, `ack_seq` (`u32`), `left/right_ticks` (`2×i32`), `belt_pulses` (`u32`), `gate_percent`, `battery_mv`, `fault_code`, reserved bytes, `crc16` | Losing motor power latches `estop_latched`; every target stays zero until power has been steady for `1 s` and a fresh press of Start arrives with every target zero. |
 
 ## 5. Power, E-stop, energy logger and communications (Electrical sign-off, R4 to R6)
 

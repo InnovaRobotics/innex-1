@@ -153,27 +153,75 @@
       "fontSize": 24
     },
     "Indicator!gate": {
-      "path": "/mechanism_state.gate_state",
+      "path": "/mechanism_state.gate_percent",
       "style": "background",
       "foxglovePanelTitle": "Gate",
       "fallbackColor": "#546e7a",
-      "fallbackLabel": "Unknown",
+      "fallbackLabel": "Unknown: hold X",
       "rules": [
         {
           "operator": "=",
-          "rawValue": "1",
+          "rawValue": "0",
           "color": "#546e7a",
           "label": "Closed"
         },
         {
-          "operator": "=",
-          "rawValue": "2",
+          "operator": "<",
+          "rawValue": "15",
           "color": "#b45309",
-          "label": "Part open"
+          "label": "10% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "25",
+          "color": "#b45309",
+          "label": "20% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "35",
+          "color": "#b45309",
+          "label": "30% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "45",
+          "color": "#b45309",
+          "label": "40% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "55",
+          "color": "#b45309",
+          "label": "50% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "65",
+          "color": "#b45309",
+          "label": "60% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "75",
+          "color": "#b45309",
+          "label": "70% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "85",
+          "color": "#b45309",
+          "label": "80% open"
+        },
+        {
+          "operator": "<",
+          "rawValue": "100",
+          "color": "#b45309",
+          "label": "90% open"
         },
         {
           "operator": "=",
-          "rawValue": "3",
+          "rawValue": "100",
           "color": "#b45309",
           "label": "Open"
         }

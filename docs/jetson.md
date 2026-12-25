@@ -357,7 +357,8 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures keep up with the hand, and both picture panels say `Live`. Then everyone leaves the test area.
 7. After 30 seconds of video, the **Data rate** panel says `Good`, which means an average under 3,000 kbps. It says `High` from there to the limit of 4,000.
 8. Press Start with LB up and everything let go. The **Rover** panel at the top turns green and says `Ready`.
-9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
+9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) except the gate one short nudge.
+10. Hold LB and X for 5 s, then LB and B for 5 s. The **Gate** panel says `Open`, then `Closed`. After a restart it says `Unknown` until the gate has moved from one end to the other.
 
 ### Warnings during a run
 

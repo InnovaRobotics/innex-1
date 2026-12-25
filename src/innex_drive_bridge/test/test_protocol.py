@@ -122,7 +122,7 @@ def test_invalid_velocity(value):
 
 def test_golden_vectors():
     """Make each version 2 command and read each status in the file that C++ also reads."""
-    names = ('flags', 'ack_seq', 'left_ticks', 'right_ticks', 'belt_pulses', 'gate_state',
+    names = ('flags', 'ack_seq', 'left_ticks', 'right_ticks', 'belt_pulses', 'gate_percent',
              'battery_mv', 'fault_code')  # the columns of a status line
     commands = states = 0
     for line in VECTORS.read_text().splitlines():

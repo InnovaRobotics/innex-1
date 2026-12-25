@@ -37,14 +37,14 @@ struct Command {
     Targets targets;
     bool rearm = false;  // the operator's Start button
 };
-// A field that nothing measures yet stays zero, which means not known.
+// A field that nothing measures yet keeps this value, which means not known.
 struct Status {
     uint8_t flags = 0;
     uint32_t ack_seq = 0;
     int32_t left_ticks = 0;
     int32_t right_ticks = 0;
     uint32_t belt_pulses = 0;
-    uint8_t gate_state = 0;
+    uint8_t gate_percent = 255;
     uint16_t battery_mv = 0;
     uint16_t fault_code = 0;
 };

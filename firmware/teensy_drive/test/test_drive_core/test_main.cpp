@@ -316,7 +316,7 @@ void test_shared_golden_vectors() {
             TEST_ASSERT_TRUE(bool(iss >> flags >> s.ack_seq >> s.left_ticks >> s.right_ticks >>
                 s.belt_pulses >> gate >> battery >> fault >> hex));
             s.flags = uint8_t(flags);
-            s.gate_state = uint8_t(gate);
+            s.gate_percent = uint8_t(gate);
             s.battery_mv = uint16_t(battery);
             s.fault_code = uint16_t(fault);
             const auto expected = decode_hex(hex);
