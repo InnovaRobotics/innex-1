@@ -27,18 +27,18 @@ Targets are absolute setpoints, and positive wheel values mean forward on both s
 | 2 | 1 | Protocol version (`2`) |
 | 3 | 1 | Flags: bit 0 armed, 1 motor power steady for 1 s, 2 E-stop latched, 3 timeout, 4 chain stalled, 5 chain alarm, 6 vibration on, 7 ladder at up |
 | 4 | 4 | Sequence number of the last accepted command |
-| 8 | 4 | Signed 32-bit left wheel encoder ticks |
-| 12 | 4 | Signed 32-bit right wheel encoder ticks |
+| 8 | 4 | Signed 32-bit left wheel encoder total, `1440` counts a wheel turn, positive forward |
+| 12 | 4 | Signed 32-bit right wheel encoder total, as for the left |
 | 16 | 4 | Unsigned 32-bit belt pulses |
 | 20 | 2 | Reserved (`0`) |
 | 22 | 1 | Gate: 0 unknown, 1 closed, 2 part open, 3 open |
 | 23 | 1 | Reserved (`0`) |
 | 24 | 2 | Battery in millivolts, 0 if not measured |
-| 26 | 2 | Fault code |
+| 26 | 2 | Fault code: bit 0 left encoder fault, bit 1 right encoder fault. Other bits are 0 |
 | 28 | 2 | Reserved (`0`) |
 | 30 | 2 | CRC-16/CCITT-FALSE over bytes 0 to 29 |
 
-The firmware has no source for the ticks, belt pulses, gate, battery, fault code or flags 4 to 7, so they are all 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
+Each side's total follows its front encoder, or its rear encoder once the front is faulty, without a jump. A fault bit stays set until the Teensy restarts; [Wheel speed](README.md#wheel-speed) says when it is set. The firmware has no source for the belt pulses, gate, battery or flags 4 to 7, so they are all 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
 
 CRC-16 parameters: polynomial `0x1021`, initial value `0xffff`, no reflection, no final XOR (`123456789` gives `0x29b1`). `test/protocol_vectors.txt` holds example frames that the Python and C++ tests share. It also keeps the version 1 frames, which this firmware rejects.
 

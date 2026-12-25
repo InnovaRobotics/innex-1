@@ -125,7 +125,7 @@ void test_fixed_power_when_neither_encoder_counts_forward() {
         int peak = 0;
         for (int i = 0; i < 100; ++i) peak = std::max(peak, rig.tick(1000, step, step));
         TEST_ASSERT_GREATER_THAN_INT(383 + 700, peak);  // it waited until nearly 100 counts behind
-        TEST_ASSERT_LESS_THAN_INT(383 + 800, peak);     // and no longer
+        TEST_ASSERT_LESS_THAN_INT(383 + 800, peak);     // and not beyond
         TEST_ASSERT_EQUAL_INT(383, rig.run(1000, 1, step, step));
         TEST_ASSERT_EQUAL_INT(383, rig.run(1000, 100, 1, 1));  // even if counts come back
         rig.run(0, 20, 0, 0);

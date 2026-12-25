@@ -230,18 +230,20 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 | 2 | 1 | Version | `2` |
 | 3 | 1 | Status flags | Bit 0: `armed`; 1: `motor_power_ok` (steady for 1 s); 2: `estop_latched`; 3: `timeout_fault`; 4: `chain_stalled`; 5: `chain_alarm`; 6: `vibration_on`; 7: `ladder_at_up` |
 | 4 | 4 | `ack_seq` | Last accepted Jetson `seq` |
-| 8 | 4 | `left_ticks` | Signed `int32` left wheel encoder ticks |
-| 12 | 4 | `right_ticks` | Signed `int32` right wheel encoder ticks |
+| 8 | 4 | `left_ticks` | Signed `int32` running total of left wheel encoder counts |
+| 12 | 4 | `right_ticks` | Signed `int32` running total of right wheel encoder counts |
 | 16 | 4 | `belt_pulses` | `uint32`, forward only |
 | 20 | 2 | Reserved | `0` |
 | 22 | 1 | `gate_state` | One of the `GATE_` values in `MechanismState` |
 | 23 | 1 | Reserved | `0` |
 | 24 | 2 | `battery_mv` | `uint16`, `0` means not measured |
-| 26 | 2 | `fault_code` | `uint16`, `0` means no fault |
+| 26 | 2 | `fault_code` | `uint16`. Bit 0: left encoder fault; bit 1: right encoder fault. `0` means no fault |
 | 28 | 2 | Reserved | `0` |
 | 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
 
-The firmware drives only the wheels. It receives and range-checks the mechanism targets and applies every stop rule to them, but no mechanism output is connected. A field with no source reads as not known: `left_ticks`, `right_ticks`, `belt_pulses` and `battery_mv` are `0`, `gate_state` is unknown, `fault_code` is `0`, and status flags 4 to 7 are clear.
+The firmware drives only the wheels. It receives and range-checks the mechanism targets and applies every stop rule to them, but no mechanism output is connected. A field with no source reads as not known: `belt_pulses` and `battery_mv` are `0`, `gate_state` is unknown, and status flags 4 to 7 are clear.
+
+Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops or limits the rover. No ROS topic carries the totals.
 
 Firmware hardware rules:
 
@@ -249,6 +251,13 @@ Firmware hardware rules:
   - Every 20 ms it sends six 10-byte packets, one per motor, at 115200 baud. Motor 1 is the left wheel and motor 2 the right wheel on every board. The packets use the CRC form of the [USB Sabertooth Packet Serial protocol](https://www.dimensionengineering.com/datasheets/USBSabertoothPacketSerialReference.pdf), command `40`, with power from `-2047` to `2047`.
   - It sends zeros while stopped. A Sabertooth that hears nothing for `200 ms` stops its own motors.
   - Store that `200 ms` serial timeout on every board with DEScribe. A new board has no timeout, and the firmware does not set one. The stored value survives a power cut.
+- Read the front and rear wheel encoder on each side at `3.3 V`: left front on pins `2`/`3`, left rear `4`/`33`, right front `7`/`8`, right rear `30`/`31`.
+- Hold each side's speed with the encoders. Every 20 ms the Teensy adds power, in the commanded direction only, while the side lags:
+  - It adds at most `1200` units, and the total stays within `2047`.
+  - It follows the wheel that moved further, so one dead, reversed or slow encoder cannot keep the power up.
+  - It starts again from nothing at zero speed and whenever the Teensy is not armed. Stopping is immediate.
+  - If neither encoder counts forward for `0.2 s` while the side is `100` counts behind, the side uses fixed power until its speed is back at zero, and sets its fault bit.
+  - It also sets the fault bit if one encoder stays still while the other turns a whole wheel turn.
 - Treat motor power as on after pin 9 has been high for 1 s, and as off after 60 ms low. Without motor power the Teensy disarms and sets `estop_latched`.
 - While `estop_latched` is set, every target is zero. It clears when `rearm` has been seen at 0 since motor power became good, then arrives at 1 with every target zero (see [E-stop](rules.md#e-stop)). Power-up sets it too.
 - The i.MX RT1062 watchdog WDOG3 resets the Teensy if `loop()` stops for 250 ms.
@@ -269,7 +278,7 @@ Mechanical and Electrical sign-offs in the following table lock the physical bou
 
 | Boundary | Subsystem | Baseline in repo | Needed before PDR / hardware code |
 |---|---|---|---|
-| Wheel quadrature encoders | Drive / Teensy | `QuadEncoder` (`4` hardware channels on Teensy 4.1) | Confirm how the six Gimson motor encoders map onto four hardware channels, `5 V` to `3.3 V` level shifting, and ticks per wheel revolution (`INX-170`) |
+| Wheel quadrature encoders | Drive / Teensy | Front and rear wheel on each side, powered from `3.3 V`, counted on interrupts by PJRC's `Encoder` library | Confirm `1440` counts per wheel turn and the sign of each side on the bench (`INX-242`) |
 | Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1650` (`1.65 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
 | Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Confirm motor controllers, stall sensing, and fail-safe limit-switch wiring (NO or NC, pull-ups) for bucket ladder BLDC, ladder lift, dump bed, and dump door |
 | E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |

@@ -63,7 +63,9 @@ Dividing linear speed by the wheel radius gives angular velocity in radians per 
 
 To measure wheel rotation, each Gimson drive motor carries a Hall-effect **quadrature encoder**. A single-channel pulse sensor can measure rotation speed, whereas determining whether the wheel rolled forwards or backwards requires a second channel.
 
-A quadrature encoder outputs two square-wave channels offset by a quarter cycle (90 degrees). When the wheel rotates forwards, channel A rises before channel B; in reverse, channel B rises before channel A. Hardware counters on the Teensy count every edge, track direction automatically and report cumulative counts for **wheel odometry**. Because Teensy 4.1 pins operate at 3.3 V only and are damaged by 5 V inputs, 5 V motor encoder signals must step down to 3.3 V before reaching the board.
+A quadrature encoder outputs two square-wave channels offset by a quarter cycle (90 degrees). When the wheel rotates forwards, channel A rises before channel B; in reverse, channel B rises before channel A. The Teensy counts every edge on the front and rear wheel of each side, 1440 counts a wheel turn, and keeps a running total for each side. Teensy 4.1 pins are damaged by 5 V, so the encoders run from 3.3 V only.
+
+The counts also hold the wheel speed. A fixed motor power slows as the load rises and stalls in soft sand. When a side falls behind its commanded speed, the Teensy adds power until it catches up. The [firmware README](../../firmware/teensy_drive/README.md#wheel-speed) gives the limits and what happens when an encoder fails.
 
 ## Excavation and dump actuators
 
