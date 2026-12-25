@@ -72,6 +72,7 @@ class DriveBridge(Node):
         self.watchdog = CommandWatchdog()  # wheels
         self.mechanisms = CommandWatchdog(NEUTRAL)
         self.belt_limit = False
+        self.vibration_ok_ns = 0  # the last time vibration was on, or nobody asked for it
         self.belt_mrad_s = int(BELT_SPEED_M_S / self.radius * 1000)
         self.armed = False
         self.fault = None
@@ -158,6 +159,10 @@ class DriveBridge(Node):
         if flags & CHAIN_ALARM:
             return (DiagnosticStatus.WARN,
                     'Belt driver alarm: let go of the trigger. If it stays, check the belt')
+        # The wait covers the Teensy's answer to a new press.
+        if teensy is not None and now_ns - self.vibration_ok_ns > QUIET_NS:
+            return (DiagnosticStatus.WARN,
+                    'No vibration: let go of RB, then press it with the sticks centred')
         fault_code = 0 if teensy is None else teensy.fault_code
         encoders = ((LEFT_ENCODER_FAULT, 'left'), (RIGHT_ENCODER_FAULT, 'right'))
         sides = ' and '.join(side for bit, side in encoders if fault_code & bit)
@@ -294,6 +299,10 @@ class DriveBridge(Node):
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
             self._serial_fault(str(exc))
             return
+
+        shaking = self.teensy is not None and self.teensy.flags & VIBRATION_ON
+        if shaking or not self.mechanisms.command[3]:
+            self.vibration_ok_ns = now_ns
 
         if not self.armed:
             self.armed = True

@@ -568,11 +568,12 @@ def test_reports_what_the_teensy_says_and_nothing_old():
         spin_until(node, lambda: node.armed and drive.get_subscription_count()
                    and mechanisms.get_subscription_count())
 
-        def run(reply, seconds=0.5, linear_x=0.0, ladder_chain=0.0):
+        def run(reply, seconds=0.5, linear_x=0.0, ladder_chain=0.0, vibration=False):
             """Command at 20 Hz, with a reply split in two. Return the state and the sentence."""
             for _ in range(round(seconds * 20)):
                 drive.publish(make_cmd(linear_x=linear_x))
-                mechanisms.publish(make_mechanisms(ladder_chain=ladder_chain))
+                mechanisms.publish(make_mechanisms(
+                    ladder_chain=ladder_chain, vibration=vibration))
                 for part in (reply[:7], reply[7:]):
                     if part:
                         os.write(master, part)
@@ -610,6 +611,14 @@ def test_reports_what_the_teensy_says_and_nothing_old():
             assert run(status_frame(live | flags), ladder_chain=1.0)[1] == expected
         assert run(status_frame(MOTOR_POWER_OK | ESTOP_LATCHED | CHAIN_STALLED))[1] == (
             warn, 'Press Start with LB up and everything let go')
+
+        # RB held: nothing to say on a new press or while the motors run, only if they do not.
+        assert run(status_frame(live))[1] == (ok, 'Ready')
+        assert run(status_frame(live), seconds=0.1, vibration=True)[1] == (ok, 'Ready')
+        assert run(status_frame(live | VIBRATION_ON), vibration=True)[1] == (ok, 'Ready')
+        assert run(status_frame(live), vibration=True)[1] == (
+            warn, 'No vibration: let go of RB, then press it with the sticks centred')
+        assert run(status_frame(live))[1] == (ok, 'Ready')
 
         # The link drops with the sticks centred and the belt trigger held.
         spin_until(node, lambda: node.mechanisms.needs_zero)
