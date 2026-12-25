@@ -1,12 +1,29 @@
 # Agents
 
-## Before you change anything
+INNEX-1 is a student rover for UK Lunabotics. New students read, run and explain this code. Keep it safe, correct and easy to read, in that order.
 
-1. Read the official documentation for the exact version you use. Cite it.
-2. If the documentation does not answer the question, search upstream issues and forums with Exa (`web_search_exa` and `web_fetch_exa`).
-3. State what you confirmed and what you could not confirm.
-4. State what done means for the task before you start.
-5. Done includes `./scripts/verify.sh` (`--sim` for URDF, launch, or sim changes; `--docs` for doc changes) and executable evidence for every behavioural, geometry, or performance claim.
+## Commands
+
+Run these on Ubuntu 24.04. Do not install ROS on macOS or Windows.
+
+```bash
+./scripts/fetch_fixtures.sh   # Once in each new clone.
+./scripts/verify.sh           # Before every commit.
+./scripts/verify.sh --sim     # After a URDF, launch or simulation change.
+./scripts/verify.sh --docs    # After a documentation change.
+```
+
+Test one package or one file while you work:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+colcon build --base-paths src --packages-up-to innex_teleop
+source install/setup.bash
+colcon test --base-paths src --packages-select innex_teleop --event-handlers console_direct+
+pytest src/innex_teleop/test/test_joy_teleop.py
+```
+
+On a shared machine, use your own clone and `ROS_DOMAIN_ID`, and run one simulation at a time.
 
 ## Versions
 
@@ -14,38 +31,43 @@
 - Gazebo Harmonic. The command is `gz`, not `ign`.
 - Jetson: JetPack 7.2.1, Jetson Linux R39.2.1.
 
-Do not use answers written for Humble, Fortress or JetPack 6.
+Read the documentation for these exact versions, and cite it. Do not use answers written for Humble, Fortress or JetPack 6.
 
-## Architecture map
+## Write simple code
 
-Read the matching reference before changing packages, topics, frames, or launch files, and update the same doc in the pull request when a contract changes:
+- Make the smallest change that solves the problem. Prefer deleting code to adding it.
+- Use a built-in ROS 2 feature before you write your own thread, queue, wrapper or helper.
+- Handle faults that can happen in a real run. Do not add options, layers or fallbacks that nobody needs yet.
+- Write a comment only for a reason, unit or hardware fact that the code cannot show.
+- Write launch files in XML (`*.launch.xml`), unless a launch needs the Python API. Keep them flat. Do not add code that waits for nodes to be ready.
+- Use `on_exit="shutdown"` only for the nodes that stop the drive (`cmd_vel_watchdog` and `drive_bridge`), and for Gazebo and its main bridge in `innex_sim`.
+- If you change a topic, frame, parameter or protocol, update [docs/interfaces.md](docs/interfaces.md) or [docs/system-design.md](docs/system-design.md) in the same pull request.
 
-- [docs/system-design.md](docs/system-design.md): hardware layout, subsystem loop, and coordinate frames.
-- [docs/interfaces.md](docs/interfaces.md): ROS 2 topics, QoS profiles, Actions, Teensy protocol, failure modes, and open hardware sign-offs.
-- [docs/rules.md](docs/rules.md) and [docs/safety.md](docs/safety.md): competition constraints, banned sensors, E-stop, and run safety.
-- [docs/jetson.md](docs/jetson.md): SSH routes, 25 W power rule, and competition router setup.
-- [REVIEW.md](REVIEW.md): blocking safety, competition, ROS 2, and firmware review rules.
+## Test
 
-## Engineering and communication
+- Add a test only if a realistic mistake makes it fail. Break the code on purpose to check.
+- If a test fails, find the cause. Do not rerun it until it passes.
+- Never weaken a test, delete a golden protocol vector or lengthen a watchdog timeout to make a check pass.
+- Support every claim about behaviour, geometry or speed with a command and its output. Say what you did not test.
 
-- Use the repo skills in `.agents/skills/` (`ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose`, and `technical-docs`).
-- Keep changes minimal and direct. Prefer deleting wrappers and using built-in ROS 2 primitives over adding custom glue code.
-- Keep launch files flat with independent boolean toggles and no startup readiness orchestrators. Reserve `on_exit="shutdown"` strictly for safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`).
-- Write standard node launch files in XML (`*.launch.xml`) with `ament_xmllint` checks instead of Python unless a launch genuinely requires the Python API.
-- Never weaken tests, delete golden protocol vectors, or lengthen watchdog timeouts to make a check pass.
-- For multi-file changes, build and test commit by commit and walk through code one file at a time in plain, connected British English prose instead of walls of bullet points.
+## Work with people
+
+- If the person asked a question, answer it before you edit files. If you think they are wrong, say so and show the evidence.
+- Write in plain British English. Start with the result.
+- When you review, report only problems that [REVIEW.md](REVIEW.md) calls Blocking or Warning.
 
 ## Jetson
 
-- Deploy a known commit to the Jetson.
-- Do not edit code on the Jetson. Do not install packages on it.
-- Keep the Jetson in 25 W mode.
-- Do not select MAXN SUPER (`nvpmodel -m 2`).
-- Do not upgrade or unhold `nvidia-l4t-*` packages.
-- Do not install firmware capsules.
-- Flash the Jetson or the Teensy only when a person asks and is present.
+Read [docs/jetson.md](docs/jetson.md) before you connect.
+
+- Deploy a known commit. Do not edit code or install packages on the Jetson.
+- Keep it in 25 W mode. Do not select MAXN SUPER (`nvpmodel -m 2`).
+- Do not upgrade or unhold `nvidia-l4t-*` packages. Do not install firmware capsules.
+- Flash the Jetson or the Teensy only when a person asks and is present. Follow the flashing rules in [docs/safety.md](docs/safety.md) first.
 
 ## Motors and actuators
+
+Read [docs/safety.md](docs/safety.md) before you move a motor or actuator.
 
 You can send velocity commands to the real rover only when all of these are true:
 
@@ -53,16 +75,11 @@ You can send velocity commands to the real rover only when all of these are true
 2. The rover is on blocks with its wheels off the ground, or the test area is clear.
 3. The run has a fixed duration. Ask for it. If nobody gives one, use 5 seconds.
 
-During a run:
-
-- Resend commands faster than the rover-side timeout.
-- Never send one command and leave it running.
-- Send a zero command when the run ends.
-- Do not disable or lengthen the rover-side timeout.
+During a run, resend commands faster than the rover-side timeout. Never send one command and leave it running. Send a zero command when the run ends. Do not disable or lengthen the rover-side timeout.
 
 ## Always
 
-- Open a pull request. Do not push to `main`.
-- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, pull requests and commit messages.
+- Open a pull request that follows [CONTRIBUTING.md](CONTRIBUTING.md). Do not push to `main`. Merge only when a person asks.
 - Ask before destructive actions: wiping storage, force pushing, deleting branches or files.
-- Do not commit credentials. Do not put credentials in Discord or in prompts.
+- This repository is public. Do not commit credentials, personal details, or home, campus or VPN addresses. Do not put credentials in Discord or in prompts.
+- Do not break the competition limits in [docs/rules.md](docs/rules.md), such as the ban on compass data.
