@@ -79,7 +79,7 @@ The times are estimates until the [gate and vibration check](../../firmware/teen
 | Let go of the sticks and buttons | LB is held, but something else was pushed when you pressed it. |
 | Live | Your sticks, triggers and buttons reach the rover. |
 
-It describes the laptop only. `/drive/status` says why the rover is not moving.
+It describes the laptop only. `/drive/status` reports why the rover is not moving.
 
 ## Speed limits
 

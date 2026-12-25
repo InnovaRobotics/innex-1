@@ -8,7 +8,7 @@ The topics, frames and settings of `innex_perception` and `innex_video`. To lear
 
 All five are `sensor_msgs/msg/PointCloud2` with `BEST_EFFORT`, `VOLATILE`, depth 5 (`qos_profile_sensor_data`). [Quality of service](../system/sensors.md#quality-of-service) explains these settings.
 
-| Topic | Frame | What it holds |
+| Topic | Frame | Contents |
 | --- | --- | --- |
 | `/perception/boulders` | `base_link` | Points `0.08 m` to `1.10 m` above the local ground plane, including live walls when `allow_wall_obstacles` is `true` |
 | `/perception/craters` | `base_link` | Negative obstacle points inverted to `z = +0.20 m` so a standard 2D costmap layer can mark them |
@@ -36,7 +36,7 @@ Each clearing topic stays in its own sensor frame so a costmap layer can raytrac
 
 ## Key `hazard_detector` settings
 
-All defaults live in [`hazard_detector.yaml`](../../src/innex_perception/config/hazard_detector.yaml).
+All defaults are in [`hazard_detector.yaml`](../../src/innex_perception/config/hazard_detector.yaml).
 
 ### Ground plane and crop boxes
 

@@ -9,7 +9,7 @@ The topics, transforms and settings of `innex_localisation`. To learn how it wor
 
 All three go out at 10 Hz and are `RELIABLE`, `VOLATILE`, depth 10. [Quality of service](../system/sensors.md#quality-of-service) explains these settings.
 
-| Topic | Type | Publisher | What it holds |
+| Topic | Type | Publisher | Contents |
 | --- | --- | --- | --- |
 | `/lidar/odom` | `nav_msgs/msg/Odometry` | `lidar_odometry_node` | Position since the node started, `odom` to `base_link` |
 | `/lidar/odom_ms` | `std_msgs/msg/Float64` | `lidar_odometry_node` | Milliseconds spent on each scan, which must stay well under 100 |
@@ -19,14 +19,14 @@ All three go out at 10 Hz and are `RELIABLE`, `VOLATILE`, depth 10. [Quality of 
 
 - It starts at zero wherever the rover is when the node starts.
 - `twist` is the mean speed over the last scan. Set Nav2's `odom_topic` to this topic, because its controller limits turns using that speed.
-- The stamp is the end of the scan when the points carry times, as they do from the Ouster driver. Gazebo's points don't, so in the simulator it's the start of the scan.
+- The stamp is the end of the scan when the points include timestamps, as they do from the Ouster driver. Gazebo's points don't, so in the simulator it's the start of the scan.
 - It's silent until the LiDAR's transform is available and the gyroscope covers the start of a scan. It also skips a scan that has fewer than 100 usable points or arrives out of order.
 
 ### `/odometry/global`
 
 - One message goes out for each `/lidar/odom`, with the same stamp and `twist`.
 - It's silent until the front camera has given 3 good sightings of the tag, and again after `lidar_odometry_node` restarts.
-- Its covariance grows when recent sightings disagree. It doesn't grow while the tag is out of view, and it can't show a wrong `tag_position`. If you need a recent sighting, watch `/oak_front/apriltag/detections` too.
+- Its covariance grows when recent sightings disagree. It doesn't grow while the tag is out of view, and it can't show a wrong `tag_position`. If you need a recent sighting, check `/oak_front/apriltag/detections` too.
 
 Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance of `1e6` to mark them as not measured.
 

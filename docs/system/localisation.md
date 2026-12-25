@@ -1,6 +1,6 @@
 # Localisation
 
-Before the rover can steer past a boulder or back up to the berm, its software needs two numbers: where the rover sits on the arena floor, and which way it faces. Together, that position and heading are the rover's **pose**. No single sensor gives a good pose for a whole run on sand, so localisation combines four: the wheel encoders, a gyroscope, the LiDAR and a camera.
+Before the rover can steer past a boulder or back up to the berm, its software needs two numbers: where the rover is on the arena floor, and which way it faces. Together, that position and heading are the rover's **pose**. No single sensor gives a good pose for a whole run on sand, so localisation combines four: the wheel encoders, a gyroscope, the LiDAR and a camera.
 
 The judges place the rover at a random spot in the start zone, facing north, east, south or west ([The run](../rules.md#the-run)). GPS and compasses aren't allowed ([Not allowed](../rules.md#not-allowed)), so the rover has no arena position when it starts. Before hands-free autonomy begins, the operator can drive inside the start zone by remote control to point the front camera at the arena beacon, which gives the starting pose.
 
@@ -8,11 +8,11 @@ For exact topic names, message types, QoS settings and limits, see [Localisation
 
 ## Wheel odometry and the gyroscope
 
-Encoders on the wheel motors count shaft turns. Multiplying those counts by wheel circumference gives a first guess at distance driven. Adding small motions together like this is called **odometry**. On loose sand, paddle tyres sink and drag sideways during skid-steer turns ([Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)), so the wheels turn further than the rover moves. The encoders count the wheels, so they can't tell that this has happened, and the error grows with every turn.
+Encoders on the wheel motors count shaft turns. Multiplying those counts by wheel circumference gives a first guess at distance driven. Adding small motions together like this is called **odometry**. On loose sand, paddle tyres sink and drag sideways during skid-steer turns ([Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)), so the wheels turn further than the rover moves. The encoders count wheel rotation, so they don't detect slip, and the error grows with every turn.
 
 The Ouster OS1-128 contains a 6-axis inertial measurement unit (**IMU**) with no magnetometer ([Compass compliance](sensors.md#compass-compliance)). Its **gyroscope** measures turn rate directly, so tyre slip doesn't affect it. A still gyroscope doesn't read quite zero, though, and over several minutes that tiny offset turns into a wrong heading. Whenever the wheels have been still for 0.5 s, `lidar_odometry_node` averages the gyroscope's readings to find that offset, then subtracts it from then on.
 
-A gyroscope measures how far the rover has turned since it started. It can't tell you which way the rover was facing at the start.
+A gyroscope measures how far the rover has turned since it started. It doesn't measure which way the rover faced at the start.
 
 ## LiDAR odometry
 
@@ -78,7 +78,7 @@ A **transform** says where one frame is relative to another, and **TF** is the R
 
 - Lost scans: one LiDAR scan is about 3 MB, and Fast DDS, which carries ROS messages between programs, drops it without an error unless the sender loaded `scripts/env.sh`. `lidar_odometry_node` counts the gaps and logs a warning.
 - Silent wheel topic: LiDAR odometry keeps running without `/wheel/odom`, but it stops updating the gyroscope offset until wheel messages return.
-- Tag out of view: each pose carries a **covariance**, a measure of how uncertain it is. It doesn't grow while the tag is hidden, so a small covariance doesn't mean the pose is fresh. Check `/oak_front/apriltag/detections` when you need a recent sighting.
+- Tag out of view: each pose includes a **covariance**, a measure of how uncertain it is. It doesn't grow while the tag is out of view, so a small covariance doesn't mean the pose is fresh. Check `/oak_front/apriltag/detections` when you need a recent sighting.
 - Restart during a run: if `lidar_odometry_node` restarts, its frame resets to a new origin. `arena_pose_node` stops publishing `/odometry/global` and `map -> odom` until it accepts 3 new tag sightings.
 
 ## Further reading

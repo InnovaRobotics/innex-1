@@ -27,7 +27,7 @@ Once a second, the node reads `rx_bytes` and `tx_bytes`, computes the combined i
 
 ## Topics it publishes
 
-| Topic | Type | What it holds |
+| Topic | Type | Contents |
 |---|---|---|
 | `/link/kbps` | `std_msgs/msg/Float32` | Combined RX + TX rate over the last second |
 | `/link/average_kbps` | `std_msgs/msg/Float32` | Combined RX + TX average since the node started. Restart the rover programs before a run to start a new average ([Before each run](../../docs/router.md#before-each-run)). |

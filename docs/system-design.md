@@ -15,7 +15,7 @@ Say you sit in mission control and push the left stick forward. The gamepad is p
 
 Follow the line from the **Laptop** in the figure. An Ethernet cable carries your command to a Wi-Fi **Router** placed in one corner of the arena. From there, a Wi-Fi signal carries it to the **Jetson**, the main computer on the rover.
 
-Two computers sit on the rover because they do different jobs. The Jetson runs Linux and ROS 2, which handles camera video, LiDAR scans, and working out where the rover is. If Linux freezes or a program crashes, the rover can't wait for it to recover while the wheels keep turning.
+The rover has two computers because they do different jobs. The Jetson runs Linux and ROS 2, which handles camera video, LiDAR scans, and working out where the rover is. If Linux freezes or a program crashes, the rover can't wait for it to recover while the wheels keep turning.
 
 So the Jetson sends drive commands over USB to a smaller, simpler board called the **Teensy**. The Teensy connects directly to the motor drivers: three **Sabertooth** controllers for the six wheels, a **Belt driver** for the bucket ladder, and **Actuator drivers** for lifting the ladder, opening the rear gate and running the bed's vibration motors. If valid commands stop arriving at the Teensy, it cuts every motor output to zero within 250 ms.
 
@@ -25,7 +25,7 @@ Now follow a picture or a laser scan the other way, starting at the bottom of th
 
 The Jetson compresses the camera video so it fits through the Wi-Fi link, then sends it back across the router and Ethernet cable to Foxglove on your laptop. Raw LiDAR scans are too large for that Wi-Fi link, so they stay on the Jetson.
 
-The next figure leaves the wires out and shows how the software is split into seven subsystems.
+The next figure omits the wires and shows how the software is split into seven subsystems.
 
 ![Subsystem data-flow diagram. Sensors feed Perception and Localisation, and send video to Comms. Comms sends gamepad commands to Control, which drives the wheels and digging parts. Navigation is drawn as a dashed box, with dashed arrows coming from Perception (obstacles) and Localisation (position), and a dashed arrow going to Control.](images/subsystem-loop.svg)
 *Solid boxes and arrows run in code. The dashed box and dashed arrows are parts with no code.*
@@ -33,10 +33,10 @@ The next figure leaves the wires out and shows how the software is split into se
 [Sensors](system/sensors.md) turns the real world around the rover into camera images, 3D laser scans and motion measurements. From there, the data splits three ways:
 
 - [Perception](system/perception.md) reads the scans and marks boulders, craters and walls.
-- [Localisation](system/localisation.md) combines motion measurements, LiDAR scans and sightings of a marker near the start zone to track where the rover sits in the arena.
-- [Comms and mission control](system/comms.md) compresses camera video and sends it over Wi-Fi to your laptop, and carries your gamepad commands back to the rover.
+- [Localisation](system/localisation.md) combines motion measurements, LiDAR scans and sightings of a marker near the start zone to track where the rover is in the arena.
+- [Comms and mission control](system/comms.md) compresses camera video and sends it over Wi-Fi to your laptop, and sends your gamepad commands back to the rover.
 
-In teleop, those gamepad commands go straight into [Teleop and rover control](system/teleop-and-control.md), which converts them into wheel and mechanism targets for the Teensy. If commands stop arriving from the laptop, the Jetson bridge stops the rover after 500 ms; if the Jetson stops talking, the Teensy stops it after 250 ms; if the Teensy stops talking, the Sabertooths stop it after 200 ms.
+In teleop, those gamepad commands go straight into [Teleop and rover control](system/teleop-and-control.md), which converts them into wheel and mechanism targets for the Teensy. If commands stop arriving from the laptop, the Jetson bridge stops the rover after 500 ms; if the Jetson stops sending commands, the Teensy stops it after 250 ms; if the Teensy stops sending commands, the Sabertooths stop it after 200 ms.
 
 [Navigation and mission](system/navigation-and-mission.md) is drawn dashed because its package holds no nodes. In the full loop, it takes the obstacles from Perception and the rover's position from Localisation to plan a route and send commands to Control.
 
@@ -56,7 +56,7 @@ Seven competition rules explain why the rover is built this way:
 
 Every distance or velocity needs a starting point and directions to make sense. That reference is called a **frame**. INNEX-1 follows the standard ROS rules: [REP 103](https://www.ros.org/reps/rep-0103.html) (metres, radians, x forward, y left, z up) and [REP 105](https://www.ros.org/reps/rep-0105.html) (`map`, `odom` and `base_link`).
 
-`base_link` sits on the ground under the middle axle and moves with the rover; [`innex_description`](../src/innex_description/README.md#frames) defines its geometry and sensor mounts. `map` sits at the south-west interior corner of the pit at sand level; [`innex_sim`](../src/innex_sim/README.md#arena-frame) defines the zone coordinates used in simulation. [Localisation](system/localisation.md#coordinate-frames) explains why `odom` sits between them.
+`base_link` is on the ground under the middle axle and moves with the rover; [`innex_description`](../src/innex_description/README.md#frames) defines its geometry and sensor mounts. `map` is at the south-west interior corner of the pit at sand level; [`innex_sim`](../src/innex_sim/README.md#arena-frame) defines the zone coordinates used in simulation. [Localisation](system/localisation.md#coordinate-frames) explains why `odom` is between them.
 
 ## Hardware
 

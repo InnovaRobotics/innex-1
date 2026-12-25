@@ -16,7 +16,7 @@ Ask a lead for each of these before you start.
 
 - Membership of the InnovaRobotics GitHub organisation. You need it to push a branch.
 - An invitation to the INNEX1 Rover team in Linear.
-- An invitation to the team Discord. This repo doesn't hold the invite link.
+- An invitation to the team Discord. This repo doesn't contain the invite link.
 - For rover access only: a Tailscale account, and a lead who shares the Jetson with you.
 
 ## Learn the basics
@@ -68,7 +68,7 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    sudo rosdep init
    rosdep update
    ```
-   If `rosdep init` says the sources file already exists, go to the next step.
+   If `rosdep init` reports that the sources file already exists, go to the next step.
 
 3. Create the workspace and clone the repo.
    ```bash

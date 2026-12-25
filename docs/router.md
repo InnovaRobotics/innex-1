@@ -138,7 +138,7 @@ After the run, turn 2.4 GHz off before you return to the pits.
 Put one person at the E-stop and do the checks in [Before you command a motor](safety.md#before-you-command-a-motor). Then, from the laptop:
 
 1. Check that the last [comm check command](#set-the-band-for-a-run) passed with the assigned network name.
-2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it can't tell that commands are late.
+2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it can't detect late commands.
 3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, and after the file changes, load `config/foxglove_operator.json` with **Import from file...** in the layout menu. Close the left sidebar to make the pictures larger.
 4. Restart the rover's programs. The average data rate then starts from zero with the video already open:
    ```bash

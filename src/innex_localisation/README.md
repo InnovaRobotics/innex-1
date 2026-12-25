@@ -5,7 +5,7 @@ Works out where the rover is. [Localisation](../../docs/system/localisation.md) 
 | File | Job |
 | --- | --- |
 | `innex_localisation/lidar_odometry.py` | The maths: matches LiDAR scans to a map. No ROS. Start here. |
-| `innex_localisation/lidar_odometry_node.py` | Feeds it from ROS. Publishes `/lidar/odom` and `odom -> base_link`. |
+| `innex_localisation/lidar_odometry_node.py` | Passes ROS data to it. Publishes `/lidar/odom` and `odom -> base_link`. |
 | `innex_localisation/arena_pose_node.py` | Uses the tag to place the rover in the arena. Publishes `/odometry/global` and `map -> odom`. |
 | `config/arena_pose.yaml` | Which tag, and where it is in the arena. The position is not confirmed. |
 | `config/apriltag.yaml` | Settings for `apriltag_ros`, which finds the tag in the camera images. |

@@ -16,11 +16,11 @@ The two side views below show what happens when LiDAR beams strike a boulder and
 ![A LiDAR on the left sends beams down at the sand. The beams that meet a boulder all return from its front face, above the ground. The beams that pass over the near edge of a crater return from its far wall, below the ground, and leave a gap in the returns from the sand.](../images/boulder-crater.svg)
 *The thin grey lines are sensor beams, and the bright white dots are where they hit. The boulder blocks the sand behind it, while the crater leaves a gap before its far wall.*
 
-In the top view, beams hit flat sand in front of the boulder, then climb its front face and return white dots above the ground line. Behind the boulder, the rock blocks every beam, leaving the sand hidden. Obstacles that rise above the floor are called **positive obstacles**.
+In the top view, beams hit flat sand in front of the boulder, then hit its front face and return white dots above the ground line. Behind the boulder, the rock blocks every beam, leaving the sand hidden. Obstacles that rise above the floor are called **positive obstacles**.
 
-To separate boulders from the sand, `hazard_detector` first estimates where the flat sand lies around the rover. It takes Ouster points in a ring from `1.0 m` to `6.0 m` away and fits a flat plane to them. It then lowers the weight of points that sit far from that plane, such as boulders, and fits the plane a second time. This two-step method is called **iteratively reweighted least squares (IRLS)**.
+To separate boulders from the sand, `hazard_detector` first estimates where the flat sand lies around the rover. It takes Ouster points in a ring from `1.0 m` to `6.0 m` away and fits a flat plane to them. It then lowers the weight of points far from that plane, such as boulders, and fits the plane a second time. This two-step method is called **iteratively reweighted least squares (IRLS)**.
 
-If the LiDAR plane goes stale for more than a second, the node falls back to a slow tilt estimate from the 6-axis gyroscope and accelerometer. Once it has a ground plane, it keeps points sitting at least `0.08 m` above it (up to `1.10 m`) as boulders.
+If the LiDAR plane goes stale for more than a second, the node falls back to a slow tilt estimate from the 6-axis gyroscope and accelerometer. Once it has a ground plane, it keeps points at least `0.08 m` above it (up to `1.10 m`) as boulders.
 
 In the bottom view, a crater works the opposite way. Because the LiDAR and cameras view the floor at a shallow angle, the near lip blocks the beam from reaching the crater floor. The white dots stop on the flat sand at the near rim, vanish across the gap, and start again on the far inner wall below the ground line. Drops below ground level are called **negative obstacles**.
 
@@ -32,17 +32,17 @@ The first rule looks for points below the ground plane. Depth points lower than 
 
 The second rule looks for the empty gap itself. It scans up each column of a downsampled depth image. When valid sand vanishes across a gap of `0.25 m` to `1.00 m` and returns further out, the node checks the height just before the gap.
 
-If that near edge rises above the sand, it's a boulder shadow, and the node ignores it. If the near edge sits flat on the sand, the node places crater points across the gap.
+If that near edge rises above the sand, it's a boulder shadow, and the node ignores it. If the near edge is flat on the sand, the node places crater points across the gap.
 
 Viewing distance decides which sensor detects each hazard. Inside `1.80 m` of the front-left Ouster mount, the lowest LiDAR beam passes above flat ground ([LiDAR field of view](sensors.md#lidar-field-of-view)). The front and rear OAK-D Pro cameras cover that near sand and the shadow behind the rover's back-right corner.
 
 ## Occupancy and memory
 
-Suppose a boulder two metres ahead hides the patch of sand behind it. Treating every hidden cell as clear drives the rover straight into craters sitting in that shadow. Treating every hidden cell as blocked traps the rover where it stands.
+Suppose a boulder two metres ahead hides the patch of sand behind it. Treating every hidden cell as clear drives the rover straight into craters in that shadow. Treating every hidden cell as blocked traps the rover where it stands.
 
 Costmaps solve this by giving each cell on the arena floor one of three states: **free** (confirmed flat sand), **hazard** (a confirmed boulder, crater or wall) and **unknown** (not yet measured). That split lets a planner prefer confirmed free cells while advancing up to the edge of unknown space as sensors uncover more of the pit.
 
-Hazards also need careful memory. Once a boulder passes beside the middle axle, neither camera detects it, and it sits inside the LiDAR's blind ring. Dropping detections straight away lets the rear wheels clip the rock during a turn. Keeping them forever causes the opposite problem: a brief cloud of digging dust blocks a clear lane for the rest of the run.
+Hazards also need careful memory. Once a boulder passes beside the middle axle, neither camera detects it, and it is inside the LiDAR's blind ring. Dropping detections straight away lets the rear wheels clip the rock during a turn. Keeping them forever causes the opposite problem: a brief cloud of digging dust blocks a clear lane for the rest of the run.
 
 A positive-obstacle layer can clear dust by tracing a straight line from the sensor to each new ground hit and clearing every cell along that line. That's why `/perception/clearing/*` stays stamped in each sensor's own frame.
 
