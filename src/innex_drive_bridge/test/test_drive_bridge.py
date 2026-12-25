@@ -407,6 +407,32 @@ def test_partial_and_backlogged_write_latch_fault():
         rclpy.shutdown()
 
 
+def test_pause_during_a_write_is_not_a_fault(monkeypatch):
+    """Keep the port open when a busy computer pauses the bridge after the frame has gone."""
+    master, slave = pty.openpty()
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false',
+                     '-p', f'serial_port:={os.ttyname(slave)}'])
+    node = DriveBridge()
+    real_write = os.write
+
+    def write_then_pause(fd, data):
+        count = real_write(fd, data)
+        time.sleep(0.05)
+        return count
+
+    try:
+        spin_until(node, lambda: node.armed)
+        monkeypatch.setattr(os, 'write', write_then_pause)
+        node.on_timer()
+        assert node.fault is None
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        os.close(master)
+        os.close(slave)
+
+
 def test_xml_launch_ctrl_c():
     """Start drive_bridge.launch.xml and confirm clean exit on Ctrl+C."""
     process = subprocess.Popen(

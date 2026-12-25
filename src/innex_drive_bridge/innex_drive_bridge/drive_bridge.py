@@ -1,6 +1,7 @@
 """Bridge /cmd_vel and /mechanism_cmd to the Teensy 4.1 over USB serial."""
 
 import math
+import os
 import signal
 import termios
 import time
@@ -28,7 +29,6 @@ REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
 STATE_RATE_HZ = 10.0
 STATUS_RATE_HZ = 5.0
-WRITE_TIMEOUT_S = 0.01
 
 
 class DriveBridge(Node):
@@ -347,7 +347,6 @@ class DriveBridge(Node):
             self.port = serial.Serial(
                 port=self.serial_port,
                 timeout=0,
-                write_timeout=WRITE_TIMEOUT_S,
                 exclusive=True,
             )
             self.port.reset_output_buffer()
@@ -381,7 +380,9 @@ class DriveBridge(Node):
         if self.port is not None:
             if self.port.out_waiting:
                 raise serial.SerialTimeoutException('Previous frame is still queued')
-            if self.port.write(frame) != len(frame):
+            # port.write() can report a timeout for a frame that has gone, if Linux pauses this
+            # program at the wrong moment. os.write() never waits, as the port is non-blocking.
+            if os.write(self.port.fileno(), frame) != len(frame):
                 raise serial.SerialTimeoutException('Partial frame write')
 
         self.last_seq = seq
