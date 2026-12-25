@@ -5,9 +5,10 @@
 
 uint32_t sequence = 0;
 
-void send(int32_t left, int32_t right, bool rearm = false, int16_t lift = 0, int16_t belt = 0) {
+void send(int32_t left, int32_t right, bool rearm = false, int16_t lift = 0, int16_t belt = 0,
+          int16_t gate = 0, bool shake = false) {
     uint8_t frame[drive::kCommandSize];
-    drive::encode({++sequence, {left, right, lift, belt}, rearm}, frame);
+    drive::encode({++sequence, {left, right, lift, belt, gate, shake}, rearm}, frame);
     Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
 }
 
@@ -18,6 +19,11 @@ void waitMs(int duration) {
         ++fake_ms;
         const bool turning = pin_level[20] == HIGH && pulse_every_ms;
         if (turning && fake_ms % pulse_every_ms == 0) interrupt_handler[5]();
+        // The gate actuator moves 500 counts a second between its end switches.
+        if (pwm_value[28] > 0 && fake_ms % 2 == 0) {
+            const int32_t next = encoder_count[14] + (pin_level[32] == HIGH ? -1 : 1);
+            if (next >= 0 && next <= kGateStrokeCounts) encoder_count[14] = next;
+        }
         loop();
     }
 }
@@ -34,6 +40,14 @@ void command(int32_t left, int32_t right, int duration) {
 void work(int16_t belt, int16_t lift, int duration) {
     for (int i = 0; i < duration; i += 20) {
         send(0, 0, false, lift, belt);
+        waitMs(20);
+    }
+}
+
+// The same, for the gate and vibration.
+void dump(int16_t gate, bool shake, int duration) {
+    for (int i = 0; i < duration; i += 20) {
+        send(0, 0, false, 0, 0, gate, shake);
         waitMs(20);
     }
 }
@@ -163,6 +177,110 @@ void test_lost_commands_stop_belt_and_lift() {
 
 int32_t statusInt(int offset);
 const uint8_t* status();
+
+void test_gate_and_vibration_pins_start_off() {
+    for (int pin : {32, 6}) {
+        TEST_ASSERT_EQUAL_INT(OUTPUT, pin_mode[pin]);
+        TEST_ASSERT_EQUAL_INT(LOW, level_at_output[pin]);
+    }
+    TEST_ASSERT_EQUAL_INT(0, pwm_after_setup[28]);
+    TEST_ASSERT_EQUAL_FLOAT(18000, pwm_hz[28]);
+    TEST_ASSERT_EQUAL_INT(15, encoder_b_pin[14]);  // the gate's Halls
+}
+
+// Duty and direction on the gate's MDD10A, and the vibration MOSFET.
+void assertDump(int duty, int closing, int shaking) {
+    TEST_ASSERT_EQUAL_INT(duty, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(closing, pin_level[32]);
+    TEST_ASSERT_EQUAL_INT(shaking, pin_level[6]);
+    TEST_ASSERT_EQUAL_HEX8(shaking ? drive::kVibrationOn : 0, status()[3] & drive::kVibrationOn);
+}
+
+void assertDumpOff() {
+    TEST_ASSERT_EQUAL_INT(0, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(LOW, pin_level[6]);
+    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & drive::kVibrationOn);
+}
+
+void test_gate_pins_and_state() {
+    dump(-1000, false, 4000);  // closed, from wherever it was
+    dump(0, false, 20);
+    TEST_ASSERT_EQUAL_INT32(0, encoder_count[14]);
+    dump(1000, false, 4000);
+    assertDump(255, LOW, LOW);  // low opens
+    TEST_ASSERT_EQUAL_UINT8(3, status()[22]);  // open
+    dump(0, false, 20);
+    assertDump(0, LOW, LOW);
+    dump(-1000, false, 4000);
+    assertDump(255, HIGH, LOW);
+    TEST_ASSERT_EQUAL_UINT8(1, status()[22]);  // closed
+    dump(1000, false, 1000);                   // no gap from close to open
+    assertDump(255, LOW, LOW);
+    TEST_ASSERT_EQUAL_UINT8(2, status()[22]);  // part open
+}
+
+void test_vibration_pin_and_flag() {
+    dump(0, true, 20);
+    assertDump(0, pin_level[32], HIGH);
+    dump(0, false, 20);
+    assertDump(0, pin_level[32], LOW);
+}
+
+void test_wheel_command_stops_vibration_until_a_fresh_press() {
+    dump(0, true, 100);
+    for (int i = 0; i < 5; ++i) {
+        send(200, 200, false, 0, 0, 0, true);
+        waitMs(20);
+        assertDumpOff();
+    }
+    dump(0, true, 400);  // the stick is centred, RB still held
+    assertDumpOff();
+    send(200, 200, false, 0, 0, 0, false);  // let go while driving
+    waitMs(20);
+    send(200, 200, false, 0, 0, 0, true);  // and press again while driving
+    waitMs(20);
+    dump(0, true, 100);
+    assertDumpOff();
+    dump(0, false, 20);
+    dump(0, true, 20);
+    TEST_ASSERT_EQUAL_INT(HIGH, pin_level[6]);
+}
+
+void test_estop_while_dumping_stops_gate_and_vibration() {
+    dump(1000, true, 200);
+    TEST_ASSERT_EQUAL_INT(255, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(HIGH, pin_level[6]);
+    pin_level[kMotorPowerPin] = LOW;
+    dump(1000, true, 60);
+    assertDumpOff();
+    pin_level[kMotorPowerPin] = HIGH;
+    dump(1000, true, 3000);  // X and RB are still held
+    assertDumpOff();
+    send(0, 0, true, 0, 0, 1000, true);  // and Start
+    waitMs(20);
+    dump(1000, true, 400);
+    assertDumpOff();
+    dump(0, false, 20);
+    pressStart();
+    dump(1000, true, 200);
+    TEST_ASSERT_EQUAL_INT(255, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(HIGH, pin_level[6]);
+}
+
+void test_lost_commands_stop_gate_and_vibration() {
+    dump(1000, true, 1000);
+    waitMs(220);
+    TEST_ASSERT_EQUAL_INT(255, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(HIGH, pin_level[6]);
+    waitMs(50);
+    assertDumpOff();
+    dump(1000, true, 400);  // still held
+    assertDumpOff();
+    dump(0, false, 20);
+    dump(1000, true, 200);
+    TEST_ASSERT_EQUAL_INT(255, pwm_value[28]);
+    TEST_ASSERT_EQUAL_INT(HIGH, pin_level[6]);
+}
 
 void test_status_reports_the_belt() {
     command(0, 0, 20);
@@ -440,6 +558,12 @@ int main() {
     RUN_TEST(test_lift_pins);
     RUN_TEST(test_estop_while_digging_stops_belt_and_lift);
     RUN_TEST(test_lost_commands_stop_belt_and_lift);
+    RUN_TEST(test_gate_and_vibration_pins_start_off);
+    RUN_TEST(test_gate_pins_and_state);
+    RUN_TEST(test_vibration_pin_and_flag);
+    RUN_TEST(test_wheel_command_stops_vibration_until_a_fresh_press);
+    RUN_TEST(test_estop_while_dumping_stops_gate_and_vibration);
+    RUN_TEST(test_lost_commands_stop_gate_and_vibration);
     RUN_TEST(test_status_reports_the_belt);
     RUN_TEST(test_edges_less_than_1_ms_apart_are_ignored);
     RUN_TEST(test_encoder_pins);

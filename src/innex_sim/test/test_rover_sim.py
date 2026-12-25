@@ -32,9 +32,8 @@ WHEEL_JOINTS = (
     'middle_left_wheel_joint', 'middle_right_wheel_joint',
     'rear_left_wheel_joint', 'rear_right_wheel_joint',
 )
-MECHANISM_JOINTS = (
-    'ladder_lift_joint', 'dump_bed_joint', 'dump_door_joint',
-)
+# Each joint's furthest drift from rest: radians for the ladder, metres for the 45 mm gate.
+MECHANISM_JOINTS = {'ladder_lift_joint': 0.05, 'gate_joint': 0.005}
 COMMAND_RATE = 10.0
 FRONT_AXLE_X = 0.5385
 TRACK = 0.675
@@ -229,8 +228,8 @@ def test_joint_states_has_wheel_and_mechanism_joints(ros):
     message = ros.receive(JointState, '/joint_states')
     positions = dict(zip(message.name, message.position))
     assert set(WHEEL_JOINTS) <= set(positions)
-    for joint in MECHANISM_JOINTS:
-        assert abs(positions[joint]) < 0.05, f'{joint} drifted to {positions[joint]:.3f} rad'
+    for joint, limit in MECHANISM_JOINTS.items():
+        assert abs(positions[joint]) < limit, f'{joint} drifted to {positions[joint]:.3f}'
 
 
 def test_wheel_odom_frames(ros):
@@ -313,7 +312,7 @@ def test_transforms(ros):
             ('base_link', 'os_imu'),
             ('base_link', 'bucket_ladder_link'),
             ('base_link', 'dump_bed_link'),
-            ('base_link', 'dump_door_link'),
+            ('base_link', 'gate_link'),
         ):
             ros.spin_until(lambda: buffer.can_transform(parent, child, Time()),
                            f'missing TF {parent} -> {child}')

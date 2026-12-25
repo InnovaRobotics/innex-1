@@ -321,7 +321,7 @@ export function renderSerialPacketDiagram() {
 
       <rect x="558" y="46" width="62" height="72" fill="#141414" stroke="rgba(255,255,255,0.22)"/>
       <text x="589" y="78" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="11.5" font-weight="600">gate</text>
-      <text x="589" y="99" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="10.5">Door</text>
+      <text x="589" y="99" text-anchor="middle" fill="#9a9a9a" font-family="${SANS}" font-size="10.5">Actuator</text>
 
       <rect x="620" y="46" width="76" height="72" fill="#1a1a1a" stroke="#f5f5f5" stroke-width="1.3"/>
       <text x="658" y="78" text-anchor="middle" fill="#f5f5f5" font-family="${SANS}" font-size="11.5" font-weight="600">CRC-16</text>

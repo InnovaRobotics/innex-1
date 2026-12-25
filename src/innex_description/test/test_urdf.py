@@ -169,18 +169,24 @@ def test_ouster_os1_lidar(robot):
     assert not robot.findall('.//sensor[@type="magnetometer"]')
 
 
-def test_mechanism_placeholder_joints(robot):
+def test_mechanism_joints(robot):
     joints = {joint.get('name'): joint for joint in robot.findall('joint')}
-    expected = {'ladder_lift_joint', 'dump_bed_joint', 'dump_door_joint'}
-    for name in expected:
-        joint = joints[name]
-        assert joint.get('type') == 'revolute'
-        limit = joint.find('limit')
-        assert float(limit.get('lower')) < float(limit.get('upper'))
+    assert joints['dump_bed_joint'].get('type') == 'fixed'
+    assert joints['ladder_lift_joint'].get('type') == 'revolute'
+
+    gate = joints['gate_joint']
+    assert gate.get('type') == 'prismatic'
+    assert floats(gate.find('axis').get('xyz')) == [0, 0, 1]
+    limit = gate.find('limit')
+    # 45 mm of travel, 0 to 0.045, inside limits that it never rests on (gazebosim/gz-sim#1684).
+    assert (float(limit.get('lower')), float(limit.get('upper'))) == (-0.001, 0.046)
 
     controllers = robot.findall(
         'gazebo/plugin[@name="gz::sim::systems::JointPositionController"]')
-    assert {plugin.find('joint_name').text for plugin in controllers} == expected
+    speed = {p.find('joint_name').text: float(p.find('cmd_max').text) for p in controllers}
+    assert speed['gate_joint'] < float(limit.get('velocity'))  # gazebosim/gz-sim#2785
+    assert {plugin.find('joint_name').text
+            for plugin in controllers} == {'ladder_lift_joint', 'gate_joint'}
     for plugin in controllers:
         assert float(plugin.find('initial_position').text) == pytest.approx(0.0)
 

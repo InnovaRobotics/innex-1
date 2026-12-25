@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Deposition.h>
 #include <DriveCore.h>
 #include <DriveOutput.h>
 #include <Encoder.h>
@@ -15,10 +16,20 @@ constexpr uint8_t kBeltPulsePin = 5;
 constexpr uint8_t kBeltAlarmPin = 27;    // low during an alarm
 constexpr uint8_t kLiftPowerPin = 23;
 constexpr uint8_t kLiftLowerPin = 26;    // low raises
+// Gate actuator (a second MDD10A) and the MOSFET for the two vibration motors.
+constexpr uint8_t kGatePowerPin = 28;    // its PWM timer serves only pins 28 and 29
+constexpr uint8_t kGateClosePin = 32;    // low opens
+constexpr uint8_t kVibrationPin = 6;     // high is on
 // The belt's one dig speed, out of 255 (24%). Bench step 8 in the README sets it.
 constexpr int kDigDuty = 61;
+// Hall counts from one end of the gate actuator to the other. NOT MEASURED: the gate and
+// vibration check in the README sets it. Too high reads unknown, and too low reads open early.
+constexpr int32_t kGateStrokeCounts = 1400;  // 28 counts a mm, the most we expect, for 50 mm
 ladder::Belt belt;
 ladder::Lift lift;
+deposition::Gate gate(kGateStrokeCounts);
+deposition::Vibration vibration;
+Encoder gate_halls(14, 15);
 volatile uint32_t belt_pulses = 0;  // counted by the interrupt
 uint32_t last_pulse_us = 0;
 drive::Core core;
@@ -76,15 +87,18 @@ void setup() {
     pinMode(LED_BUILTIN, OUTPUT);
     pinMode(kMotorPowerPin, INPUT_PULLDOWN);  // a broken wire reads as no power
     Serial1.begin(115200);                    // pin 1, to S1 on all three Sabertooths
-    for (uint8_t pin : {kBeltEnablePin, kBeltReversePin, kLiftLowerPin}) {
+    for (uint8_t pin : {kBeltEnablePin, kBeltReversePin, kLiftLowerPin, kGateClosePin,
+                        kVibrationPin}) {
         // Off before it is an output. digitalWrite() sets only the pull resistor of an input.
         digitalWriteFast(pin, LOW);
         pinMode(pin, OUTPUT);
     }
     analogWriteFrequency(kBeltSpeedPin, 1000);   // the BLD-510S takes 1 to 2 kHz
     analogWriteFrequency(kLiftPowerPin, 18000);  // the MDD10A takes up to 20 kHz
+    analogWriteFrequency(kGatePowerPin, 18000);
     analogWrite(kBeltSpeedPin, 0);  // this also makes the pin an output
     analogWrite(kLiftPowerPin, 0);
+    analogWrite(kGatePowerPin, 0);
     // The pull-ups hold both inputs still if a wire breaks. A broken alarm wire then reads as no
     // alarm, and the stall check still stops the belt.
     pinMode(kBeltPulsePin, INPUT_PULLUP);
@@ -115,14 +129,21 @@ void loop() {
     const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s,
                                             kRightForward * right_front.read(),
                                             kRightForward * right_rear.read());
-    // The targets are all zero unless the core is armed, which turns the belt and lift off.
+    // The targets are all zero unless the core is armed, which turns the belt, lift, gate and
+    // vibration off.
     belt.tick(now_ms, core.targets().ladder_chain, belt_pulses);
     lift.tick(now_ms, core.targets().ladder_lift);
+    gate.tick(now_ms, core.targets().gate, gate_halls.read());
+    vibration.tick(now_ms, core.targets().vibration,
+                   core.targets().left_mrad_s == 0 && core.targets().right_mrad_s == 0);
     digitalWrite(kBeltReversePin, belt.reverse());
     analogWrite(kBeltSpeedPin, int(belt.speed()) * kDigDuty / 1000);
     digitalWrite(kBeltEnablePin, belt.enabled());
     digitalWrite(kLiftLowerPin, lift.lowering());
     analogWrite(kLiftPowerPin, int(lift.level()) * 255 / 1000);
+    digitalWrite(kGateClosePin, gate.closing());
+    analogWrite(kGatePowerPin, int(gate.level()) * 255 / 1000);
+    digitalWrite(kVibrationPin, vibration.on());
 
     uint8_t frame[drive_output::kFrameSize];
     drive_output::encodeFrame(left_power, right_power, frame);
@@ -138,6 +159,8 @@ void loop() {
     report.belt_pulses = belt.forward_pulses();
     if (belt.stalled()) report.flags |= drive::kChainStalled;
     if (digitalRead(kBeltAlarmPin) == LOW) report.flags |= drive::kChainAlarm;
+    if (vibration.on()) report.flags |= drive::kVibrationOn;
+    report.gate_state = uint8_t(gate.state());
     uint8_t status[drive::kStatusSize];
     drive::encode(report, status);
     // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so

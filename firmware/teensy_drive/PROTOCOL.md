@@ -40,7 +40,7 @@ Targets are absolute setpoints, and positive wheel values mean forward on both s
 
 Each side's total follows its front encoder, or its rear encoder once the front is faulty, without a jump. A fault bit stays set until the Teensy restarts; [Wheel speed](README.md#wheel-speed) says when it is set.
 
-The chain is the digging belt. Its pulse count rises with the belt driver's speed pulses while the direction is forward, six to a motor turn, and returns to 0 when the Teensy restarts. Flag 4 is set from a stall until the trigger has rested, and flag 5 while the driver raises its alarm; [Digging belt and ladder lift](README.md#digging-belt-and-ladder-lift) gives the rules. The firmware has no source for the gate, battery or flags 6 and 7, so they are all 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
+The chain is the digging belt. Its pulse count rises with the belt driver's speed pulses while the direction is forward, six to a motor turn, and returns to 0 when the Teensy restarts. Flag 4 is set from a stall until the trigger has rested, and flag 5 while the driver raises its alarm; [Digging belt and ladder lift](README.md#digging-belt-and-ladder-lift) gives the rules. Flag 6 is set while the vibration motors are on. The gate state comes from the gate actuator's Hall counts and is for display only; [Gate and vibration](README.md#gate-and-vibration) gives the rules. The firmware has no source for the battery or flag 7, so they are 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
 
 CRC-16 parameters: polynomial `0x1021`, initial value `0xffff`, no reflection, no final XOR (`123456789` gives `0x29b1`). `test/protocol_vectors.txt` holds example frames that the Python and C++ tests share. It also keeps the version 1 frames, which this firmware rejects.
 
@@ -49,7 +49,7 @@ CRC-16 parameters: polynomial `0x1021`, initial value `0xffff`, no reflection, n
 A frame is neutral when both wheel targets, the lift, the chain, the gate and vibration are all zero.
 
 - `DriveCore` arms only on a neutral frame, at startup and after any stop.
-- Every target is zero while `DriveCore` is not armed, so the wheels, belt and lift all stop together.
+- Every target is zero while `DriveCore` is not armed, so the wheels, belt, lift, gate and vibration motors all stop together.
 - The E-stop latch is set at startup and whenever motor power is lost. While it is set, every target stays zero.
 - The latch clears when `rearm` has been seen at 0 since motor power became good, and then arrives at 1 in a neutral frame. A Start that was held through a restart or a power cut does nothing.
 - If `250` ms (`kTimeoutMs`) pass on `millis()` without an accepted frame, every target drops to `0` and `DriveCore` disarms.

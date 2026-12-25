@@ -27,13 +27,13 @@ In a distrobox container, `game_controller_node` does not open a controller that
 | Right trigger, past 20% | Run the digging belt. |
 | Left trigger, past 20% | Run the belt backwards to clear a jam. |
 | Y and A | Raise and lower the ladder while held. |
-| X and B | Open and close the gate. |
-| Right shoulder button (RB or R1) | Vibrate. |
+| X and B | Open and close the gate while held. |
+| Right shoulder button (RB or R1) | Shake the bed while held, with the sticks centred. |
 | Start | Re-arm after power-up or an E-stop. Press it with LB up and everything else let go. |
 
 Press LB with the sticks, triggers and buttons let go, then use them. If one is already pushed when you press LB, nothing moves until you let go of all of them. Two opposite controls at once, such as both triggers or Y with A, give zero.
 
-`innex_drive_bridge` sends every control to the Teensy. The firmware drives no gate or vibration output, so those controls move nothing. While you hold a belt trigger, the bridge drives the rover straight and at most 0.05 m/s, until you release it and centre the sticks.
+`innex_drive_bridge` sends every control to the Teensy. While you hold a belt trigger, the bridge drives the rover straight and at most 0.05 m/s, until you release it and centre the sticks.
 
 `game_controller_node` uses SDL's controller database, so the controls are the same on every controller that SDL recognises. To check that it found yours, look for `Opened game controller` in the launch output, or run:
 
@@ -55,6 +55,18 @@ Dig with the rover standing still. Keep LB held throughout.
 If `/drive/status` says the belt has stalled, let go of everything. Tap Y, hold the left trigger for 1 to 2 s, then dig again more gently. After three jams in one place, raise the ladder and move.
 
 Keep the lift's running time below 180 s in a 20 minute run, because the actuators are not made to run continuously.
+
+## Dumping
+
+The rear camera cannot see the gate or the sand under it, so you dump by time and then drive forward to look. Keep LB held throughout.
+
+1. Reverse until the back of the rover is over the berm, then centre both sticks.
+2. Hold X for 5 s to open the gate fully. The Teensy stops the actuator by then.
+3. Hold RB for 25 s. The motors stop if you move a stick: centre it, let go of RB and press again.
+4. Let go of RB, wait 2 s, then hold B for 5 s to close the gate.
+5. Drive forward about 1 m and look through the rear camera. If sand is left in the bed, dump again with 5 s of shaking.
+
+The times are estimates until the [gate and vibration check](../../firmware/teensy_drive/README.md#gate-and-vibration-check) measures them. Start the dump early: when the run ends, only [a dump already underway can finish](../../docs/rules.md#the-run).
 
 ## Status
 
