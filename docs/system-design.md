@@ -40,17 +40,17 @@ In teleop, those gamepad commands go straight into [Teleop and rover control](sy
 
 In an autonomous run, [Navigation and mission](system/navigation-and-mission.md) takes the obstacles from Perception and the rover's position from Localisation, plans a route and sends drive commands to Control.
 
-## Competition rules that shape the rover
+## Competition rules
 
-Seven competition rules explain why the rover is built this way:
+Seven rules from the UK Lunabotics rulebook affect how we design the rover:
 
-- Software can't assume fixed arena dimensions. The 2027 draft forbids using arena walls, though the organiser clarification expects mapping walls live as obstacles to be allowed in the final rulebook. See [Navigation and sensing](rules.md#navigation-and-sensing).
-- GPS receivers and compasses are banned. Software uses only turn rate and acceleration, and any compass chip must be ignored or switched off. See [Not allowed](rules.md#not-allowed).
-- The average wireless data rate must stay at 4,000 kbps or less. Raw LiDAR scans stay on the Jetson, and the cameras compress video before sending it over Wi-Fi. See [Communications](rules.md#communications).
-- Using no arena cameras scores up to 120 points in the draft example. That's why the front and rear cameras provide all operator views. See [Scoring](rules.md#scoring).
-- During an autonomous attempt, nobody in mission control can touch controls or send orientation data or obstacle positions to the rover. See [Hands-free rules](rules.md#hands-free-rules).
-- One push of the red E-stop button must cut battery power to all motor controllers and active subsystems. Resetting it must never restart motion on its own. See [E-stop](rules.md#e-stop).
-- Berm points divide sand volume per minute by rover mass and total energy used. Lighter hardware, low compute power and fast trips all raise the score. See [Scoring](rules.md#scoring).
+- Software can't hard-code the arena's dimensions. The 2027 draft also forbids using arena walls, though the organiser clarification expects mapping walls live as obstacles to be allowed in the final rulebook. See [Navigation and sensing](rules.md#navigation-and-sensing).
+- GPS receivers and compasses are banned. We use only turn rate and acceleration, and ignore or turn off any compass chip. See [Not allowed](rules.md#not-allowed).
+- The average wireless data rate must be 4,000 kbps or less. We keep raw LiDAR scans on the Jetson and compress camera video before sending it over Wi-Fi. See [Communications](rules.md#communications).
+- Using no arena cameras scores up to 120 points in the draft example. We use the front and rear rover cameras for all operator views. See [Scoring](rules.md#scoring).
+- During an autonomous attempt, nobody in mission control can touch controls or send orientation data or obstacle positions to the rover. The rover drives and senses on its own until the team announces the attempt has ended. See [Hands-free rules](rules.md#hands-free-rules).
+- One push of the red E-stop button must cut battery power to all motor controllers and active subsystems, and resetting it must never restart motion on its own. After a reset, the Teensy waits for steady motor power and a fresh press of Start with every control released. See [E-stop](rules.md#e-stop).
+- Berm points divide sand volume per minute by rover mass and total energy used. We keep the rover light, limit compute power and make trips fast to raise the score. See [Scoring](rules.md#scoring).
 
 ## Frames
 
