@@ -7,7 +7,7 @@ The topics, transforms and settings of `innex_localisation`. To learn how it wor
 
 ## Topics it publishes
 
-All three are `RELIABLE`, `VOLATILE`, depth 10, at 10 Hz.
+All three go out at 10 Hz and are `RELIABLE`, `VOLATILE`, depth 10. [Quality of service](../system/sensors.md#quality-of-service) explains these settings.
 
 | Topic | Type | Publisher | What it holds |
 | --- | --- | --- | --- |
@@ -32,14 +32,15 @@ Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance o
 
 ## Topics it reads
 
-| Topic | Type | Publisher | QoS | Rate |
-| --- | --- | --- | --- | --- |
-| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` or Gazebo | `RELIABLE`, depth 10 | 50 Hz |
-| `/ouster/imu` | `sensor_msgs/msg/Imu` | `ouster_ros` or Gazebo | `BEST_EFFORT`, depth 5 | 100 Hz |
-| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` or Gazebo | `BEST_EFFORT`, depth 5 | 10 Hz |
-| `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `apriltag_ros` | `RELIABLE`, depth 10 | 5 Hz (15 Hz in Gazebo) |
+| Topic | Type | Subscriber QoS |
+| --- | --- | --- |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | `RELIABLE`, depth 10 |
+| `/ouster/imu` | `sensor_msgs/msg/Imu` | `BEST_EFFORT`, depth 5 |
+| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `BEST_EFFORT`, depth 5 |
+| `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `RELIABLE`, depth 10 |
 
-- One LiDAR scan is about 3 MB. Run `source scripts/env.sh` before you start its publisher, or Fast DDS drops scans without an error. Never send this topic to Foxglove.
+- `/wheel/odom` comes from Gazebo, at 50 Hz. `innex_drive_bridge` doesn't publish it, so on the rover LiDAR odometry runs without the wheels and can't correct the gyroscope's offset.
+- One LiDAR scan is about 3 MB. Run `source scripts/env.sh jetson` before you start its publisher on the rover (`local` on your own machine), or Fast DDS drops scans without an error. Never send this topic to Foxglove.
 - A tag sighting counts when its ID matches, no bits were corrected, its decision margin is at least 40 and it's 0.4 m to 6 m from the camera.
 
 `apriltag_ros` runs once for each camera. It reads `rgb/image_raw` and `rgb/camera_info` under `/oak_front` or `/oak_rear`, both `RELIABLE` with depth 1. The images are 2.76 MB each, and a `BEST_EFFORT` topic can lose them.

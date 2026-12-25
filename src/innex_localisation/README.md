@@ -20,7 +20,7 @@ python3 -m pip install --user --break-system-packages -r src/innex_localisation/
 
 ## Launch
 
-Run `source scripts/env.sh` first, in this terminal and in the one that starts the Ouster driver, the simulator or `ros2 bag play`. Without it, Fast DDS loses LiDAR scans.
+Run `source scripts/env.sh local` first (`jetson` on the rover), in this terminal and in the one that starts the Ouster driver, the simulator or `ros2 bag play`. Without it, Fast DDS loses LiDAR scans.
 
 ```bash
 ros2 launch innex_localisation localisation.launch.xml
