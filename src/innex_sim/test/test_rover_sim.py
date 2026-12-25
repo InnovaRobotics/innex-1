@@ -377,12 +377,26 @@ def test_rover_stops_when_commands_stop(sim, ros):
 def test_rover_turns_as_far_as_its_odometry_says(sim, ros):
     place_rover(sim.env, *OPEN_GROUND)
     time.sleep(2.0)
-    truth_start, odom_start = read_pose(sim.env)[5], yaw_of(ros.odometry().orientation)
+    truth, odom = [], []
+    subscriptions = [
+        ros.node.create_subscription(PoseStamped, '/sim/ground_truth_pose', truth.append, 10),
+        ros.node.create_subscription(Odometry, '/wheel/odom', odom.append, 10),
+    ]
     ros.drive(linear_x=0.0, angular_z=0.4, duration=4.0, settle=2.0)
-    truth = angle_between(truth_start, read_pose(sim.env)[5])
-    odom = angle_between(odom_start, yaw_of(ros.odometry().orientation))
-    assert odom > 0.5
-    assert truth == pytest.approx(odom, rel=0.1)
+    for subscription in subscriptions:
+        ros.node.destroy_subscription(subscription)
+
+    def turned(start, end):
+        return angle_between(yaw_of(start.orientation), yaw_of(end.orientation))
+
+    # From rest, the wheels can slip for a second before they grip. Compare from then on.
+    grip = next(message for message in truth if turned(truth[0].pose, message.pose) > 0.1)
+    grip_time = Time.from_msg(grip.header.stamp)
+    odom_grip = next(message for message in odom
+                     if Time.from_msg(message.header.stamp) >= grip_time)
+    truth_turn = turned(grip.pose, truth[-1].pose)
+    assert truth_turn > 0.5
+    assert truth_turn == pytest.approx(turned(odom_grip.pose.pose, odom[-1].pose.pose), rel=0.1)
 
 
 def test_rover_holds_with_a_wheel_on_a_slope(sim):
