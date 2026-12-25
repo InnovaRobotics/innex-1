@@ -26,20 +26,35 @@ In a distrobox container, `game_controller_node` does not open a controller that
 | Right stick, left and right | Turn left and right. |
 | Right trigger, past 20% | Run the digging belt. |
 | Left trigger, past 20% | Run the belt backwards to clear a jam. |
-| Y and A | Raise and lower the ladder. |
+| Y and A | Raise and lower the ladder while held. |
 | X and B | Open and close the gate. |
 | Right shoulder button (RB or R1) | Vibrate. |
 | Start | Re-arm after power-up or an E-stop. Press it with LB up and everything else let go. |
 
 Press LB with the sticks, triggers and buttons let go, then use them. If one is already pushed when you press LB, nothing moves until you let go of all of them. Two opposite controls at once, such as both triggers or Y with A, give zero.
 
-`innex_drive_bridge` sends every control to the Teensy. The firmware drives only the wheels, so the ladder, belt, gate and vibration controls move nothing. While you hold a belt trigger, the bridge still drives the rover straight and at most 0.05 m/s, until you release it and centre the sticks.
+`innex_drive_bridge` sends every control to the Teensy. The firmware drives no gate or vibration output, so those controls move nothing. While you hold a belt trigger, the bridge drives the rover straight and at most 0.05 m/s, until you release it and centre the sticks.
 
 `game_controller_node` uses SDL's controller database, so the controls are the same on every controller that SDL recognises. To check that it found yours, look for `Opened game controller` in the launch output, or run:
 
 ```bash
 ros2 run joy joy_enumerate_devices
 ```
+
+## Digging
+
+Dig with the rover standing still. Keep LB held throughout.
+
+1. Stop on the spot, and leave the drive stick alone until you have finished.
+2. Hold the right trigger until the belt is moving.
+3. Hold A until the buckets touch the sand. Then tap A for about 0.3 s.
+4. Wait for three buckets, about 8 s, and tap again. Tap sooner if the buckets come up part empty, and wait longer if the belt slows.
+5. When the hole is about 10 cm deep, hold Y with the belt running until the buckets are clear. Release the trigger, then hold Y for 2 s more at the top, so that both actuators reach their end switches.
+6. Reverse 0.5 m before you turn. For more sand, dig a second hole there.
+
+If `/drive/status` says the belt has stalled, let go of everything. Tap Y, hold the left trigger for 1 to 2 s, then dig again more gently. After three jams in one place, raise the ladder and move.
+
+Keep the lift's running time below 180 s in a 20 minute run, because the actuators are not made to run continuously.
 
 ## Status
 

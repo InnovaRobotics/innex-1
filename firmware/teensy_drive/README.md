@@ -1,10 +1,10 @@
 # teensy_drive
 
-This firmware runs on the Teensy 4.1. It takes drive and mechanism commands from the Jetson over USB, sends motor power to the three Sabertooth 2x32 boards from pin 1, and reports its state back. It applies the stop rules to the mechanism commands but drives no mechanism output.
+This firmware runs on the Teensy 4.1. It takes drive and mechanism commands from the Jetson over USB, sends motor power to the three Sabertooth 2x32 boards from pin 1, drives the digging belt and the ladder lift, and reports its state back. It applies the stop rules to the gate and vibration commands but drives no output for them.
 
-It turns real wheels. Read [Rover safety](../../docs/safety.md) before you connect motor power.
+It turns real wheels, a digging belt and a ladder. Read [Rover safety](../../docs/safety.md) before you connect motor power.
 
-The wheels move only when all of these are true:
+The wheels, belt and lift move only when all of these are true:
 
 - Pin 9 has read high for one second, which means the motors have power.
 - The operator has pressed Start since the Teensy started or the motors lost power.
@@ -20,6 +20,20 @@ Each side ramps to its target and gets a fixed power for that speed. The encoder
 If neither encoder counts forward for 0.2 s while the side is 100 counts behind, the side uses fixed power until its speed is back at zero. The Teensy then reports an encoder fault for that side. It does the same when one encoder stays still while the other turns a whole wheel turn. The fault lasts until the Teensy restarts. A side whose wheels cannot turn gets the same treatment: from rest, that takes about 10 Nm a wheel at 0.05 m/s and 12.5 Nm at full stick in the motor model.
 
 The encoders run from 3.3 V only. PJRC's `Encoder` library (1.4.4, part of `framework-arduinoteensy` 1.159.0) counts every edge on pin interrupts, turns on the Teensy's pull-up resistors and keeps a 32-bit total, which takes weeks of driving to overflow.
+
+## Digging belt and ladder lift
+
+The belt runs while the operator holds a trigger, and the lift moves while the operator holds Y or A. `lib/LadderCore/` holds the rules. Both switch off at once, with no ramp down, when the Teensy disarms.
+
+The belt ramps to its one dig speed over 0.7 s, or to half that speed in reverse. To change direction it switches off, waits until it has had no speed pulse for 0.3 s, sets the direction pin and switches on 20 ms later.
+
+The belt driver sends speed pulses, six for each turn of its motor. From 0.7 s after a start, the Teensy counts them in windows of 500 ms. Fewer than 15 in a window is a stall: the belt switches off and stays off until the trigger has been at rest for 0.3 s. Nothing retries on its own, because driving into a jam wears the gearbox.
+
+Each status frame carries the pulses counted while the direction is forward (coasting included), the stall flag and the driver's alarm. The alarm pin reads low during an alarm and has a pull-up, so a broken alarm wire reads as no alarm. The stall check still stops a jammed belt.
+
+The lift ramps up over 0.3 s and waits 0.2 s before it changes direction. Nothing measures where the ladder is: each actuator stops at its own end switches.
+
+The dig speed is `kDigDuty` in `src/main.cpp`. The [belt and lift check](#belt-and-lift-check) sets it.
 
 ## Build and test on Ubuntu 24.04
 
@@ -55,11 +69,13 @@ CI runs both commands on every pull request. In ROS 2 CI, `src/innex_drive_bridg
 | `lib/DriveCore/DriveCore.cpp` | Frame parser, CRC-16, sequence check, timeout, E-stop latch, and status frame |
 | `lib/DriveOutput/` | Speed ramp, encoder correction, motor power check, and the 60 bytes sent every 20 ms |
 | `lib/Sabertooth/` | One Sabertooth motor packet |
+| `lib/LadderCore/` | Belt ramp, stall latch and reverse rule, and the lift ramp and pause |
 | `src/main.cpp` | `setup()`, the hardware watchdog, and the non-blocking `loop()` that joins the parts |
 | `test/test_drive_core/` | Arming, E-stop latch, timeout, wraparound, and corruption |
 | `test/test_drive_output/`, `test/test_sabertooth/` | Ramp, correction rules, power check, and packets compared with the vendor's library |
 | `test/test_motor_model/` | The correction against a model of the motors: sand, failed encoders, reversal and stopping |
-| `test/test_main_loop/` | The whole program with a fake Arduino: USB frames in, pin 1 bytes and status frames out |
+| `test/test_ladder_core/` | Belt and lift rules: ramp, stall, release, reverse, lift pause and clock wraparound |
+| `test/test_main_loop/` | The whole program with a fake Arduino: USB frames in, pins, pin 1 bytes and status frames out |
 
 ## First test on blocks
 
@@ -105,7 +121,7 @@ print("left", s.left_ticks, "right", s.right_ticks, "fault", s.fault_code)'
 1. Read the totals. Turn each front wheel forward one turn by hand: that side rises by about 1440. Then turn each rear wheel forward two turns: the first shows the Teensy that the front encoder is still, and the second adds about 1440. If a side counts down, change its sign (`kLeftForward` or `kRightForward`) in `src/main.cpp`. If the worm gearbox does not let you turn a wheel, drive with only that wheel's board fused and count its turns. Restart the Teensy.
 2. Drive 5 seconds and mark how far a tyre travels. Unplug one encoder and drive again. The tyre travels the same distance, within 10%.
 3. Unplug both encoders on one side and drive again. Any surge on that side ends within 1.5 s, then the wheels turn at their normal speed.
-4. Start `innex_teleop`. Hold LB, then the right trigger, which limits the rover to 0.05 m/s. Push the stick fully forward for 1 s and let go, ten times. A mark on a tyre travels 4 to 5.5 cm each time.
+4. With the belt driver's fuse out, start `innex_teleop`. Hold LB, then the right trigger, which limits the rover to 0.05 m/s. Push the stick fully forward for 1 s and let go, ten times. A mark on a tyre travels 4 to 5.5 cm each time.
 5. Later, on sand: drive for 2 minutes while DEScribe records the current from one board. The average is below 3 A going straight, and each motor case stays below 80 °C.
 
 ## Hardware watchdog test
@@ -117,3 +133,37 @@ The tests on your machine cannot show that WDOG3 resets a stuck Teensy. Do this 
 3. With a person at the E-stop, press Start, drive until the lamp is lit, and make the program stop.
 4. Check that the lamp goes out within 0.3 s, the bridge reopens the Teensy within 2 s, and nothing moves until Start. The boards stop their own motors after 200 ms of silence, so the lamp alone does not prove the watchdog. The Teensy coming back does.
 5. Upload the normal firmware, and check that the upload works while the watchdog is running.
+
+## Belt and lift check
+
+Wire the belt driver, its isolating board and the lift as in [section 2 of the interface document](../../docs/hardware-software-icd.md#2-electrical-and-teensy-41-pinout-electrical-sign-off-inx-170). Each input needs its 10 kΩ resistor to ground: pins 20, 21 and 22 on the isolating board beside the belt driver, and `PWM` and `DIR` at the lift driver. The two actuators share one 10 A fuse.
+
+Set the belt driver before you power the motor:
+
+- Turn `R-CS` to 6 on its 0 to 10 scale. This limits the motor to 6 A. The driver can give 13 A, which can break the gearbox.
+- Turn `R-SL` to 10 and leave `BK` open.
+- Over RS-485, set 2 pole pairs and a 120 degree Hall angle (register `8000H`) and external control. The driver switches to internal control after any write, so select external control last.
+
+One person stays at the E-stop, and the wheels are off the ground. Start the bridge and `innex_teleop` as for the first test on blocks. Belt runs last 5 seconds and lift runs 2 seconds, except steps 13 and 16 (60 s), 15 (50 s), 17 (120 s) and 19 (90 s). Unplug and refit wires with motor power off. Stop at the first step that fails.
+
+To read the belt's pulse count, run `ros2 topic echo /mechanism_state --field belt_pulses`.
+
+1. Read the labels: belt driver revision (`V2.0` or `V2.4`), actuator model, pulley teeth, bucket count and width. Pass: you have written them all down.
+2. With power off and both units unplugged, test the isolating board with a multimeter. Pass: no continuity between Teensy ground and driver ground.
+3. Take the belt off. Unplug the Teensy and power the driver. Pass: the motor does not move for 30 s, and the driver's `+5V` reads 4.75 to 5.25 V.
+4. Plug in the Teensy, then restart it ten times by unplugging its USB. Pass: nothing moves.
+5. With the triggers at rest, enable the driver by hand: on `V2.0` join `EN` to driver ground, on `V2.4` take the wire off `EN`. Pass: the motor is still. If it turns, set `R-SL` to 0 and repeat, then check in step 8 that the speed still follows the duty.
+6. Prove the `EN` circuit. Make a test build that holds the speed at 10%: in `loop()`, replace the belt's `analogWrite` with `analogWrite(kBeltSpeedPin, 26);`. Do not commit it. Pass: still with the right trigger at rest, turning with it pulled. While it turns, pull the Teensy `EN` wire, then repeat with the board's Teensy ground wire and the USB cable. Pass: it stops every time.
+7. Upload the normal firmware. Turn the gearbox output one full turn by hand, or mark it and run it slowly if it will not turn. Pass: the pulse count rises by 600, within 6.
+8. Set `kDigDuty` to 26 (10%) and raise it in steps of 13 (5%), uploading each time. For each, note the pulses counted per second. Pass: a steady rise and no alarm. Choose the value that gives your belt speed: 144 pulses a second gives 3.3 belt turns a minute with a 48 tooth pulley. Reverse runs at half the value, and needs at least 40 pulses a second to stay clear of the stall check.
+9. Let go of the trigger. Pass: the count stops within 1 s. Run again, let go and pull the left trigger while the motor coasts. Pass: it stops before it turns back.
+10. Unplug the Teensy's USB while the belt runs. Pass: the belt stops at once, and does not restart until you let go of everything. Then do the [hardware watchdog test](#hardware-watchdog-test) with the belt running. Pass: the belt stops, and nothing moves until Start.
+11. Press the E-stop while the belt runs, then release it with the trigger held. Pass: nothing moves until you let go, press Start and pull again.
+12. With power off, unplug one Hall wire, then pull the trigger. Pass: the belt stays still and `/drive/status` reports a belt alarm or a stall. Refit the wire.
+13. Fit the belt and run it for 60 s without sand. Pass: the buckets clear the frame and move the digging way, the belt stays central and the supply current is below 2 A. If the buckets move the other way, change `belt.reverse()` to `!belt.reverse()` where `src/main.cpp` writes `kBeltReversePin`, and update `test_belt_pins` to match.
+14. Check the current limit with a strap round the pulley, tied to a spring scale fixed to the bench. Nobody holds the strap. Run for 2 s at most, and tighten between runs. Pass: the torque (scale force times pulley radius) stays below 20 Nm and the belt stalls.
+15. Take the actuators off the ladder and run both together for one full stroke each way. Pass: they move the same way, their end switches stop them, and with the `DIR` wire unplugged both Y and A raise. Write down the difference between them and the running and stall currents.
+16. Fit them to the ladder. Run a full stroke, stopping five times on the way. Pass: the two sides differ by less than 5 mm, and the 12 V supply stays between 11 and 14.5 V.
+17. Tap A ten times for 0.3 s and measure the movement at the buckets. Then dig in a sand box: belt on, tap down, five belt turns, raise. Weigh the sand. Pass: no stall, and at least 0.9 kg with 7 buckets.
+18. Force one jam by overfeeding. Pass: the belt stalls, and letting go, reversing and digging again all work.
+19. Repeat step 17 at 5 belt turns a minute. Pass: the sand still lands in the bed. If it does, make this the dig speed.

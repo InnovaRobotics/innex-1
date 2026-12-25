@@ -4,7 +4,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
-| Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel outputs only), `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and the mechanism outputs planned |
+| Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel, belt and lift outputs), `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and the gate and vibration outputs planned |
 | Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch still open |
 | Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
@@ -98,7 +98,7 @@ flowchart LR
 `command_mux` is a single ~80-line node on the Jetson with one boolean mode, `autonomy_mode`, which starts `false` (teleop). It enforces [Safety rule 4](../REVIEW.md#safety) so every velocity topic has one publisher and only one source reaches `/cmd_vel` at any instant:
 
 - When `autonomy_mode` is `false`, `command_mux` forwards `/cmd_vel/teleop` to `/cmd_vel` and `/mechanism_cmd/teleop` to `/mechanism_cmd`, and ignores `/cmd_vel/nav`, `/cmd_vel/excavate`, and `/mechanism_cmd/auto`.
-- When `autonomy_mode` is `true`, `command_mux` ignores both `teleop` topics to enforce [Hands-free rules](rules.md#hands-free-rules), forwards `/mechanism_cmd/auto` to `/mechanism_cmd`, and selects one autonomous drive source for `/cmd_vel`: `/cmd_vel/excavate` while an `/excavate` Action is actively streaming creep commands (within a 500 ms activity window) and `/cmd_vel/nav` otherwise.
+- When `autonomy_mode` is `true`, `command_mux` ignores both `teleop` topics to enforce [Hands-free rules](rules.md#hands-free-rules), forwards `/mechanism_cmd/auto` to `/mechanism_cmd`, and selects one autonomous drive source for `/cmd_vel`: `/cmd_vel/excavate` while an `/excavate` Action is actively streaming drive commands (within a 500 ms activity window) and `/cmd_vel/nav` otherwise.
 - On every transition of `autonomy_mode` or active drive source, `command_mux` immediately publishes a zero `TwistStamped` on `/cmd_vel` and a zero `MechanismCommand` on `/mechanism_cmd`.
 - Without `command_mux`, `innex_teleop` publishes directly to `/cmd_vel` and `/mechanism_cmd`. `command_mux` goes in between when a second producer is added.
 
@@ -110,7 +110,7 @@ flowchart LR
 |---|---|---|---|---|---|
 | `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; one for every `/joy` message, zero while LB is up |
 | `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
-| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; low-speed forward dig creep only, keeping Chunk 1 testable without Nav2 |
+| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; slow moves during `/excavate`, never with the ladder in the sand, keeping Chunk 1 testable without Nav2 |
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero. While the belt is commanded, `innex_drive_bridge` sends no turn and at most 0.05 m/s, until the belt is off and the sticks are centred |
 | `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | One for every `/joy` message, zero while LB is up |
 | `/mechanism_cmd/auto` | `innex_interfaces/msg/MechanismCommand` | `mechanism_actions` | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while an Action runs |
@@ -199,7 +199,7 @@ float32 elapsed_s
 Action invariants:
 
 - One node (`mechanism_actions`) serves both `/excavate` and `/dump`, watches `/autonomy_mode`, and aborts cleanly if `autonomy_mode` flips to `false` or `estop_latched` becomes `true`.
-- `/excavate` starts the chain before it lowers the ladder, and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
+- `/excavate` starts the chain before it lowers the ladder in place, without driving, and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
 - `/dump` follows the five-step sequence (open door, raise bed, hold, lower bed, close door) with per-stage timeouts.
 - Both Actions accept cancellation immediately (`CancelResponse.ACCEPT`) and zero all mechanism outputs within one 20 Hz tick.
 
@@ -241,7 +241,7 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 | 28 | 2 | Reserved | `0` |
 | 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
 
-The firmware drives only the wheels. It receives and range-checks the mechanism targets and applies every stop rule to them, but no mechanism output is connected. A field with no source reads as not known: `belt_pulses` and `battery_mv` are `0`, `gate_state` is unknown, and status flags 4 to 7 are clear.
+The firmware drives the wheels, the digging belt and the ladder lift. It range-checks the gate and vibration targets and applies every stop rule to them, but drives no output for them. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). A field with no source reads as not known: `battery_mv` is `0`, `gate_state` is unknown, and status flags 6 and 7 are clear.
 
 Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops or limits the rover. No ROS topic carries the totals.
 
@@ -280,7 +280,7 @@ Mechanical and Electrical sign-offs in the following table lock the physical bou
 |---|---|---|---|
 | Wheel quadrature encoders | Drive / Teensy | Front and rear wheel on each side, powered from `3.3 V`, counted on interrupts by PJRC's `Encoder` library | Confirm `1440` counts per wheel turn and the sign of each side on the bench (`INX-242`) |
 | Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1650` (`1.65 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
-| Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Confirm motor controllers, stall sensing, and fail-safe limit-switch wiring (NO or NC, pull-ups) for bucket ladder BLDC, ladder lift, dump bed, and dump door |
+| Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Run the [belt and lift check](../firmware/teensy_drive/README.md#belt-and-lift-check), and confirm the dump bed and door drivers and fail-safe limit-switch wiring (NO or NC, pull-ups) |
 | E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |
 | Sensor mounts and beacon | Mechanical / Localisation | Fixed front-left corner Ouster (`0.66 m` base), OAK-D Pro at `0.70 m` pitched `15 deg` | Confirm assembled `base_link` extrinsics and calibration tolerances, physical beacon mount coordinates, and AprilTag edge size (`INX-153`, `INX-159`) |
 | Arena network and Wi-Fi transport | Comms / Jetson | Router `192.168.8.1`, Jetson Wi-Fi `.10` / Ethernet `.11`, laptop Ethernet `.20`. Wi-Fi transport fixed at `rmw_fastrtps_cpp` with static unicast discovery via `scripts/env.sh` (`INX-226`). | Confirm the Ouster static Ethernet subnet |
@@ -457,7 +457,7 @@ flowchart TD
 |---|---|---|---|---|---|
 | `/navigate_to_pose` (Action) | `nav2_msgs/action/NavigateToPose` | `mission_executive` | Nav2 `bt_navigator` | Standard Action QoS | Beacon-anchored poses in `map` frame |
 | `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1 | `enable_stamped_cmd_vel: true` across Nav2; sole publisher on this topic |
-| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1 | Sole publisher for low-speed digging creep; arbitrated by `command_mux` |
+| `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1 | Sole publisher for the slow moves of `/excavate`; arbitrated by `command_mux` |
 | `/excavate` and `/dump` (Actions) | `innex_interfaces/action/Excavate`, `Dump` | `mission_executive` / laptop launcher | `mechanism_actions` | Standard Action QoS | Shared directly with Chunk 1 |
 | `/mission/start` (Service) | `std_srvs/srv/Trigger` | Laptop launcher GUI (`Start Full Autonomy`) | `mission_executive` | Default service QoS | Starts the cycle once `/autonomy_mode` is `true` |
 | `/mission/stage` | `std_msgs/msg/String` | `mission_executive` | Foxglove (read-only) | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Active stage and transition or failure reason |

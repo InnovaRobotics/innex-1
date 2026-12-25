@@ -47,4 +47,4 @@ If you are setting up a workstation for the first time, follow [ONBOARDING.md](O
 | [`src/innex_localisation`](src/innex_localisation/README.md) | Pod 2 package for Chunk 2 (LiDAR odometry, `apriltag_ros` per-camera launch/config, arena position, `localisation.launch.xml`) |
 | [`src/innex_perception`](src/innex_perception/README.md) | Pod 3 package for Chunk 3 (`hazard_detector` for boulders, craters and walls) |
 | [`src/innex_navigation`](src/innex_navigation/README.md) | Pod 4 package for Chunk 4 (Nav2 configuration and `mission_executive`) |
-| [`firmware/teensy_drive`](firmware/teensy_drive/README.md) | Teensy 4.1 serial receiver, sequence checker and `250 ms` hardware watchdog |
+| [`firmware/teensy_drive`](firmware/teensy_drive/README.md) | Teensy 4.1 firmware that drives the wheels, digging belt and ladder lift, with a `250 ms` timeout and a hardware watchdog |
