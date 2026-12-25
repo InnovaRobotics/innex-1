@@ -53,7 +53,7 @@ A 3D bounding filter in `base_link` that strips sensor returns hitting the rover
 ## DDS
 <!-- subtitle: Data Distribution Service -->
 
-The networking layer ROS 2 uses so nodes can find each other and pass messages. Automatic discovery relies on broadcast packets that often fail over Wi-Fi, so INNEX-1 lists peer IP addresses explicitly in `scripts/env.sh`. See [Comms](system/comms.md) and [ROS 2 discovery concepts](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Discovery.html).
+The networking layer ROS 2 uses so nodes can find each other and pass messages. Nodes normally find each other by sending one message to every device on the network (**multicast**), and that often fails over Wi-Fi. So the laptop and the Jetson each get the other's IP address from `config/network.env` when you load `scripts/env.sh`. See [Comms](system/comms.md) and [ROS 2 discovery concepts](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Discovery.html).
 
 ## Decision margin
 <!-- subtitle: AprilTag detection confidence -->

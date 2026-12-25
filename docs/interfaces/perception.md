@@ -31,7 +31,7 @@ Each clearing topic stays in its own sensor frame so a costmap layer can raytrac
 | `/oak_rear/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | `BEST_EFFORT`, depth 5 | Rear camera intrinsics (`fx`, `fy`, `cx`, `cy`) |
 
 - `hazard_detector` ignores orientation quaternions and magnetometers on `/ouster/imu`. It uses only `angular_velocity` and `linear_acceleration`.
-- Set `enable_depth:=false` in YAML to run from LiDAR only.
+- To run from the LiDAR only, set `enable_depth: false` in `hazard_detector.yaml`.
 - One Ouster scan is about 3 MB. Load `scripts/env.sh` before starting its publisher, or Fast DDS drops scans without an error.
 
 ## Key `hazard_detector` settings

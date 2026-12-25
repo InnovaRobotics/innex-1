@@ -81,7 +81,9 @@ Every distance or velocity needs a starting point and directions to make sense. 
 | --- | --- |
 | Target rover mass | `58.5 kg` |
 | Rear tyres to front of bucket ladder | `1.37 m` |
-| Chassis length plus ladder overhang | `1.060 m + 0.150 m` |
+| Chassis length | `1.060 m` |
+| Ladder in front of the chassis | `0.150 m` |
+| Rear tyres behind the chassis | `0.161 m` |
 | Outer width across tyres | `0.80 m` |
 | Wheel centre-to-centre width (track) | `0.675 m` |
 | Stowed inspection box | `150 × 75 × 75 cm` |
