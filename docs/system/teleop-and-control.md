@@ -2,7 +2,7 @@
 
 Every command that turns a wheel, lowers the bucket ladder or tips the dump bed passes through this subsystem. Teleop and rover control translate velocity and mechanism commands from either the operator's gamepad or the autonomy stack into physical motor signals, count wheel encoder pulses for [Localisation](localisation.md), and bring the rover to a stop whenever any link, computer or cable fails.
 
-[`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
+[`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop and says on `/teleop/status` whether it is sending movement, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
 
 **Status:** `innex_teleop`, `innex_drive_bridge` (`DR` v1 drive-only), and `teensy_drive` are built in `src/` and `firmware/`; `command_mux`, `mechanism_actions`, and `DR` v2 (adding mechanism commands and telemetry) are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
 
@@ -30,7 +30,7 @@ Reading from left to right: `44 52` (ASCII `DR`) and version `01` mark the frame
 
 No single computer can detect its own freeze. If Linux hangs on the Jetson, a software timer inside the Jetson stops alongside it; if Wi-Fi drops in the arena, releasing a button on the laptop never reaches the rover. INNEX-1 therefore enforces stopping across three independent layers, where each layer catches failures in everything upstream of it:
 
-1. Enable button on the laptop (`innex_teleop`): the gamepad node publishes `/cmd_vel` only while the operator holds LB/L1. Releasing the button sends one zero command and stops publishing, halting normal driving without waiting for a timeout.
+1. Enable button on the laptop (`innex_teleop`): holding LB/L1 is the only thing that lets the rover move. One node publishes `/cmd_vel` and `/mechanism_cmd` with every gamepad message, and both are zero while LB is up. It counts LB only after it has seen the sticks, triggers and buttons at rest, so a stick that is already pushed moves nothing. The [`innex_teleop` README](../../src/innex_teleop/README.md#controls) lists every control.
 2. Drive bridge on the Jetson (`innex_drive_bridge`, 500 ms watchdog): if no `/cmd_vel` arrives within 500 ms on the Jetson's monotonic clock, the bridge sends `(0, 0)` frames at 50 Hz. This catches a disconnected laptop, a dropped Wi-Fi link or a crashed teleop node. After a timeout, a serial fault, a backwards timestamp or a bridge restart, it waits for a centred stick before it moves the wheels again.
 3. Firmware on the Teensy 4.1 (`teensy_drive`, 250 ms watchdog): if 250 ms pass on `millis()` (the Teensy's monotonic millisecond counter) without a valid, advancing serial frame, `DriveCore` sets both targets to zero and disarms. Each Sabertooth 2x32 also enforces its own hardware serial timeout (`200 ms`, stored on each board with DEScribe) on the UART line from the Teensy. The Teensy sends packets every 20 ms, zeros included, so silence always means a fault. Together, this layer catches a frozen Jetson, a crashed bridge, a loose USB cable or corrupted serial data.
 

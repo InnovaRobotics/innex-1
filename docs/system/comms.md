@@ -37,7 +37,7 @@ The risk is other 2.4 GHz equipment in the hall, such as phones and Bluetooth. T
 
 The laptop can show live video even when the Jetson can't see the gamepad node. The two use the same Wi-Fi link but connect in different ways.
 
-Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections, transforms, `/drive/status`, `/mechanism_state`, `/link/kbps` and `/link/average_kbps`. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
+Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections, transforms, `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps` and `/link/average_kbps`. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
 
 For gamepad commands, the laptop and Jetson first need to find each other's ROS 2 nodes. By default, Fast DDS sends a discovery packet to a group of devices on the subnet. If the router drops this **multicast** traffic, the nodes can miss each other.
 

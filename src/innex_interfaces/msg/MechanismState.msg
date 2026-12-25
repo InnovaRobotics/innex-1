@@ -1,12 +1,16 @@
+uint8 GATE_UNKNOWN=0
+uint8 GATE_CLOSED=1
+uint8 GATE_PART_OPEN=2
+uint8 GATE_OPEN=3
+
 std_msgs/Header header
-bool teensy_armed
+bool armed
 bool motor_power_ok
 bool estop_latched
-bool ladder_at_up
-bool ladder_at_down
 bool chain_stalled
-bool bed_at_down
-bool bed_at_up
-bool door_at_closed
-bool door_at_open
-float32 ladder_position   # 0.0 stowed to 1.0 lowered; NaN if limit switches only
+bool chain_alarm
+bool vibration_on
+bool ladder_at_up
+uint8 gate_state        # one of the GATE_ values
+uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
+uint16 battery_mv       # 0 if not measured

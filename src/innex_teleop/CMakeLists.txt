@@ -6,6 +6,10 @@ find_package(ament_cmake REQUIRED)
 install(DIRECTORY config launch
   DESTINATION share/${PROJECT_NAME}
 )
+install(PROGRAMS scripts/teleop.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME teleop
+)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)

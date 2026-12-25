@@ -20,7 +20,7 @@ setup(
     zip_safe=True,
     maintainer='sohafz8',
     maintainer_email='149010044+sohafz8@users.noreply.github.com',
-    description='ROS 2 bucket ladder controller with gamepad input and a fake actuator.',
+    description='ROS 2 bucket ladder controller and a fake actuator.',
     license='Apache-2.0',
     extras_require={
         'test': [
@@ -29,7 +29,6 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'ladder_joy = innex_ladder.ladder_joy:main',
             'fake_ladder = innex_ladder.fake_ladder:main',
             'ladder_controller = innex_ladder.ladder_controller:main',
         ],

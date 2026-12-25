@@ -80,10 +80,9 @@ This boundary connects teleop and autonomy to the physical rover (`innex_drive_b
 
 ```mermaid
 flowchart LR
-    teleop["innex_teleop"] -->|"/cmd_vel/teleop"| mux["command_mux<br/>(autonomy_mode: false/true)"]
+    teleop["innex_teleop"] -->|"/cmd_vel/teleop, /mechanism_cmd/teleop"| mux["command_mux<br/>(autonomy_mode: false/true)"]
     nav_vel["Nav2 velocity_smoother"] -->|"/cmd_vel/nav"| mux
     exc_vel["mechanism_actions (/excavate)"] -->|"/cmd_vel/excavate"| mux
-    teleop_m["Manual mechanism teleop"] -->|"/mechanism_cmd/teleop"| mux
     actions["mechanism_actions<br/>(/excavate, /dump)"] -->|"/mechanism_cmd/auto"| mux
     launcher["Laptop launcher"] -->|"/autonomy_mode (SetBool)"| mux
 
@@ -101,7 +100,7 @@ flowchart LR
 - When `autonomy_mode` is `false`, `command_mux` forwards `/cmd_vel/teleop` to `/cmd_vel` and `/mechanism_cmd/teleop` to `/mechanism_cmd`, and ignores `/cmd_vel/nav`, `/cmd_vel/excavate`, and `/mechanism_cmd/auto`.
 - When `autonomy_mode` is `true`, `command_mux` ignores both `teleop` topics to enforce [Hands-free rules](rules.md#hands-free-rules), forwards `/mechanism_cmd/auto` to `/mechanism_cmd`, and selects one autonomous drive source for `/cmd_vel`: `/cmd_vel/excavate` while an `/excavate` Action is actively streaming creep commands (within a 500 ms activity window) and `/cmd_vel/nav` otherwise.
 - On every transition of `autonomy_mode` or active drive source, `command_mux` immediately publishes a zero `TwistStamped` on `/cmd_vel` and a zero `MechanismCommand` on `/mechanism_cmd`.
-- During pure teleop development (before any autonomy node publishes), `innex_teleop` can continue publishing directly to `/cmd_vel`; `command_mux` slots in once a second drive producer is added.
+- Without `command_mux`, `innex_teleop` publishes directly to `/cmd_vel` and `/mechanism_cmd`. `command_mux` goes in between when a second producer is added.
 
 `command_mux` is the sole publisher on `/cmd_vel` and `/mechanism_cmd` whenever autonomy is enabled (`ros2 topic info /cmd_vel -v`, `/cmd_vel/nav`, and `/cmd_vel/excavate` each report one publisher).
 
@@ -109,17 +108,18 @@ flowchart LR
 
 | Interface | ROS type | Producer | Consumer | QoS | Notes |
 |---|---|---|---|---|---|
-| `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `RELIABLE`, depth 10; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; silent when LB is released |
+| `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; one for every `/joy` message, zero while LB is up |
 | `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
 | `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; low-speed forward dig creep only, keeping Chunk 1 testable without Nav2 |
-| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero |
-| `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | Manual mechanism teleop | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while enable button is held |
+| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero |
+| `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | One for every `/joy` message, zero while LB is up |
 | `/mechanism_cmd/auto` | `innex_interfaces/msg/MechanismCommand` | `mechanism_actions` | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while an Action runs |
-| `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits |
+| `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits |
+| `/teleop/status` | `std_msgs/msg/String` | `innex_teleop` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz. One sentence: `Gamepad missing`, `Hold LB to move`, `Let go of the sticks and buttons` or `Live` |
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Limit switches, `teensy_armed`, `estop_latched`, optional ladder position and chain stall flag |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
 
@@ -131,26 +131,31 @@ Keep `innex_interfaces` to four small files for Chunk 1:
 # MechanismCommand.msg
 # Signed normalised commands in [-1.0, 1.0]; 0.0 stops the actuator.
 std_msgs/Header header
-float32 ladder_lift     # negative lowers, positive raises
-float32 ladder_chain    # positive digs, 0.0 stops
-float32 dump_bed        # positive raises, negative lowers
-float32 dump_door       # positive opens, negative closes
+float32 ladder_lift     # positive raises, negative lowers
+float32 ladder_chain    # positive digs, negative clears a jam
+float32 gate            # positive opens, negative closes
+bool vibration
+bool rearm              # a fresh press of Start: clears the stop that follows an E-stop
 ```
 
 ```text
 # MechanismState.msg
+uint8 GATE_UNKNOWN=0
+uint8 GATE_CLOSED=1
+uint8 GATE_PART_OPEN=2
+uint8 GATE_OPEN=3
+
 std_msgs/Header header
-bool teensy_armed
+bool armed
 bool motor_power_ok
 bool estop_latched
-bool ladder_at_up
-bool ladder_at_down
 bool chain_stalled
-bool bed_at_down
-bool bed_at_up
-bool door_at_closed
-bool door_at_open
-float32 ladder_position   # 0.0 stowed to 1.0 lowered; NaN if limit switches only
+bool chain_alarm
+bool vibration_on
+bool ladder_at_up
+uint8 gate_state        # one of the GATE_ values
+uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
+uint16 battery_mv       # 0 if not measured
 ```
 
 ```text
@@ -194,7 +199,7 @@ float32 elapsed_s
 Action invariants:
 
 - One node (`mechanism_actions`) serves both `/excavate` and `/dump`, watches `/autonomy_mode`, and aborts cleanly if `autonomy_mode` flips to `false` or `estop_latched` becomes `true`.
-- `/excavate` runs the chain only when `ladder_at_down` is true and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
+- `/excavate` starts the chain before it lowers the ladder, and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
 - `/dump` follows the five-step sequence (open door, raise bed, hold, lower bed, close door) with per-stage timeouts.
 - Both Actions accept cancellation immediately (`CancelResponse.ACCEPT`) and zero all mechanism outputs within one 20 Hz tick.
 
@@ -306,7 +311,7 @@ The covariance of `/odometry/global` holds the spread of the last 30 sightings p
 
 ### Foxglove monitoring (within 4,000 kbps)
 
-- Whitelist `/drive/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
+- Whitelist `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
 
 ### Required sim and driver updates
@@ -474,5 +479,5 @@ Each pod package launches independently behind a plain boolean argument in `inne
 Across all four chunks, the entire teleop and autonomy stack requires:
 
 - Four small custom files in `innex_interfaces`: `MechanismCommand.msg`, `MechanismState.msg`, `Excavate.action`, `Dump.action`.
-- Six small custom ROS 2 nodes alongside `innex_drive_bridge` and `innex_video`: `command_mux`, `mechanism_actions`, `lidar_odometry_node`, `arena_pose_node`, `hazard_detector`, `mission_executive` (plus the four-button laptop launcher and `sim_mechanism_bridge` in Gazebo).
-- Standard Ubuntu 24.04 ROS 2 Jazzy packages for everything else (`ouster_ros`, `apriltag_ros`, `navigation2`, `nav2_simple_commander`, `foxglove_bridge`, `teleop_twist_joy`, wrapped by `innex_teleop`), plus the `small_gicp` Python package from PyPI.
+- Seven small custom ROS 2 nodes alongside `innex_drive_bridge` and `innex_video`: `teleop`, `command_mux`, `mechanism_actions`, `lidar_odometry_node`, `arena_pose_node`, `hazard_detector`, `mission_executive` (plus the four-button laptop launcher and `sim_mechanism_bridge` in Gazebo).
+- Standard Ubuntu 24.04 ROS 2 Jazzy packages for everything else (`ouster_ros`, `apriltag_ros`, `navigation2`, `nav2_simple_commander`, `foxglove_bridge`, `joy`), plus the `small_gicp` Python package from PyPI.

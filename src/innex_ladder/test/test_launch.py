@@ -18,8 +18,6 @@ def test_fake_ladder_launch_starts_controller_and_actuator():
     root = ET.parse(launch_file).getroot()
     executables = {node.attrib['exec'] for node in root.findall('node')}
     assert executables == {
-        'game_controller_node',
         'ladder_controller',
         'fake_ladder',
-        'ladder_joy',
     }
