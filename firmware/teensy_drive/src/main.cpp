@@ -77,7 +77,8 @@ void setup() {
     pinMode(kMotorPowerPin, INPUT_PULLDOWN);  // a broken wire reads as no power
     Serial1.begin(115200);                    // pin 1, to S1 on all three Sabertooths
     for (uint8_t pin : {kBeltEnablePin, kBeltReversePin, kLiftLowerPin}) {
-        digitalWrite(pin, LOW);  // off before it is an output
+        // Off before it is an output. digitalWrite() sets only the pull resistor of an input.
+        digitalWriteFast(pin, LOW);
         pinMode(pin, OUTPUT);
     }
     analogWriteFrequency(kBeltSpeedPin, 1000);   // the BLD-510S takes 1 to 2 kHz

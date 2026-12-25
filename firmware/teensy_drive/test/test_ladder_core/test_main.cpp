@@ -1,4 +1,5 @@
 // The belt and lift rules, ticked every 20 ms as main.cpp does.
+#include <initializer_list>
 #include <LadderCore.h>
 #include <unity.h>
 
@@ -75,16 +76,22 @@ void test_zero_command_turns_the_belt_off_at_once() {
 }
 
 void test_jam_stalls_the_belt_with_no_retry() {
-    BeltRig r;
-    r.run(3000, 1000);
-    r.per_tick = 0;
-    r.run(1020, 1000);
-    TEST_ASSERT_TRUE(r.belt.stalled());
-    assertOff(r.belt);
-    r.per_tick = kHealthy;  // the jam clears itself
-    r.run(5000, 1000);
-    TEST_ASSERT_TRUE(r.belt.stalled());
-    assertOff(r.belt);
+    for (int16_t command : {1000, -1000}) {
+        BeltRig r;
+        r.per_tick = 0;
+        r.run(400, command);  // reverse waits for a belt at rest
+        r.per_tick = kHealthy;
+        r.run(3000, command);
+        TEST_ASSERT_TRUE(r.belt.enabled());
+        r.per_tick = 0;
+        r.run(1020, command);
+        TEST_ASSERT_TRUE(r.belt.stalled());
+        assertOff(r.belt);
+        r.per_tick = kHealthy;  // the jam clears itself
+        r.run(5000, command);
+        TEST_ASSERT_TRUE(r.belt.stalled());
+        assertOff(r.belt);
+    }
 }
 
 void test_jam_at_the_start_stalls_after_the_grace_time() {
