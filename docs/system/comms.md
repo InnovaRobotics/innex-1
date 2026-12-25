@@ -22,9 +22,20 @@ Always measure average link throughput across a full 20-minute rehearsal instead
 
 When the link slows below the video rate, unsent pictures pile up on the Jetson and the operator steers by an old view. Two queues hold them: one in `foxglove_bridge` and one in Linux. We limit both. The bridge keeps 8 messages, and [a Jetson setting](../jetson.md#keep-the-video-live) limits the Linux queue to 64 KB. With two simulated cameras on a link cut to 1,000 kbps for 8 seconds, these limits cut the worst lag from between 5 and 7 seconds to between 1.3 and 2 seconds. In exchange, the picture breaks up until the next keyframe, up to a second later.
 
+## Which band we use
+
+We run on 2.4 GHz channel 1. 5 GHz is the backup, and the band for the pits.
+
+- The rules make every pit use 5 GHz, and allow 2.4 GHz tests there only with permission, on channel 11. So the pits' traffic stays away from channel 1.
+- Our video and commands need about 2,400 kbps, and the rules cap the average at 4,000 kbps. A 20 MHz channel on 2.4 GHz carries that, so the higher speed of 5 GHz gains us nothing.
+- The rules rule out a rematch for interference on 5 GHz. They do not promise one on 2.4 GHz.
+- The judges check us on channel 1, so we run on the link they saw working.
+
+The risk is other 2.4 GHz equipment in the hall, such as phones and Bluetooth. The draft rules do not yet cover Wi-Fi in the arena, so check the final version. If the 2.4 GHz link fails, turn 2.4 GHz off on the router page, and the Jetson moves to 5 GHz. See [Set the band for a run](../jetson.md#set-the-band-for-a-run).
+
 ## Wireless discovery
 
-The laptop can show live video even when the Jetson can't see the gamepad node. The two use the same 5 GHz Wi-Fi link but connect in different ways.
+The laptop can show live video even when the Jetson can't see the gamepad node. The two use the same Wi-Fi link but connect in different ways.
 
 Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections, transforms, `/drive/status`, `/mechanism_state`, `/link/kbps` and `/link/average_kbps`. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
 

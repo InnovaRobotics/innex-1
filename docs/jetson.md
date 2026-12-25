@@ -64,7 +64,7 @@ Use the first route that works. The first two routes need no internet and no acc
 
 - Do not make scripts or launch files depend on Tailscale. The competition has no internet, so Tailscale is offline there.
 - The rover router has no internet. When the Jetson is on the router's Wi-Fi, Tailscale shows it as offline. This is normal. Use `innex-1-usb` or `innex-1-lan`.
-- The Jetson connects to the saved Wi-Fi network with the highest priority that is in range. `rover-5`, the rover router's 5 GHz profile, has priority 10. Other saved networks have priority 0, as fallbacks. `rover-24`, for 2.4 GHz, does not connect by itself.
+- The Jetson connects to the saved Wi-Fi network with the highest priority that is in range. `rover-24`, the rover router's 2.4 GHz profile, has priority 20. `rover-5`, for 5 GHz, has priority 10. Other saved networks have priority 0, as fallbacks. A Jetson that is already connected stays where it is.
 - To add a network, run `sudo nmtui` on the Jetson.
 - Wi-Fi power saving is off.
 - The `wifi-reconnect.timer` service checks the Wi-Fi every minute. If the Wi-Fi has disconnected, the service connects to a saved network.
@@ -117,7 +117,7 @@ If the Jetson is on the router's Ethernet port and on its Wi-Fi at the same time
 
 In the GL-A1300 admin page, reserve `192.168.8.20` for the MAC address of the laptop's Ethernet adaptor. Renew the laptop's DHCP lease. Check the address with `ip -4 addr`. Use the same adaptor at inspection.
 
-The Jetson has one profile for each band of the rover router, both with the address `192.168.8.10`. `rover-5` connects by itself. `rover-24` connects only when you ask, and only on channel 1, for the comm check.
+The Jetson has one profile for each band of the rover router, both with the address `192.168.8.10`. `rover-24` is for runs, and uses channel 1 only. `rover-5` is for the pits, and is the backup during a run. See [Which band we use](system/comms.md#which-band-we-use).
 
 Set up the profiles once, over USB SSH. Run `nmcli connection show`, and replace `PROFILE` with the saved rover connection name. [NetworkManager's band setting](https://networkmanager.dev/docs/api/1.46.0/settings-802-11-wireless.html) locks each profile to one band if the driver supports it. The [clone](https://networkmanager.dev/docs/api/1.46.0/nmcli.html) keeps the saved Wi-Fi password. Reconnecting interrupts Wi-Fi.
 
@@ -126,7 +126,7 @@ sudo nmcli connection modify "PROFILE" connection.id rover-5 802-11-wireless.ban
   connection.autoconnect-priority 10 ipv4.method manual ipv4.addresses 192.168.8.10/24
 sudo nmcli connection clone rover-5 rover-24
 sudo nmcli connection modify rover-24 802-11-wireless.band bg 802-11-wireless.channel 1 \
-  connection.autoconnect no
+  connection.autoconnect-priority 20
 sudo nmcli connection up rover-5
 ```
 
@@ -266,7 +266,7 @@ When the slot starts:
     ```
     Only when it passes, turn off 2.4 GHz on the router page and click **Apply**. Show the page to the judges.
 14. Hold LB with both sticks centred. Move each stick briefly, then let go of LB. If the rover does not respond, stop both start scripts with Ctrl-C and start them again.
-15. Start the reconnect timer on the Jetson again. Leave 2.4 GHz off.
+15. Start the reconnect timer on the Jetson again. Leave 2.4 GHz off until your run.
     ```bash
     ssh -t innex-1-lan 'sudo systemctl start wifi-reconnect.timer'
     ```
@@ -274,6 +274,24 @@ When the slot starts:
 If the Jetson does not reach 5 GHz, plug in USB and run `sudo nmcli connection up rover-5`.
 
 The check compares the deployed commit with local `HEAD` unless you give a reference. It is read-only. It does not transfer or build, step the clock or write to `~/innex-deploy.log`, and it fails if the clocks differ by more than 1 second. `--band 5` is the default, and `--band 2.4` accepts only channel 1. If Foxglove Bridge runs, the check also confirms that port `8765` is listening.
+
+### Set the band for a run
+
+We run on 2.4 GHz channel 1. Do this at the arena, during set-up, before you start the rover's programs. Keep 2.4 GHz off in the pits.
+
+1. On the router page, turn on 2.4 GHz. Check that it uses channel 1 and 20 MHz, then click **Apply**. Leave 5 GHz on.
+2. Move the Jetson to 2.4 GHz:
+   ```bash
+   ssh -t innex-1-lan 'sudo systemd-run --on-active=2 --timer-property=AccuracySec=100ms nmcli connection up rover-24'
+   ```
+3. Wait ten seconds, then run the check:
+   ```bash
+   INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check --band 2.4
+   ```
+
+If 2.4 GHz fails during a run, turn it off on the router page. The rover stops, and the Jetson moves to 5 GHz by itself. This took about 20 seconds in a simulation of both bands on Ubuntu 24.04. When the video returns, centre the sticks and hold LB again. The Jetson then stays on 5 GHz.
+
+After the run, turn 2.4 GHz off before you return to the pits.
 
 ## Shut down
 
