@@ -154,7 +154,7 @@ Except in `local` mode, `start_operator.sh` also stops the laptop from going to 
 
 The `innex-rover` service runs `./scripts/start_rover.sh` when the Jetson boots, and runs it again whenever it stops. If the Jetson reboots during a run, the programs come back without an SSH session.
 
-Nothing moves by itself. After the programs start, the operator must let go of the sticks and hold LB again. After a power cut or an E-stop, the operator must also press Start.
+Nothing moves by itself. After the programs start, nothing moves until the operator lets go of every stick, trigger and button. After a power cut or an E-stop, the operator must also press Start.
 
 Two files set this up:
 
@@ -347,16 +347,16 @@ After the run, turn 2.4 GHz off before you return to the pits.
 Put one person at the E-stop and do the checks in [Before you command a motor](safety.md#before-you-command-a-motor). Then, from the laptop:
 
 1. Check that the last [comm check command](#set-the-band-for-a-run) passed with the assigned network name.
-2. Restart the rover's programs, so that the average data rate starts from zero:
+2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it cannot tell that commands are late.
+3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, load `config/foxglove_operator.json` with **Import from file...** in the layout menu.
+4. Restart the rover's programs. The average data rate then starts from zero with the video already open:
    ```bash
    ssh -t innex-1-lan 'sudo systemctl restart innex-rover'
    ```
-3. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it cannot tell that commands are late.
-4. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, load `config/foxglove_operator.json` with **Import from file...** in the layout menu.
-5. The `drive_bridge` line, under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
-6. Press Start with LB up and everything let go. The line changes to `Ready`.
-7. Wave a hand in front of each camera. Both pictures move.
-8. The average data rate, in the bottom right panel, is under 3,000 kbps. The limit is 4,000.
+5. Wait for the pictures to return. The `drive_bridge` line, under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
+6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures move. Then everyone leaves the test area.
+7. After 30 seconds of video, the average data rate, in the bottom right panel, is under 3,000 kbps. The limit is 4,000.
+8. Press Start with LB up and everything let go. The line changes to `Ready`.
 9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
 
 ## Shut down
