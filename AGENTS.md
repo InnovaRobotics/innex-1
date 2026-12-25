@@ -54,7 +54,8 @@ Read the matching document before you change a package, topic, frame or launch f
 ## Work with people
 
 - Split a large change into commits with one job each. Test each commit before you start the next one.
-- Start each report with the result. Use plain words and connected sentences. Say what you did not test.
+- Write in British English, in plain words and connected sentences.
+- Start each report with the result. Say what you did not test.
 - When you explain code, cover one file at a time and wait for questions.
 - Update the document that already covers a subject. Do not add a second one.
 - Show the person a draft before you publish anything in their name, unless they asked you to publish it.
