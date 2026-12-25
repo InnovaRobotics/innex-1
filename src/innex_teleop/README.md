@@ -81,6 +81,16 @@ The times are estimates until the [gate and vibration check](../../firmware/teen
 
 It describes the laptop only. `/drive/status` says why the rover is not moving.
 
+## When the gamepad rumbles
+
+The rover has gone quiet, so the Foxglove screen can be out of date. A green panel stays green when the Wi-Fi drops. Let go of LB and check the Wi-Fi.
+
+`teleop` listens to `/drive/status`, which the drive bridge sends five times a second. If you hold LB and nothing has arrived for 1 s, the gamepad rumbles and the terminal says `No word from the rover`. It stops about 1 s after the rover comes back or you let go of LB. It is a warning only, and changes no command.
+
+There is no warning before the first `/drive/status` message, so a simulation without the drive bridge does not rumble.
+
+The rumble has not been checked on the real Xbox gamepad. To check it, look for `rumble: Yes` in the `Opened game controller` line. Then hold LB with the sticks centred while a teammate stops the rover's programs.
+
 ## Speed limits
 
 Full stick is 0.25 m/s and 0.70 rad/s, until the wheel test on blocks (INX-142) says otherwise. Each one alone turns the wheels at about 1.6 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn, so the rover does 0.13 m/s and 0.36 rad/s.
@@ -95,6 +105,8 @@ The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less t
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | The velocity command in `base_link`. One for every `/joy` message, zero while LB is up. |
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | Ladder, belt, gate, vibration and re-arm. One for every `/joy` message. |
 | `/teleop/status` | `std_msgs/msg/String` | The status sentence. |
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | Input from the rover. Only its arrival time matters here. |
+| `/joy/set_feedback` | `sensor_msgs/msg/JoyFeedback` | The rumble. `game_controller_node` runs each message for 1 s. |
 
 `/cmd_vel` and `/mechanism_cmd` use best-effort QoS and a depth of 1, so a lost command is never sent again and an old one never arrives late.
 

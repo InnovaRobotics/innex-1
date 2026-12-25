@@ -359,6 +359,12 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 8. Press Start with LB up and everything let go. The line changes to `Ready`.
 9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
 
+### Warnings during a run
+
+| Warning | What the driver does |
+|---|---|
+| The gamepad rumbles | Let go of LB. Nothing has arrived from the rover for 1 s, so do not trust any panel. Check the Wi-Fi. When the pictures move again, centre the sticks and hold LB. |
+
 ## Shut down
 
 1. Run `ssh innex-1 sudo poweroff` (use `innex-1-lan` on the competition router or `innex-1-usb` over USB-C when Tailscale is offline).

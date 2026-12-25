@@ -5,6 +5,7 @@ import subprocess
 import time
 
 from ament_index_python.packages import get_package_prefix
+from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import TwistStamped
 from innex_interfaces.msg import MechanismCommand
 import pytest
@@ -12,7 +13,7 @@ import rclpy
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
-from sensor_msgs.msg import Joy
+from sensor_msgs.msg import Joy, JoyFeedback
 from std_msgs.msg import String
 
 START_TIMEOUT = 60
@@ -50,7 +51,8 @@ class Controller:
         self.executor = SingleThreadedExecutor(context=self.context)
         self.executor.add_node(self.node)
         self.publisher = self.node.create_publisher(Joy, '/joy', 10)
-        self.drives, self.mechanisms, self.statuses = [], [], []
+        self.rover = self.node.create_publisher(DiagnosticArray, '/drive/status', 10)
+        self.drives, self.mechanisms, self.statuses, self.rumbles = [], [], [], []
         # Best effort like the bridge on the Jetson (INX-140), but deep enough to count.
         qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.node.create_subscription(TwistStamped, '/cmd_vel', self.drives.append, qos)
@@ -59,6 +61,7 @@ class Controller:
         self.node.create_subscription(
             String, '/teleop/status',
             lambda message: self.statuses.append((time.monotonic(), message.data)), 10)
+        self.node.create_subscription(JoyFeedback, '/joy/set_feedback', self.rumbles.append, 10)
 
     def spin(self, duration):
         deadline = time.monotonic() + duration
@@ -69,6 +72,7 @@ class Controller:
         self.drives.clear()
         self.mechanisms.clear()
         self.statuses.clear()
+        self.rumbles.clear()
 
     def wait_for_teleop(self):
         deadline = time.monotonic() + START_TIMEOUT
@@ -267,6 +271,28 @@ def test_silent_gamepad(controller):
     assert is_zero(*controller.hold(pad(LB, drive=1.0)))
     controller.spin(0.8)
     assert not controller.hold(pad(START))[1].rearm
+
+
+def test_rumbles_while_lb_is_held_and_the_rover_is_quiet(controller):
+    controller.hold(pad())
+    controller.hold(pad(LB), duration=1.5)
+    assert not controller.rumbles  # the rover has not started
+
+    controller.rover.publish(DiagnosticArray())
+    controller.hold(pad(LB, drive=1.0), duration=0.7)
+    assert not controller.rumbles
+    drive, _ = controller.hold(pad(LB, drive=1.0), duration=1.2)
+    # The driver accepts only this type and id, and an intensity from 0 to 1.
+    rumble = controller.rumbles[-1]
+    assert (rumble.type, rumble.id, rumble.intensity) == (JoyFeedback.TYPE_RUMBLE, 0, 1.0)
+    assert drive.twist.linear.x == pytest.approx(0.25)  # the warning changes no command
+
+    controller.hold(pad())
+    controller.hold(pad(), duration=0.5)
+    assert not controller.rumbles
+    controller.rover.publish(DiagnosticArray())
+    controller.hold(pad(LB), duration=0.5)
+    assert not controller.rumbles
 
 
 @pytest.mark.parametrize('signal_number', [signal.SIGINT, signal.SIGTERM])
