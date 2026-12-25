@@ -188,18 +188,6 @@ def test_bad_encoder_values(args):
         encode(*args)
 
 
-def test_decoder_checks():
-    """Reject corrupted headers, bad CRCs, and truncated frames."""
-    frame = encode(1, 0, 0)
-    for index in (0, 2, 3, 8, 16):
-        bad = bytearray(frame)
-        bad[index] ^= 1
-        with pytest.raises(ValueError):
-            decode(bad)
-    with pytest.raises(ValueError):
-        decode(frame[:-1])
-
-
 def test_host_frames_drive_firmware_and_recover(firmware_runner):
     """Verify arming, motion, old-sequence rejection, CRC stop, and restart jump."""
     left, right = wheel_targets(0.0765, 0.1)

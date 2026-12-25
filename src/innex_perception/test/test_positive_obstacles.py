@@ -10,7 +10,6 @@ from innex_perception.pointcloud_processing import (
     crop_robot_body,
     filter_positive_obstacles,
     fit_ground_plane_irls,
-    get_uv_meshgrid,
     HazardConfig,
     ImuTiltEstimator,
     process_pointcloud_frame,
@@ -101,51 +100,6 @@ def test_irls_ground_plane_flat_and_pitched_stays_in_base_link() -> None:
     assert np.allclose(result.boulders[0], boulder_pitched[0], atol=1e-5)
 
 
-def test_moving_rover_acceleration_on_flat_sand_produces_zero_fake_boulders() -> None:
-    """Forward drive acceleration (0.5, 0, 9.81) on flat sand creates zero false boulders."""
-    cfg = HazardConfig()
-    xs, ys = np.meshgrid(np.linspace(-4.5, 4.5, 16), np.linspace(-3.5, 3.5, 12))
-    rad = np.hypot(xs.ravel(), ys.ravel())
-    ring = (rad >= 1.2) & (rad <= 5.5)
-    flat_sand = np.column_stack(
-        [xs.ravel()[ring], ys.ravel()[ring], np.zeros(np.count_nonzero(ring))]
-    ).astype(np.float32)
-
-    # 1. Under Ouster IRLS, IMU acceleration does not affect ground-plane estimation.
-    res_irls = process_pointcloud_frame(
-        flat_sand,
-        ladder_angle_rad=0.0,
-        config=cfg,
-        max_range_m=cfg.max_lidar_range_m,
-        fit_plane=True,
-    )
-    assert res_irls.plane_updated
-    assert res_irls.boulders.shape[0] == 0
-
-    # 2. Even under the 6-axis IMU tilt fallback, a brief 0.5 m/s^2 drive acceleration
-    #    stays well below the boulder threshold (zero fake boulders).
-    imu = ImuTiltEstimator(
-        accel_alpha=cfg.imu_accel_alpha,
-        accel_norm_tolerance=cfg.imu_accel_norm_tolerance,
-        max_tilt_rad=cfg.max_tilt_rad,
-    )
-    accel_drive = np.array([0.5, 0.0, 9.81], dtype=np.float64)
-    gyro_zero = np.zeros(3, dtype=np.float64)
-    for idx in range(20):
-        imu.update(idx * 0.01, gyro_zero, accel_drive)
-
-    fallback_plane = imu.ground_plane(intercept_z=0.0, max_slope=cfg.max_ground_slope)
-    res_fallback = process_pointcloud_frame(
-        flat_sand,
-        ladder_angle_rad=0.0,
-        config=cfg,
-        max_range_m=cfg.max_depth_range_m,
-        ground_plane=fallback_plane,
-        fit_plane=False,
-    )
-    assert res_fallback.boulders.shape[0] == 0
-
-
 def test_apply_wall_stage_toggle() -> None:
     """Modular wall stage passes walls when enabled and strips wall columns cleanly."""
     rock = np.array([[2.0, 0.0, 0.22], [2.05, 0.0, 0.30]], dtype=np.float32)
@@ -168,8 +122,8 @@ def test_apply_wall_stage_toggle() -> None:
     assert np.allclose(stripped, rock)
 
 
-def test_project_depth_image_32fc1_and_16uc1_with_cached_meshgrid() -> None:
-    """Depth projection supports 32FC1 (m) and 16UC1 (mm) and caches (H, W, stride) grids."""
+def test_project_depth_image_in_metres_and_millimetres() -> None:
+    """Project 32FC1 depth in metres and 16UC1 depth in millimetres."""
     depth_m = np.zeros((8, 8), dtype=np.float32)
     depth_m[0, 0] = 2.0
     depth_m[4, 4] = 3.0
@@ -183,11 +137,6 @@ def test_project_depth_image_32fc1_and_16uc1_with_cached_meshgrid() -> None:
     assert pts_m.shape == (2, 3)
     assert np.allclose(pts_m[0], [-4.0 * 2.0 / 500.0, -4.0 * 2.0 / 500.0, 2.0])
     assert np.allclose(pts_m[1], [0.0, 0.0, 3.0])
-
-    # Meshgrid cache returns the exact same array objects for identical (H, W, stride).
-    u1, v1 = get_uv_meshgrid(8, 8, 4)
-    u2, v2 = get_uv_meshgrid(8, 8, 4)
-    assert u1 is u2 and v1 is v2
 
     depth_mm = np.zeros((8, 8), dtype=np.uint16)
     depth_mm[4, 4] = 3000

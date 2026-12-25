@@ -67,6 +67,9 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --base-paths src
 
+      - name: Test the network, deploy and start scripts
+        run: python3 -m pytest tests/test_network_scripts.py
+
       - name: Test under Xvfb, because the sim sensors need a display
         env:
           INNEX_SIM_ARTIFACT_DIR: ${{ github.workspace }}/sim_diagnostics

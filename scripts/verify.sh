@@ -18,7 +18,7 @@ for arg in "$@"; do
 Usage: ./scripts/verify.sh [--sim] [--docs] [--skip-firmware]
 
 Default (fast loop):
-  1. Static repository rule linter (tests/test_repo_rules.py)
+  1. Repository rules and network script tests (tests/)
   2. Teensy native firmware tests (pio test -e native)
   3. ROS 2 build (colcon build --base-paths src)
   4. Fast ROS 2 unit, lint, launch, and MCAP replay tests (skips Gazebo)
@@ -56,14 +56,14 @@ find_pio() {
   return 1
 }
 
-echo "==> [1/4] Static repository rule linter"
+echo "==> [1/4] Repository rules and network scripts"
 if [ -f /opt/ros/jazzy/setup.bash ]; then
   # shellcheck disable=SC1091
   set +u
   source /opt/ros/jazzy/setup.bash
   set -u
 fi
-pytest -v tests/test_repo_rules.py
+pytest tests
 
 if [ "${SKIP_FIRMWARE}" -eq 0 ]; then
   echo "==> [2/4] Teensy DriveCore native tests"
