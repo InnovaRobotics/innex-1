@@ -52,7 +52,7 @@ The wheel speed cap (`LIMIT_MRAD_S = 1650`, or `1.65` rad/s, which is `0.25` m/s
 |---|---|---|
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Body velocity command in `base_link`, subscribed with best-effort QoS and depth 1 |
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | Ladder, belt, gate, vibration and re-arm, subscribed with best-effort QoS and depth 1 |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | At 10 Hz, what the Teensy reports. Every field is false or zero after 250 ms without a status frame |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | At 10 Hz, what the Teensy reports. After 250 ms without a status frame every field is false or zero, except `gate_percent`, which is 255 (not known) |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, and when the state changes, one sentence that says why the rover can or cannot move, or reports a stalled belt, a belt driver alarm, vibration motors that stay off with RB held, or a side with an [encoder fault](../../firmware/teensy_drive/README.md#wheel-speed) |
 
 Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi-Fi stalls, so the bridge acts only on the most recent command.

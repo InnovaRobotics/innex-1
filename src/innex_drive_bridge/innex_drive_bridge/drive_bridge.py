@@ -207,7 +207,7 @@ class DriveBridge(Node):
 
     def publish_mechanism_state(self):
         """Publish what the Teensy reports. While it is quiet, nothing is on or known."""
-        state = MechanismState(gate_percent=MechanismState.GATE_UNKNOWN)
+        state = MechanismState()
         state.header.stamp = self.get_clock().now().to_msg()
         teensy = self.teensy_status()
         if teensy is not None:

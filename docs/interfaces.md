@@ -119,7 +119,7 @@ flowchart LR
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move, including no reply from the Teensy, no motor power and press Start. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and every field is false or zero after 250 ms without a status frame |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate opening, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and after 250 ms without a status frame every field is false or zero, except `gate_percent`, which is 255 (not known) |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder and gate joint positions |
 
@@ -150,7 +150,7 @@ bool chain_stalled
 bool chain_alarm
 bool vibration_on
 bool ladder_at_up
-uint8 gate_percent      # 0 closed, 100 open, or GATE_UNKNOWN
+uint8 gate_percent 255  # 0 closed, 100 open, or GATE_UNKNOWN
 uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
 uint16 battery_mv       # 0 if not measured
 ```
