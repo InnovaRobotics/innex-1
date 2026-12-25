@@ -8,7 +8,7 @@ Everything the operator sees inside mission control and every gamepad command se
 
 ## Bandwidth budget
 
-Four thousand kilobits per second looks generous until you calculate uncompressed sensor rates. A single raw 1280 × 720 colour camera stream at 30 frames per second produces roughly 330,000 kbps, more than eighty times the total competition allowance. One 128-beam Ouster LiDAR scan contains tens of thousands of 3D points and repeats 10 times per second.
+Four thousand kilobits per second looks generous until you calculate uncompressed sensor rates. A single uncompressed 1280 × 720 colour video at 30 frames per second, stored at 12 bits per pixel, produces roughly 330,000 kbps, more than eighty times the total competition allowance. One 128-beam Ouster LiDAR scan contains tens of thousands of 3D points and repeats 10 times per second.
 
 Raw point clouds and depth maps therefore stay on the Jetson where perception and localisation process them, while operator cameras compress video to **H.264** in hardware. Instead of sending full images on every frame, H.264 transmits one complete reference image (**keyframe**) once per second with stream headers, and in the frames between sends only the pixel blocks that changed. Running that encoder on each camera's Myriad X chip keeps two clear operator feeds comfortably inside the link budget while using zero Jetson CPU time.
 

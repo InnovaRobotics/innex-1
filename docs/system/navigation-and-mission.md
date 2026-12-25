@@ -10,7 +10,7 @@ Keeping hazard detection in [Perception](perception.md), pose estimation in [Loc
 
 Judges place boulders and craters at random before every round, and the rules forbid pre-programmed "point and traverse" paths. Navigation therefore plans on a live **costmap**: a 2D grid over the arena floor where each cell stores the cost of placing `base_link` on that square.
 
-If a planner treated `base_link` as a zero-width point and routed 5 cm past a boulder cell, INNEX-1's 0.675 m track width and 1.21 m length would drive all three side wheels straight over the rock for a 30-point penalty. Costmaps prevent body collisions through **inflation**, surrounding every lethal obstacle cell with outward rings of decreasing cost:
+If a planner treated `base_link` as a zero-width point and routed 5 cm past a boulder cell, INNEX-1's 0.80 m width and 1.37 m length would drive all three side wheels straight over the rock for a 30-point penalty. Costmaps prevent body collisions through **inflation**, surrounding every lethal obstacle cell with outward rings of decreasing cost:
 
 ```text
    10  40  40  40  10

@@ -92,7 +92,7 @@ export function renderCostmapInflationDiagram(resolveImg, getDims) {
   return renderImageFigure(
     resolveImg("images/diagram-costmap-inflation.jpg"),
     "Top-down 2D occupancy costmap grid showing lethal obstacle cells, inscribed rover half-width radius, inflation decay ring, and a smooth safe planner path around the inflated buffer.",
-    "Inscribed-radius inflation marks guaranteed collisions for fast pruning, while the planner still checks the full 1.36 m by 0.675 m rectangular rover footprint through narrow gaps.",
+    "Inscribed-radius inflation marks guaranteed collisions for fast pruning, while the planner still checks the full 1.37 m by 0.80 m rectangular rover footprint through narrow gaps.",
     getDims?.("images/diagram-costmap-inflation.jpg")
   );
 }

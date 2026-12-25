@@ -15,7 +15,7 @@ Whenever commands stop arriving, the rover stops across three independent safety
 | Property | Value | Notes |
 | --- | --- | --- |
 | Rover mass | `58.5 kg` | Target competition mass |
-| Footprint | `1.21 m × 0.675 m` (+ `0.15 m` front ladder) | `1.36 m` total length with bucket ladder |
+| Size in the robot model | `1.37 m × 0.80 m` | Length from the rear tyres to the front of the bucket ladder, and width across the outside of the tyres. The wheel centres are `0.675 m` apart. |
 | Stowed inspection envelope | `150 × 75 × 75 cm` | Maximum box at start of run |
 | Maximum linear speed | `0.4 m/s` | Tuned for loose regolith traction |
 

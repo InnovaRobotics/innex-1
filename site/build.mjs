@@ -799,7 +799,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
         renderPhotoFigure(
           "images/point-cloud.jpg",
           "3D LiDAR point cloud captured by an Ouster OS1",
-          "Example 3D point cloud captured by an Ouster OS1 LiDAR, coloured by surface reflectivity. Photo: Daniel L. Lu (CC BY 4.0)."
+          "Example 3D point cloud captured by an Ouster OS1 LiDAR, coloured by surface reflectivity. <a href=\"https://commons.wikimedia.org/wiki/File:Ouster_OS1-64_lidar_point_cloud_of_intersection_of_Folsom_and_Dore_St,_San_Francisco.png\">Image</a>: Daniel L. Lu, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>."
         )
       );
     }
@@ -825,7 +825,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
         renderPhotoFigure(
           "images/teensy41.jpg",
           "PJRC Teensy 4.1 microcontroller board, top and bottom views",
-          "PJRC Teensy 4.1 board (top and bottom views), showing the USB micro-B host port, IMXRT1062 processor and 3.3 V I/O pins. Photo: SpencerWF (CC0)."
+          "PJRC Teensy 4.1 board (top and bottom views), showing the USB micro-B host port, IMXRT1062 processor and 3.3 V I/O pins. <a href=\"https://commons.wikimedia.org/wiki/File:Teensy_4.1.jpg\">Photo</a>: SpencerWF, CC0."
         )
       );
     }
@@ -961,12 +961,14 @@ function writeGlossaryClientScript(entries) {
 
   function renderCardContent(entry, glossaryHref) {
     let visualBlock = "";
+    let creditBlock = "";
     if (entry.visual) {
       if (typeof entry.visual === "string") {
         visualBlock = \`<div class="gp-visual">\${entry.visual}</div>\`;
       } else if (entry.visual.type === "img") {
         const cls = entry.visual.fit === "contain" ? " is-contain" : "";
         visualBlock = \`<div class="gp-visual\${cls}"><img src="\${resolveAsset(entry.visual.src)}" alt="\${entry.visual.alt}"/></div>\`;
+        if (entry.visual.credit) creditBlock = \`<p class="gp-credit">\${entry.visual.credit}</p>\`;
       }
     }
     const subtitleBlock = entry.subtitle
@@ -982,6 +984,7 @@ function writeGlossaryClientScript(entries) {
         <p class="gp-title">\${entry.title}</p>
         \${subtitleBlock}
         <p class="gp-body">\${entry.bodyHtml}</p>
+        \${creditBlock}
       </div>
       <div class="gp-footer">
         <a href="\${glossaryHref}">Glossary entry →</a>

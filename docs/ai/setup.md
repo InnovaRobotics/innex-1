@@ -89,6 +89,6 @@ Speaking a prompt captures more context than typing a single short sentence when
 Open your agent inside the `innex-1` repository on Ubuntu and run these four checks:
 
 1. Ask: `What Ubuntu, ROS 2, Gazebo, and JetPack versions does this repository use?` Confirm that the answer matches [AGENTS.md](../../AGENTS.md#versions).
-2. Ask: `Which skills are available in .agents/skills/?` Confirm that it lists `ros2-engineering-skills`, `walkthrough`, `teaching-prose`, and `technical-docs`.
+2. Ask: `Which skills are available in .agents/skills/?` Confirm that it lists `ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose`, and `technical-docs`.
 3. Ask: `Use Context7 or Exa to check how ROS 2 Jazzy XML launch files declare a launch argument.` Confirm that the agent calls an MCP tool instead of answering from memory alone.
 4. Ask: `Run colcon test from the workspace root and report the summary.` Confirm that the agent executes the command inside Ubuntu and reports `0 errors` and `0 failures`.
