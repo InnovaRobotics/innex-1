@@ -55,12 +55,34 @@ void setUp() {
     pressStart();
     Serial1.sent.clear();
     Serial.sent.clear();
+    counter_writes.clear();
 }
 void tearDown() {}
 
 void test_setup() {
     TEST_ASSERT_EQUAL_INT(INPUT_PULLDOWN, pin_mode[9]);
     TEST_ASSERT_EQUAL_UINT32(115200, Serial1.baud);
+}
+
+void test_watchdog_runs_for_250_ms_and_cannot_be_changed() {
+    TEST_ASSERT_EQUAL_UINT32(8000, WDOG3_TOVAL);  // counts of a 32 kHz clock
+    TEST_ASSERT_EQUAL_HEX32(WDOG_CS_CMD32EN | WDOG_CS_CLK(1) | WDOG_CS_EN,
+                            WDOG3_CS.value & ~(WDOG_CS_RCS | WDOG_CS_ULK));
+}
+
+void test_watchdog_fed_once_a_tick_after_the_outputs() {
+    command(1000, 1000, 100);
+    TEST_ASSERT_EQUAL_UINT(5, counter_writes.size());
+    for (size_t tick = 0; tick < 5; ++tick) {
+        TEST_ASSERT_EQUAL_HEX32(0xB480A602, counter_writes[tick].value);
+        TEST_ASSERT_EQUAL_UINT((tick + 1) * 60, counter_writes[tick].to_drivers);
+        TEST_ASSERT_EQUAL_UINT((tick + 1) * 32, counter_writes[tick].to_jetson);
+    }
+    // A full buffer is no reason to reset the Teensy.
+    Serial1.space = 0;
+    Serial.space = 0;
+    command(1000, 1000, 100);
+    TEST_ASSERT_EQUAL_UINT(10, counter_writes.size());
 }
 
 void test_exact_bytes_every_20_ms() {
@@ -230,6 +252,8 @@ int main() {
     setup();
     UNITY_BEGIN();
     RUN_TEST(test_setup);
+    RUN_TEST(test_watchdog_runs_for_250_ms_and_cannot_be_changed);
+    RUN_TEST(test_watchdog_fed_once_a_tick_after_the_outputs);
     RUN_TEST(test_exact_bytes_every_20_ms);
     RUN_TEST(test_zero_command_ramps_down);
     RUN_TEST(test_stops_when_usb_goes_quiet_and_waits_for_zero);
