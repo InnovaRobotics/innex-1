@@ -1500,6 +1500,12 @@ html[data-theme="light"] .theme-icon-sun {
   color: var(--body);
 }
 
+.gp-credit {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .gp-footer {
   display: flex;
   align-items: center;

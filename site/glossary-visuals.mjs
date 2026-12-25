@@ -12,6 +12,7 @@ export const GLOSSARY_VISUALS = {
     type: "img",
     src: "images/bldc.jpg",
     alt: "Brushless DC motor stator windings",
+    credit: '<a href="https://commons.wikimedia.org/wiki/File:Stator_Winding_of_a_BLDC_Motor.jpg">Photo</a>: Medvedev, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
     fit: "cover",
   },
 
@@ -19,6 +20,7 @@ export const GLOSSARY_VISUALS = {
     type: "img",
     src: "images/estop.jpg",
     alt: "Latching red mushroom emergency stop button",
+    credit: '<a href="https://commons.wikimedia.org/wiki/File:ABB_MPET4-10R.JPG">Photo</a>: Dmitry G, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>',
     fit: "cover",
   },
 
@@ -26,6 +28,7 @@ export const GLOSSARY_VISUALS = {
     type: "img",
     src: "images/point-cloud.jpg",
     alt: "3D LiDAR point cloud captured by an Ouster OS1",
+    credit: '<a href="https://commons.wikimedia.org/wiki/File:Ouster_OS1-64_lidar_point_cloud_of_intersection_of_Folsom_and_Dore_St,_San_Francisco.png">Image</a>: Daniel L. Lu, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>',
     fit: "cover",
   },
 

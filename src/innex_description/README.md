@@ -2,7 +2,7 @@
 
 URDF description of the rover, written as xacro.
 
-The model has an enclosed, rounded-edge chassis (with front bucket-ladder overhang and a raised central Ouster platform) and six paddle wheels on continuous joints. The bed is fixed at a 10.6° slant, and `gate_joint` lifts the vertical gate at its low end from 0 to 0.045 m. Collision geometry uses plain boxes and smooth cylinders to keep Gazebo physics fast. `innex_1.gazebo.xacro` adds the Gazebo friction, drive and joint state plugins.
+The model has an enclosed, rounded-edge chassis (with a front bucket-ladder overhang and a bracket for the Ouster at the front left corner) and six paddle wheels on continuous joints. The bed is fixed at a 10.6° slant, and `gate_joint` lifts the vertical gate at its low end from 0 to 0.045 m. Collision geometry uses plain boxes and smooth cylinders to keep Gazebo physics fast. `innex_1.gazebo.xacro` adds the Gazebo friction, drive and joint state plugins.
 
 ## Frames
 

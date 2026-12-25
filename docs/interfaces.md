@@ -6,7 +6,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 | --- | --- | --- | --- |
 | Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel, belt, lift, gate and vibration outputs), `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions` and `sim_mechanism_bridge` planned |
 | Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch still open |
-| Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
+| Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` (`hazard_detector`) built; hardware depth planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
 
 ## Physical architecture overview
@@ -286,7 +286,7 @@ See [Localisation interfaces](interfaces/localisation.md) for the topics, transf
 
 ### Foxglove monitoring (within 4,000 kbps)
 
-- Whitelist `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
+- `foxglove_bridge` sends `/oak_front/video`, `/oak_rear/video`, both cameras' `apriltag/detections`, `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/tf` and `/tf_static`. The list is in [`video.launch.xml`](../src/innex_video/launch/video.launch.xml).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
 - The operator imports the layout [`config/foxglove_operator.json`](../config/foxglove_operator.json). A test fails if it names a topic that `foxglove_bridge` does not send, or a sentence that `innex_drive_bridge` or `innex_teleop` does not use. Two scripts in the layout publish each picture's age inside Foxglove only, on `/foxglove_script/front_age` and `/foxglove_script/rear_age`.
 
@@ -359,7 +359,7 @@ Nav2 uses two built-in `nav2_costmap_2d` layers with `track_unknown_space: true`
 
 ### Open checks for Chunk 3
 
-- Tune `ground_z + 0.10 m` (boulders), `ground_z - 0.08 m` (craters) and `0.25 m` (column gap width) in `innex_sim` first, then calibrate on real loose sand with the assembled OAK-D mount pitch.
+- Tune `ground_z + 0.08 m` (boulders), `ground_z - 0.055 m` (craters from the cameras), `ground_z - 0.060 m` (craters from the LiDAR) and `0.25 m` (column gap width) in `innex_sim` first, then calibrate on real loose sand with the assembled OAK-D mount pitch.
 - Verify simultaneous H.264 + 5 Hz RGB + 400p 10 Hz `StereoDepth` USB throughput and Jetson CPU load with both physical OAK-D Pro units plugged in (`INX-195`).
 
 ## Chunk 4: Navigation and mission executive
@@ -368,9 +368,9 @@ Navigation uses `ros-jazzy-navigation2` with zero custom C++ plugins, and missio
 
 ### Nav2 configuration choices
 
-- Footprint: define INNEX-1's exact rectangular polygon in `global_costmap` and `local_costmap` (chassis length `1.21 m` plus `0.15 m` front bucket ladder and `0.675 m` track width, plus small padding) rather than a circular `robot_radius`.
+- Footprint: define INNEX-1's exact rectangular polygon in `global_costmap` and `local_costmap` (`1.37 m` from the rear tyres to the front of the bucket ladder and `0.80 m` across the outside of the tyres in the URDF, plus small padding) rather than a circular `robot_radius`.
 - Mapless global costmap: omit `static_layer` and run `global_costmap` with `global_frame: map`, `robot_base_frame: base_link`, `rolling_window: true`, `track_unknown_space: true`, `resolution: 0.05` and a generic `14 m` by `14 m` window. This covers the entire arena from any corner without hard-coding pit dimensions.
-- Costmap plugins: `["voxel_layer", "crater_layer", "inflation_layer"]` wired to the three Chunk 3 topics (`/perception/boulders`, `/perception/clearing`, `/perception/craters`).
+- Costmap plugins: `["voxel_layer", "crater_layer", "inflation_layer"]` wired to the three Chunk 3 topics (`/perception/boulders`, `/perception/clearing/{ouster,oak_front,oak_rear}`, `/perception/craters`).
 - Planner: `nav2_smac_planner::SmacPlannerHybrid` with `motion_model_for_search: "REEDS_SHEPP"`, `allow_unknown: true`, and a low `reverse_penalty` (around `1.1`) so reversing across the obstacle zone to dump is preferred over high-slip 180-degree spot turns.
 - Controller and recoveries: `nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController` with `allow_reversing: true`, `use_rotate_to_heading: true` (supported alongside reversing from Nav2 Jazzy PR `#4140`), and `use_cancel_deceleration: true` (Nav2 Jazzy PR `#4441`), paired with Nav2's built-in `behavior_server` recoveries (`ClearCostmapAroundPose`, short backup, wait) under strict retry and time limits.
 - Speed and position: set `odom_topic: /lidar/odom` on every Nav2 server that has it. The controller limits each turn command from the speed on that topic, so an empty `twist` makes turns on the spot crawl. See [Localisation](system/localisation.md).
@@ -432,7 +432,7 @@ Each pod package launches independently behind a plain boolean argument in `inne
 | Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout. If the bridge exits, the launch stops and the [`innex-rover` service](jetson.md#start-the-rover-at-boot) starts every program again. The rover then needs a zero command before it moves |
 | Teensy firmware stops responding | Teensy `loop()` | WDOG3 resets the Teensy after 250 ms. It starts latched, so nothing moves until Start |
 | Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until motor power has been steady for 1 s and a fresh press of Start arrives with every target zero |
-| Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | `/perception/clearing` raytraces temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |
+| Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | The `/perception/clearing/*` topics raytrace temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |
 | High wheel slip or stalled bucket ladder | Drive traction or `/excavate` Action | LiDAR odometry and the gyro prevent wheel-only heading drift; `/excavate` monitors `chain_stalled` and `max_duration_s`, retracts clear to `ladder_at_up`, and returns `stalled` or `timeout` |
 
 ## Full-stack footprint summary
