@@ -89,7 +89,7 @@ void setup() {
     Serial1.begin(115200);                    // pin 1, to S1 on all three Sabertooths
     for (uint8_t pin : {kBeltEnablePin, kBeltReversePin, kLiftLowerPin, kGateClosePin,
                         kVibrationPin}) {
-        digitalWrite(pin, LOW);  // off before it is an output
+        digitalWriteFast(pin, LOW);  // off before it is an output; digitalWrite() would not be
         pinMode(pin, OUTPUT);
     }
     analogWriteFrequency(kBeltSpeedPin, 1000);   // the BLD-510S takes 1 to 2 kHz

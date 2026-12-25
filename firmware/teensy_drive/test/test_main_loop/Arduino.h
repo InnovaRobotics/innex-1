@@ -36,7 +36,12 @@ inline void attachInterrupt(int pin, void (*handler)(), int mode) {
     interrupt_mode[pin] = mode;
 }
 inline int digitalRead(int pin) { return pin_level[pin]; }
-inline void digitalWrite(int pin, int level) { pin_level[pin] = level; }
+// As on the Teensy 4.1: digitalWrite() on an input pin only sets its pull resistor, and
+// digitalWriteFast() sets the output whatever the pin's direction.
+inline void digitalWrite(int pin, int level) {
+    if (pin_mode[pin] == OUTPUT) pin_level[pin] = level;
+}
+inline void digitalWriteFast(int pin, int level) { pin_level[pin] = level; }
 
 struct FakeUsb {
     bool connected = false;
