@@ -2,9 +2,9 @@
 
 Before the rover can steer past a boulder or back up to the berm, its software needs two numbers: where the rover sits on the arena floor, and which way it faces. Together, that position and heading are the rover's **pose**. Localisation works out that pose from four inputs in layers, because no single sensor tracks it well across a run on sand.
 
-The judges place the rover at a random spot in the start zone, facing north, east, south or west ([The run](../rules.md#the-run)). GPS and compasses aren't allowed ([Not allowed](../rules.md#not-allowed)), so the rover starts with no idea where it sits in the arena. Before hands-free autonomy begins, the operator can drive inside the start zone by remote control to point the front camera at the arena beacon and fix the starting pose.
+The judges place the rover at a random spot in the start zone, facing north, east, south or west ([The run](../rules.md#the-run)). GPS and compasses aren't allowed ([Not allowed](../rules.md#not-allowed)), so the rover has no arena position when it starts. Before hands-free autonomy begins, the operator can drive inside the start zone by remote control to point the front camera at the arena beacon and fix the starting pose.
 
-For exact topic names, message types, QoS settings and limits, see [Localisation interfaces](../interfaces/localisation.md). The code lives in [`src/innex_localisation/`](../../src/innex_localisation/).
+For exact topic names, message types, QoS settings and limits, see [Localisation interfaces](../interfaces/localisation.md). The code is in [`src/innex_localisation/`](../../src/innex_localisation/).
 
 ## Wheel odometry and the gyroscope
 
@@ -35,9 +35,9 @@ Two limits remain. Tiny alignment errors add up over long drives, and a rectangu
 
 To tie the rover's local motion to the arena and cancel long-term drift, localisation uses one fixed landmark: a square **AprilTag** mounted on the beacon frame near the start zone, facing the construction zone.
 
-An AprilTag is a printed black-and-white marker of known size (a **fiducial**). Because `apriltag_ros` knows the exact width of the black square, the tag's size and perspective in the front camera image give the 3D distance and angle from the lens to the beacon. Flat tags get harder to read at the far end of the pit: from the excavation zone, the beacon sits roughly 6.6 m away, and the camera views the tag from about 71 degrees to one side, so the square looks narrow. LiDAR odometry bridges the gaps between sightings.
+An AprilTag is a printed black-and-white marker of known size (a **fiducial**). The width of the black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to the tag using the square's size and shape in the image. Flat tags get harder to read at the far end of the pit: from the excavation zone, the beacon sits roughly 6.6 m away, and the camera views the tag from about 71 degrees to one side, so the square looks narrow. LiDAR odometry bridges the gaps between sightings.
 
-`lidar_odometry_node` tracks how far the rover has moved since it started, and each good tag sighting says where the rover sits in the arena. Together, they reveal where LiDAR odometry started. `arena_pose_node` works that out from each good sighting and takes the median of the last 30, so one bad sighting has almost no effect. It waits for 3 sightings before it publishes anything. After a long gap, the old sightings have to be replaced before the median settles on the new position. At 5 camera images a second, 30 good sightings take at least 6 seconds, so keep the tag in view for that long before the rover dumps.
+`lidar_odometry_node` tracks how far the rover has moved since it started, and each good tag sighting gives the rover's position in the arena. Together, they give the place in the arena where LiDAR odometry started. `arena_pose_node` works that out from each good sighting and takes the median of the last 30, so one bad sighting has almost no effect. It waits for 3 sightings before it publishes anything. After a long gap, the old sightings have to be replaced before the median settles on the new position. At 5 camera images a second, 30 good sightings take at least 6 seconds, so keep the tag in view for that long before the rover dumps.
 
 Warning: the tag's coordinates in [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) match the simulator. Measure the real beacon and change them before you trust `/odometry/global` on the rover. An error in `tag_position` shifts every arena coordinate by the same distance, and an error in `tag_facing` swings them all around the tag.
 
@@ -45,7 +45,7 @@ Warning: the tag's coordinates in [`arena_pose.yaml`](../../src/innex_localisati
 
 Mixing smooth local motion with occasional beacon fixes breaks steering if everything shares one frame. Suppose the rover drives 3 m across the obstacle zone and picks up 25 cm of sideways drift on loose sand. Halfway past a boulder, the front camera detects the tag and shifts the arena position 25 cm sideways in one update.
 
-With a single frame, the rover's position moves 25 cm off its path in an instant. The path follower answers with a sharp turn, which can steer the rover into the boulder. Ignoring the tag avoids the jump but leaves the route planner 40 cm off target at the berm.
+With a single frame, the rover's position moves 25 cm off its path in an instant. The path follower corrects this with a sharp turn, which can steer the rover into the boulder. Ignoring the tag avoids the jump but leaves the route planner 40 cm off target at the berm.
 
 [REP 105](https://www.ros.org/reps/rep-0105.html) solves both problems by chaining two frames above `base_link`, the frame attached to the rover:
 
