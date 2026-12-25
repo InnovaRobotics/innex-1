@@ -4,14 +4,13 @@
 import signal
 import time
 
-from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import TwistStamped
 from innex_interfaces.msg import MechanismCommand
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rclpy.signals import SignalHandlerOptions
-from sensor_msgs.msg import Joy, JoyFeedback
+from sensor_msgs.msg import Joy
 from std_msgs.msg import String
 
 # The numbers game_controller_node uses.
@@ -22,25 +21,21 @@ DEADZONE = 0.1     # of stick travel; the driver's own deadzone is 0, see config
 MAX_SPEED = 0.25   # m/s at full stick
 MAX_TURN = 0.70    # rad/s at full stick
 JOY_TIMEOUT = 0.5  # s
-ROVER_TIMEOUT = 1.0  # s; the drive bridge sends /drive/status 5 times a second
 
 
 class Teleop(Node):
 
     def __init__(self):
         super().__init__('teleop')
-        self.ready = self.start_fresh = self.lb_held = self.rover_quiet = False
+        self.ready = self.start_fresh = False
         self.state = ''
         self.last_joy = float('-inf')
-        self.last_rover = float('inf')  # never quiet before its first message
         # Only the newest command matters. An old one must never arrive late.
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.drive_publisher = self.create_publisher(TwistStamped, '/cmd_vel', qos)
         self.mechanism_publisher = self.create_publisher(MechanismCommand, '/mechanism_cmd', qos)
         self.status_publisher = self.create_publisher(String, '/teleop/status', 10)
-        self.rumble_publisher = self.create_publisher(JoyFeedback, '/joy/set_feedback', 10)
         self.create_subscription(Joy, '/joy', self.on_joy, 10)
-        self.create_subscription(DiagnosticArray, '/drive/status', self.on_rover, qos)
         self.create_timer(0.2, self.report)
 
     def gamepad_missing(self):
@@ -50,14 +45,13 @@ class Teleop(Node):
         if self.gamepad_missing():
             self.ready = self.start_fresh = False  # after a dropout, start from rest again
         self.last_joy = time.monotonic()
-        self.lb_held = bool(joy.buttons[LB])
 
         axis, button = joy.axes, joy.buttons
         speed, turn = (v if abs(v) >= DEADZONE else 0.0 for v in (axis[DRIVE], axis[TURN]))
         dig, back = axis[RT] < TRIGGER, axis[LT] < TRIGGER
         at_rest = not any((speed, turn, dig, back, button[A], button[B],
                            button[X], button[Y], button[RB]))
-        self.ready = self.lb_held and (self.ready or at_rest)
+        self.ready = bool(button[LB]) and (self.ready or at_rest)
         # Start counts only if the whole press has LB up and everything at rest.
         if not button[START]:
             self.start_fresh = True
@@ -83,20 +77,9 @@ class Teleop(Node):
         self.drive_publisher.publish(drive)
         self.mechanism_publisher.publish(mechanism)
 
-    def on_rover(self, _):
-        self.last_rover = time.monotonic()
-
     def report(self):
         text = 'Gamepad missing' if self.gamepad_missing() else self.state
         self.status_publisher.publish(String(data=text))
-
-        quiet = self.lb_held and time.monotonic() - self.last_rover > ROVER_TIMEOUT
-        if quiet:
-            # The driver stops each rumble by itself after 1 s, so repeating it keeps it going.
-            self.rumble_publisher.publish(JoyFeedback(type=JoyFeedback.TYPE_RUMBLE, intensity=1.0))
-            if not self.rover_quiet:
-                self.get_logger().warning('No word from the rover. Let go of LB, check the Wi-Fi.')
-        self.rover_quiet = quiet
 
 
 def main():

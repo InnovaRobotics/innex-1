@@ -363,7 +363,7 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 
 | Warning | What the driver does |
 |---|---|
-| The gamepad rumbles | Let go of LB. Nothing has arrived from the rover for 1 s, so do not trust any panel. Check the Wi-Fi. When both picture panels say `Live`, let go of everything and hold LB again. |
+| Both pictures freeze | Let go of LB. The Wi-Fi has dropped and the rover has stopped. No panel changes until it returns, not even a green one. When both picture panels say `Live`, let go of everything and hold LB again. |
 | `Late` | Drive in short nudges. The picture is between 0.4 s and 1 s behind. |
 | `Old: stop` | Let go of LB. The picture is over 1 s behind, even if it still moves, or none has arrived. If only one camera is old, see [Troubleshooting](#troubleshooting). |
 | `Read Rover detail below` | Read the full sentence in the **Rover detail** panel. If it says `Commands arrive ... ms late`, let go of everything and check the Wi-Fi. |
