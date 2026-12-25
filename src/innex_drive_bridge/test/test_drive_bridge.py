@@ -18,6 +18,7 @@ from innex_drive_bridge.protocol import (
 from innex_interfaces.msg import MechanismCommand, MechanismState
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+import serial
 
 
 def spin_until(node, predicate, timeout_s=3.0):
@@ -149,7 +150,7 @@ def test_paused_sim_clock_still_sends_zeros():
         rclpy.shutdown()
 
 
-def test_virtual_serial_shutdown_zero_and_unplug():
+def test_virtual_serial_shutdown_zero_and_unplug(monkeypatch):
     """Deliver startup zero, motion, and shutdown zero over /dev/pts, and latch unplug."""
     master, slave = pty.openpty()
     port = os.ttyname(slave)
@@ -185,7 +186,10 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: read_frames()[-1][1:] == (500, 500))
 
-        # Shut down while moving and verify the final (0, 0) frame reaches /dev/pts.
+        # Shut down while moving and verify the final (0, 0) frame reaches /dev/pts. The frame
+        # before it is still leaving the port, as it can be over USB.
+        queued = iter([COMMAND_SIZE])
+        monkeypatch.setattr(serial.Serial, 'out_waiting', property(lambda _: next(queued, 0)))
         node.close()
         read_frames()
         assert frames[-1][1:] == (0, 0)
@@ -405,6 +409,32 @@ def test_partial_and_backlogged_write_latch_fault():
         node.close()
         node.destroy_node()
         rclpy.shutdown()
+
+
+def test_pause_during_a_write_is_not_a_fault(monkeypatch):
+    """Keep the port open when a busy computer pauses the bridge after the frame has gone."""
+    master, slave = pty.openpty()
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false',
+                     '-p', f'serial_port:={os.ttyname(slave)}'])
+    node = DriveBridge()
+    real_write = os.write
+
+    def write_then_pause(fd, data):
+        count = real_write(fd, data)
+        time.sleep(0.05)
+        return count
+
+    try:
+        spin_until(node, lambda: node.armed)
+        monkeypatch.setattr(os, 'write', write_then_pause)
+        node.on_timer()
+        assert node.fault is None
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        os.close(master)
+        os.close(slave)
 
 
 def test_xml_launch_ctrl_c():
