@@ -17,13 +17,13 @@ Only `innex_teleop` publishes `/cmd_vel` and `/mechanism_cmd`.
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | 50 Hz in simulation only; `innex_drive_bridge` doesn't publish this topic |
 | `/joint_states` | `sensor_msgs/msg/JointState` | Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder and gate joint positions in simulation |
 
-`/cmd_vel` and `/mechanism_cmd` use `BEST_EFFORT` with depth 1 so a stalled Wi-Fi link discards old packets instead of replaying them later. Each `/cmd_vel` message must carry the current time in `header.stamp`. `innex_drive_bridge` uses that stamp to spot commands that arrive late, as described in [Command freshness](../system/teleop-and-control.md#command-freshness).
+`/cmd_vel` and `/mechanism_cmd` use `BEST_EFFORT` with depth 1 so a stalled Wi-Fi link discards old packets instead of replaying them later. Each `/cmd_vel` message must contain the current time in `header.stamp`. `innex_drive_bridge` uses that stamp to detect commands that arrive late, as described in [Command freshness](../system/teleop-and-control.md#command-freshness).
 
 `/teleop/status` reports one of four sentences about the laptop side: `Gamepad missing`, `Hold LB to move`, `Let go of the sticks and buttons`, or `Live`. `/drive/status` reports one sentence about the rover side, including missing Teensy replies, missing motor power, waiting for Start, belt stalls, belt driver alarms, vibration motors that stay off with RB held, and wheel encoder faults.
 
 ## Message and action definitions
 
-`innex_interfaces` defines two messages and two actions. The messages carry `/mechanism_cmd` and `/mechanism_state`. No node in the repository serves `/excavate` or `/dump`.
+`innex_interfaces` defines two messages and two actions. The messages are used on `/mechanism_cmd` and `/mechanism_state`.
 
 ### `MechanismCommand.msg`
 
@@ -107,7 +107,7 @@ Every layer zeros its outputs when commands stop. Never disable or lengthen a wa
 | Teleop max linear speed | `0.25 m/s` | `scripts/teleop.py` | Estimate until checked on blocks |
 | Teleop max turn rate | `0.70 rad/s` | `scripts/teleop.py` | Estimate until checked on blocks |
 | Teleop stick deadzone | `10%` | `scripts/teleop.py` | Driver `deadzone` stays `0.0` in `joy.yaml` |
-| Drive bridge silence timeout | `500 ms` | `command_watchdog.py` | Separate timer for wheels and mechanisms; requires a zero command before resuming |
+| Drive bridge command timeout | `500 ms` | `command_watchdog.py` | Separate timer for wheels and mechanisms; requires a zero command before resuming |
 | Drive bridge late-command limit | `250 ms` | `command_watchdog.py` | Measured relative to the shortest offset seen (`CLOCK_DRIFT = 0.0005`); late stops still count |
 | Speed limit while belt runs | `0.05 m/s`, straight | `innex_drive_bridge` | Holds until the belt is off and the sticks are centred |
 | Serial send rate | `50 Hz` | `drive_bridge.yaml` | Configurable from `20` to `100 Hz` |
@@ -135,8 +135,8 @@ See [Hardware-Software ICD](../hardware-software-icd.md) for Teensy 4.1 pin assi
 
 ## Simulation parity
 
-In Gazebo Harmonic, `DiffDrive` publishes `/wheel/odom` at 50 Hz. Its TF bridge sits behind `publish_sim_odom_tf`, which is `false` when `lidar_odometry_node` runs (so only one node owns `odom -> base_link`) and `true` in `moon_yard.launch.xml`.
+In Gazebo Harmonic, `DiffDrive` publishes `/wheel/odom` at 50 Hz. Its TF bridge is controlled by `publish_sim_odom_tf`, which is `false` when `lidar_odometry_node` runs (so only one node publishes `odom -> base_link`) and `true` in `moon_yard.launch.xml`.
 
-Ahead of Gazebo's `DiffDrive` plugin, `cmd_vel_watchdog` enforces a 500 ms steady-clock silence timer that sends zero velocity when `/cmd_vel` goes quiet. Unlike `innex_drive_bridge`'s `CommandWatchdog`, it doesn't perform late-command rejection, backwards-stamp checks or `needs_zero` latching.
+Ahead of Gazebo's `DiffDrive` plugin, `cmd_vel_watchdog` enforces a 500 ms steady-clock timeout that sends zero velocity when `/cmd_vel` messages stop. Unlike `innex_drive_bridge`'s `CommandWatchdog`, it doesn't perform late-command rejection, backwards-stamp checks or `needs_zero` latching.
 
 The bed is a fixed joint. `ladder_lift_joint` and `gate_joint` use Gazebo Harmonic's `JointPositionController` holding `0.0` at spawn, with `gate_joint` travelling from `0` (closed) to `0.045 m` (open).

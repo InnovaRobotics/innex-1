@@ -87,7 +87,7 @@ function escapeHtml(str) {
 }
 
 function escapeRegex(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\$&");
 }
 
 function smartTypography(text) {
@@ -440,7 +440,7 @@ function parseTableRow(line) {
 }
 
 function renderCodeBlock(content) {
-  return `<div class="code-wrap"><button type="button" class="code-copy" aria-label="Copy code"><span class="copy-label copy-idle">Copy</span><span class="copy-label copy-done" aria-hidden="true">Copied</span></button><pre><code>${escapeHtml(
+  return `<div class="code-wrap"><button type="button" class="code-copy" aria-label="Copy code"><svg class="copy-idle" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/></svg><svg class="copy-done" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></button><pre><code>${escapeHtml(
     content
   )}</code></pre></div>`;
 }
@@ -718,14 +718,16 @@ function renderSidebar(groups, currentPage) {
         .join("\n          ");
 
       return `
-      <details class="nav-group"${openAttr}>
+      <details class="nav-group expander"${openAttr}>
         <summary>
           <span>${escapeHtml(group.title)}</span>
           ${chevronSvg}
         </summary>
+        <div class="expander-panel"><div class="expander-inner">
         <ul class="nav-list">
           ${links}
         </ul>
+        </div></div>
       </details>`;
     })
     .join("\n");
@@ -776,7 +778,9 @@ function renderToc(tocSections) {
         <span class="toc-fab-pct" id="toc-fab-pct" aria-hidden="true">0%</span>
       </button>
       <div class="toc-backdrop" id="toc-backdrop" hidden></div>
-      <div class="toc-sheet" id="toc-sheet" role="dialog" aria-modal="true" aria-label="Table of contents" hidden>
+      <div class="toc-sheet" id="toc-sheet" role="dialog" aria-modal="true" aria-label="Table of contents" tabindex="-1" hidden>
+        <div class="toc-sheet-grip" id="toc-sheet-grip">
+        <div class="toc-sheet-handle"></div>
         <div class="toc-sheet-head">
           <div class="toc-sheet-meta">
             <span class="toc-sheet-title">Contents</span>
@@ -786,6 +790,7 @@ function renderToc(tocSections) {
             <button type="button" class="toc-sheet-top" id="toc-sheet-top">Top</button>
             <button type="button" class="toc-sheet-close" id="toc-sheet-close">Done</button>
           </div>
+        </div>
         </div>
         <div class="toc-sheet-scroll" id="toc-sheet-scroll">
           <ol class="toc-sheet-list">${sheetItems}</ol>
@@ -886,6 +891,8 @@ function writeGlossaryClientScript(entries) {
       activeTrigger.removeAttribute("aria-describedby");
     }
 
+    clearTimeout(closingTimer);
+    popover.classList.remove("is-closing");
     popover.dataset.instant = warm ? "true" : "false";
     activeTrigger = trigger;
     trigger.setAttribute("data-open", "true");
@@ -898,10 +905,13 @@ function writeGlossaryClientScript(entries) {
     });
   }
 
+  let closingTimer = 0;
   function closeCard() {
     clearTimeout(openTimer);
     clearTimeout(closeTimer);
     if (!activeTrigger) return;
+    popover.classList.add("is-closing");
+    closingTimer = setTimeout(() => popover.classList.remove("is-closing"), 150);
     activeTrigger.removeAttribute("data-open");
     activeTrigger.removeAttribute("aria-describedby");
     activeTrigger = null;
@@ -1040,7 +1050,7 @@ function buildSearchIndex(flatOrder) {
 
 function writeSearchAndCopyScript(searchEntries) {
   const script = `(() => {
-  // 1. Copy button on code blocks with clean cross-fade and zero flash on fade-out
+  // 1. Copy button on code blocks with a cross-fade and no flash on fade-out
   for (const btn of document.querySelectorAll(".code-copy")) {
     let holdTimer = 0;
     let resetTimer = 0;
@@ -1052,8 +1062,10 @@ function writeSearchAndCopyScript(searchEntries) {
         clearTimeout(holdTimer);
         clearTimeout(resetTimer);
         btn.dataset.copied = "true";
+        btn.setAttribute("aria-label", "Copied");
         btn.dataset.visible = "true";
         holdTimer = setTimeout(() => {
+          btn.setAttribute("aria-label", "Copy code");
           const hovered = wrapper?.matches(":hover") || document.activeElement === btn;
           if (hovered) {
             delete btn.dataset.copied;
@@ -1092,7 +1104,7 @@ function writeSearchAndCopyScript(searchEntries) {
     let out = esc(str);
     for (const t of terms) {
       if (t.length < 2) continue;
-      const re = new RegExp(\`(\${t.replace(/[.*+?^$\${}()|[\\]\\\\]/g, "\\\\$&")})\`, "ig");
+      const re = new RegExp(\`(\${t.replace(/[.*+?^$\${}()|[\\]\\\\]/g, "\\\$&")})\`, "ig");
       out = out.replace(re, "<mark>$1</mark>");
     }
     return out;
@@ -1180,21 +1192,35 @@ function writeSearchAndCopyScript(searchEntries) {
     items[activeIdx].scrollIntoView({ block: "nearest" });
   }
 
+  let closeTimer = 0;
+  const isSearchOpen = () => dialog.open && !closeTimer;
+
   function openSearch() {
-    if (dialog.open) return;
-    lastTrigger = document.activeElement;
-    dialog.showModal();
+    if (isSearchOpen()) return;
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = 0;
+    } else {
+      lastTrigger = document.activeElement;
+      dialog.showModal();
+      void dialog.offsetWidth;
+    }
+    dialog.classList.add("is-open");
     renderResults(input.value);
     input.focus();
     input.select();
   }
 
   function closeSearch() {
-    if (!dialog.open) return;
-    dialog.close();
-    if (lastTrigger && typeof lastTrigger.focus === "function") {
-      lastTrigger.focus();
-    }
+    if (!isSearchOpen()) return;
+    dialog.classList.remove("is-open");
+    closeTimer = setTimeout(() => {
+      closeTimer = 0;
+      dialog.close();
+      if (lastTrigger && typeof lastTrigger.focus === "function") {
+        lastTrigger.focus();
+      }
+    }, 150);
   }
 
   openBtn?.addEventListener("click", openSearch);
@@ -1230,15 +1256,20 @@ function writeSearchAndCopyScript(searchEntries) {
     if (e.target === dialog) closeSearch();
   });
 
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    closeSearch();
+  });
+
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      dialog.open ? closeSearch() : openSearch();
+      isSearchOpen() ? closeSearch() : openSearch();
       return;
     }
     if (
       e.key === "/" &&
-      !dialog.open &&
+      !isSearchOpen() &&
       !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "") &&
       !document.activeElement?.isContentEditable
     ) {
@@ -1304,7 +1335,7 @@ function buildAllPages() {
         ${
           prevPage
             ? `<a class="pager-link prev" href="${relativeHref(page.outRel, prevPage.outRel)}">
-                <span class="pager-dir"><span class="pager-arrow" aria-hidden="true">←</span> Previous</span>
+                <span class="pager-dir"><span class="pager-arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path class="pager-arm-top" d="M6 4L10 8"/><path class="pager-arm-bottom" d="M10 8L6 12"/></svg></span> Previous</span>
                 <span class="pager-title">${escapeHtml(prevPage.label)}</span>
               </a>`
             : "<span></span>"
@@ -1312,7 +1343,7 @@ function buildAllPages() {
         ${
           nextPage
             ? `<a class="pager-link next" href="${relativeHref(page.outRel, nextPage.outRel)}">
-                <span class="pager-dir">Next <span class="pager-arrow" aria-hidden="true">→</span></span>
+                <span class="pager-dir">Next <span class="pager-arrow" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path class="pager-arm-top" d="M6 4L10 8"/><path class="pager-arm-bottom" d="M10 8L6 12"/></svg></span></span>
                 <span class="pager-title">${escapeHtml(nextPage.label)}</span>
               </a>`
             : ""
@@ -1357,12 +1388,14 @@ function buildAllPages() {
         <kbd class="search-kbd">⌘K</kbd>
       </button>
       <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle colour theme">
-        <svg class="theme-icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+        <span class="theme-icons">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
           <circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
         </svg>
-        <svg class="theme-icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M13.2 9.8A5.4 5.4 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7Z"/>
         </svg>
+        </span>
       </button>
       <a class="icon-btn" href="https://github.com/InnovaRobotics/innex-1" aria-label="INNEX-1 GitHub repository">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.8.39-2.18-.87-2.18-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.4.04-.4.65.05 1 .67 1 .67.58 1 1.52.71 1.89.54.06-.42.23-.71.41-.87-1.44-.16-2.95-.72-2.95-3.2 0-.71.25-1.29.67-1.74-.07-.16-.29-.82.06-1.72 0 0 .55-.18 1.79.67a6.2 6.2 0 0 1 3.26 0c1.24-.85 1.79-.67 1.79-.67.35.9.13 1.56.06 1.72.42.45.67 1.03.67 1.74 0 2.49-1.52 3.04-2.96 3.2.24.2.44.6.44 1.21v1.79c0 .17.12.38.45.31A6.5 6.5 0 0 0 8 1.5Z"/></svg>
@@ -1381,14 +1414,16 @@ function buildAllPages() {
     <ul class="search-results" id="search-results" role="listbox" aria-label="Search results"></ul>
   </dialog>
 
-  <details class="mobile-nav">
+  <details class="mobile-nav expander">
     <summary>
       <span>${escapeHtml(page.groupTitle)} · ${escapeHtml(page.label)}</span>
       <svg class="group-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </summary>
+    <div class="expander-panel"><div class="expander-inner">
     <nav class="mobile-nav-panel" aria-label="Mobile documentation">
       ${sidebarHtml}
     </nav>
+    </div></div>
   </details>
 
   <div class="shell">
@@ -1429,7 +1464,7 @@ function buildAllPages() {
   <script src="${searchScriptHref}" defer></script>
   <script>
     (() => {
-      // 1. Theme toggle (disable colour transitions during switch so nothing smears, then pop icon)
+      // 1. Theme toggle (disable colour transitions during switch so nothing smears)
       const themeBtn = document.getElementById("theme-toggle");
       themeBtn?.addEventListener("click", () => {
         const htmlEl = document.documentElement;
@@ -1440,9 +1475,30 @@ function buildAllPages() {
         void htmlEl.offsetHeight;
         requestAnimationFrame(() => {
           htmlEl.classList.remove("theme-switching");
-          themeBtn.classList.remove("is-popping");
-          void themeBtn.offsetWidth;
-          themeBtn.classList.add("is-popping");
+        });
+      });
+
+      // iOS Safari shows :active styles only when the page has a touch listener
+      document.addEventListener("touchstart", () => {}, { passive: true });
+
+      // Expanding sections: animate both ways, and close only when the animation ends
+      document.querySelectorAll(".expander").forEach((el) => {
+        let timer = 0;
+        el.querySelector(":scope > summary").addEventListener("click", (e) => {
+          e.preventDefault();
+          clearTimeout(timer);
+          if (el.open && el.dataset.open !== "false") {
+            el.dataset.open = "false";
+            timer = setTimeout(() => {
+              el.open = false;
+              delete el.dataset.open;
+            }, 250);
+          } else {
+            el.dataset.open = "false";
+            el.open = true;
+            void el.offsetHeight;
+            delete el.dataset.open;
+          }
         });
       });
 
@@ -1468,16 +1524,20 @@ function buildAllPages() {
       const closeBtn = document.getElementById("toc-sheet-close");
       const topBtn = document.getElementById("toc-sheet-top");
 
+      let sheetTimer = 0;
       const openSheet = () => {
         if (!sheet || !backdrop || !fab) return;
+        clearTimeout(sheetTimer);
         backdrop.hidden = false;
         sheet.hidden = false;
+        void sheet.offsetHeight;
         document.documentElement.style.overflow = "hidden";
         requestAnimationFrame(() => {
           backdrop.dataset.open = "true";
           sheet.dataset.open = "true";
           const active = sheet.querySelector('.toc-sheet-link[aria-current="location"]');
           if (active && sheetScroll) active.scrollIntoView({ block: "center", behavior: "instant" });
+          sheet.focus({ preventScroll: true });
         });
         fab.setAttribute("aria-expanded", "true");
       };
@@ -1488,14 +1548,42 @@ function buildAllPages() {
         delete sheet.dataset.open;
         document.documentElement.style.overflow = "";
         fab.setAttribute("aria-expanded", "false");
-        setTimeout(() => {
+        if (sheet.contains(document.activeElement)) fab.focus({ preventScroll: true });
+        sheetTimer = setTimeout(() => {
           backdrop.hidden = true;
           sheet.hidden = true;
-        }, 240);
+        }, 250);
       };
 
       fab?.addEventListener("click", () => (sheet?.dataset.open === "true" ? closeSheet() : openSheet()));
       backdrop?.addEventListener("click", closeSheet);
+
+      // Drag the top of the sheet down to close it. A short drag springs back.
+      const grip = document.getElementById("toc-sheet-grip");
+      let drag = null;
+      grip?.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button") || sheet.dataset.open !== "true") return;
+        drag = { y: e.clientY, t: performance.now(), d: 0 };
+        grip.setPointerCapture(e.pointerId);
+        sheet.classList.add("is-dragging");
+      });
+      grip?.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        drag.d = Math.max(0, e.clientY - drag.y);
+        sheet.style.translate = \`0 \${drag.d}px\`;
+      });
+      const endDrag = () => {
+        if (!drag) return;
+        const speed = drag.d / Math.max(1, performance.now() - drag.t);
+        const shouldClose = drag.d > sheet.offsetHeight * 0.3 || speed > 0.6;
+        drag = null;
+        sheet.classList.remove("is-dragging");
+        void sheet.offsetHeight;
+        sheet.style.translate = "";
+        if (shouldClose) closeSheet();
+      };
+      grip?.addEventListener("pointerup", endDrag);
+      grip?.addEventListener("pointercancel", endDrag);
       closeBtn?.addEventListener("click", closeSheet);
       topBtn?.addEventListener("click", () => {
         closeSheet();
@@ -1644,6 +1732,7 @@ function buildAllPages() {
         resetZoom(false);
         document.documentElement.style.overflow = "hidden";
         lightbox.hidden = false;
+        void lightbox.offsetHeight;
         requestAnimationFrame(() => {
           lightbox.dataset.open = "true";
           lbClose?.focus();
@@ -1661,7 +1750,7 @@ function buildAllPages() {
           lastLbTrigger = null;
         };
         if (instant) finish();
-        else setTimeout(finish, 160);
+        else setTimeout(finish, 150);
       };
 
       document.querySelectorAll("#doc-article .figure-frame img").forEach((img) => {

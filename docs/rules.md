@@ -1,6 +1,6 @@
 # Competition rules
 
-This page summarises the UK Lunabotics rules that shape INNEX-1's software, sensing and run operations. Three sources apply:
+This page summarises the UK Lunabotics rules that apply to INNEX-1's software, sensing and run operations. Three sources apply:
 
 - The UK Lunabotics 2026 Rule Book, v1.0, dated 18 May 2026, which forms the baseline for most sections here.
 - The UK Lunabotics 2027 draft rule book, v0.1, dated 3 October 2026, which builds on the 2026 rules and remains subject to revision until the final rulebook appears on [uklunabotics.co.uk](https://uklunabotics.co.uk/). [Differences in the 2027 draft](#differences-in-the-2027-draft) lists the changes that matter to the team.
@@ -196,7 +196,7 @@ Main changes in the UK Lunabotics 2027 draft rule book (v0.1, 3 October 2026):
 On 4 November 2026, James Cole (UK Lunabotics) answered five team questions by email. Treat these points as provisional until the final 2027 rulebook confirms them:
 
 - Walls and localisation: mapping the pit walls as obstacles for autonomy and navigation is expected to be allowed, while hard-coding the arena's dimensions into the navigation system is forbidden. Colliding with the pit walls remains forbidden, and the arena chief can stop a run if a collision looks likely.
-- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router sits in the arena corner and the rover carries a Wi-Fi client radio only.
+- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router is in the arena corner and the rover has a Wi-Fi client radio only.
 - Beacon frame: official dimensions will be published later. Any number of markers or devices can sit on the beacon as long as all occupy one face (a flat surface).
 - Independent autonomy scoring: autonomy tasks are classified independently so a failure in one stage does not erase credit earned in other tasks, with full points awarded once all steps succeed.
 - Run time divisor: the time `T` in the berm scoring formulas is the actual duration of the run when the team tells the judge it has finished.

@@ -1,94 +1,90 @@
 # Set up a coding agent
 
-Install one coding agent, connect it to Ubuntu 24.04, and verify that it loads `AGENTS.md`, `.agents/skills/`, and the shared research MCP servers. Complete [Onboarding](../../ONBOARDING.md) first so your Ubuntu workspace builds cleanly with `colcon build` and `colcon test`.
+Complete [Onboarding](../../ONBOARDING.md) first so your Ubuntu 24.04 workspace builds and passes `colcon test`. Then pick one agent, connect it to Ubuntu, and run the four checks at the end of this page.
 
-## Choose an agent
+## Pick an agent
 
-Every tool in the following sections reads `AGENTS.md` and `.agents/skills/` from the repository. Start with a free UK student option, or use a paid plan for manual selection of stronger coding models.
+All of the tools below read `AGENTS.md` and `.agents/skills/`. Prices and limits change, so check the linked vendor page before subscribing.
 
-### Free UK student options
+### Recommended: Google AI Pro at the student price
 
-- [GitHub Copilot Student](https://github.com/education/students) is the strongest free starting point for University of Leicester students. Verify your university email or proof of enrolment through GitHub Education to unlock Copilot in VS Code (including Agent mode), Copilot CLI, MCP support, and Agent Skills at no cost. Copilot Student uses automatic model selection instead of manual model picking (see [GitHub Copilot plans](https://docs.github.com/en/copilot/get-started/plans)).
-- [Google Antigravity](https://antigravity.google/docs/getting-started/) offers a free individual tier with weekly rate limits across its desktop app, editor extensions, and terminal CLI (`agy`). Install the CLI inside Ubuntu with:
-  ```bash
-  curl -fsSL https://antigravity.google/cli/install.sh | bash
-  ```
-  UK university students can also check Google's student offer for Google AI Plus, which expands Gemini app usage with Gemini 4 Hydrogen, though higher Antigravity agent limits sit on Google AI Pro (which Google periodically discounts for introductory months).
+[Google Antigravity](https://antigravity.google/docs/getting-started/) is a coding agent with a desktop app, editor extensions and a terminal CLI (`agy`). We recommend it with a Google AI Pro plan. UK students pay £4.79 a month for up to four years instead of £18.99 (December 2026 price on Google's [student offers page](https://one.google.com/ai-student)).
 
-### Paid upgrades
+The paid Pro plan adds Gemini Neon, Gemini Carbon, Claude Sonnet 5.5 and Claude Opus 5.5 to Antigravity. Its quota resets every 5 hours, up to a weekly limit ([Antigravity plans](https://antigravity.google/docs/plans/)).
 
-If you hit rate limits or want manual selection of top-ranked coding models across multi-file ROS 2 tasks, three paid options work well with `innex-1`:
+1. Sign in to the [student offers page](https://one.google.com/ai-student) with a personal Google account. University accounts aren't eligible.
+2. Choose Google AI Pro. The same page offers Google AI Plus free for 12 months, but in Antigravity Plus has the same models as the free tier.
+3. Verify that you're a student and add a payment card. You must be 18 or over. If you get stuck, see [Google's help page](https://support.google.com/googleone/answer/17422238?hl=en-GB).
+4. Install the CLI inside Ubuntu:
+   ```bash
+   curl -fsSL https://antigravity.google/cli/install.sh | bash
+   ```
 
-- [GitHub Copilot Pro](https://docs.github.com/en/copilot/get-started/plans) adds manual model selection across Claude, GPT, and Gemini models inside VS Code Agent mode and Copilot CLI.
-- [Claude Code](https://code.claude.com/docs/en/overview) runs in your terminal, IDE, or desktop app with a Claude Pro or higher subscription. Install it inside Ubuntu with:
+### Start for free
+
+- [GitHub Copilot Student](https://github.com/education/students) is free for verified University of Leicester students. Verify your university email through GitHub Education to use Copilot in VS Code (including Agent mode) and Copilot CLI. It uses automatic model selection and excludes third-party agents (see [GitHub Copilot plans](https://docs.github.com/en/copilot/get-started/plans)).
+- Antigravity also works without a paid plan. As of December 2026 the free tier includes Gemini Helium and Gemini Hydrogen, with a quota that resets once a week ([Antigravity pricing](https://antigravity.google/pricing/)). Install it with the command above.
+
+### Other paid options
+
+These also work with `innex-1`:
+
+- [GitHub Copilot Pro](https://github.com/features/copilot/plans) ($10 USD/month as of December 2026) adds manual model selection, a monthly credit allowance and third-party agents in VS Code and Copilot CLI.
+- [Claude Code](https://code.claude.com/docs/en/overview) runs in your terminal, IDE or desktop app with a Claude Pro subscription ($20 USD/month billed monthly before tax as of December 2026, see [Claude pricing](https://claude.com/pricing)). Install inside Ubuntu:
   ```bash
   curl -fsSL https://claude.ai/install.sh | bash
   ```
-- [OpenAI Codex](https://learn.chatgpt.com/docs/codex/cli) runs in your terminal, IDE, or cloud tasks with a ChatGPT Plus or higher subscription. Skip ChatGPT Free for coding work, because its model and usage limits are too narrow for multi-file ROS 2 changes. Install the CLI inside Ubuntu with:
+- [OpenAI Codex CLI](https://learn.chatgpt.com/docs/codex/cli) runs in your terminal or IDE with a ChatGPT Plus subscription (£20/month in the UK as of December 2026). Install inside Ubuntu:
   ```bash
   curl -fsSL https://chatgpt.com/codex/install.sh | sh
   ```
 
 ### Open-source option
 
-[OpenCode](https://opencode.ai/docs/) is an open-source terminal and desktop coding agent that reads `AGENTS.md` and `.agents/skills/`. Use it if you prefer an open-source client and want to connect your own model provider or subscription with `/connect`.
+[OpenCode](https://opencode.ai/docs/) is an open-source terminal, desktop and web agent that reads `AGENTS.md` and `.agents/skills/`. Install it inside Ubuntu and connect your own provider or subscription:
 
-## Choose models with benchmarks
+```bash
+curl -fsSL https://opencode.ai/v2/install | bash
+```
 
-Before paying for a subscription or selecting a model inside an agent, check independent coding benchmarks that grade real repositories instead of marketing charts:
+## Compare models with benchmarks
 
-- [FrontierCode 2.0](https://cognition.com/frontiercode) grades whether a maintainer would merge an agent's pull request across real multi-file repositories, checking correctness, tests, scope discipline, and codebase conventions, and plots score against cost.
-- [Terminal-Bench](https://www.tbench.ai/) measures how reliably an agent completes real shell, build, and debugging tasks inside a Linux terminal.
+If you want to compare models before paying for one, check two public benchmarks that test real repository and terminal work:
 
-Compare both score and cost per task. Models that score well on multi-file pull request mergeability make fewer broken edits across URDF, XML launch files, and Python nodes than models tuned for isolated single-function puzzles.
+- [FrontierCode 2.0](https://cognition.com/frontiercode) grades whether a maintainer would merge an agent's pull request across multi-file repositories, and plots score against cost.
+- [Terminal-Bench](https://www.tbench.ai/) measures how reliably an agent finishes shell, build and debugging tasks in a Linux terminal.
 
 ## Connect to Ubuntu
 
-Edit and run commands inside Ubuntu 24.04 so every build and test runs against ROS 2 Jazzy.
+Edit and run commands inside Ubuntu 24.04 so every build and test uses ROS 2 Jazzy.
 
 ### Mac with a UTM virtual machine
 
-1. Install [VS Code](https://code.visualstudio.com/) on macOS.
-2. Open the **Extensions** view and install **Remote - SSH** (`ms-vscode-remote.remote-ssh`).
-3. Start your UTM virtual machine and check its IP address (see [Connect over SSH](../setup-mac.md#connect-over-ssh)).
-4. Press Cmd+Shift+P, select **Remote-SSH: Connect to Host**, and enter `USERNAME@IP_ADDRESS`.
-5. In the remote window, click **Open Folder** and select your cloned `innex-1` repository inside Ubuntu.
-6. Run terminal agents (`claude`, `codex`, `agy`, or `opencode`) inside VS Code's integrated terminal or from a macOS terminal connected with `ssh USERNAME@IP_ADDRESS`.
+1. Install [VS Code](https://code.visualstudio.com/) on macOS and add the **Remote - SSH** extension (`ms-vscode-remote.remote-ssh`).
+2. Start your UTM virtual machine and find its IP address (see [Connect over SSH](../setup-mac.md#connect-over-ssh)).
+3. Press Cmd+Shift+P, choose **Remote-SSH: Connect to Host**, and enter `USERNAME@IP_ADDRESS`.
+4. Open your cloned `innex-1` folder inside Ubuntu.
+5. Run terminal agents (`agy`, `claude`, `codex` or `opencode`) in VS Code's integrated terminal, or from a macOS terminal over `ssh USERNAME@IP_ADDRESS`.
 
 ### Windows with WSL
 
-1. Install [VS Code](https://code.visualstudio.com/) on Windows.
-2. Open the **Extensions** view and install **WSL** (`ms-vscode-remote.remote-wsl`).
-3. Open an Ubuntu 24.04 terminal (see [Open Ubuntu](../setup-windows.md#open-ubuntu)), move into your cloned `innex-1` repository, and run:
-   ```bash
-   code .
-   ```
-4. Run terminal agents inside the Ubuntu WSL terminal or VS Code's integrated WSL terminal.
+1. Install [VS Code](https://code.visualstudio.com/) on Windows and add the **WSL** extension (`ms-vscode-remote.remote-wsl`).
+2. Open an Ubuntu 24.04 terminal (see [Open Ubuntu](../setup-windows.md#open-ubuntu)), move to your cloned `innex-1` folder, and run `code .`.
+3. Run terminal agents in the Ubuntu WSL terminal or VS Code's integrated terminal.
 
 ### Native Ubuntu
 
-Open the `innex-1` repository directly in VS Code or start your terminal agent from the repository root inside your ROS 2 workspace.
+Open the `innex-1` folder directly in VS Code, or run your terminal agent from the repository root.
 
-## Connect research MCP servers
+## Connect Context7 and Exa
 
-The repository includes a root `.mcp.json` file with the public Context7 and Exa endpoints from [Research tools](../../CONTRIBUTING.md#research-tools). Claude Code and VS Code Copilot read `.mcp.json` automatically when you trust the workspace.
+Claude Code and VS Code Copilot read the repo's `.mcp.json` file automatically once you trust the workspace. If your tool uses a separate MCP config file (for example Codex CLI or OpenCode), add the two URLs from [Research tools](../../CONTRIBUTING.md#research-tools) in your user config.
 
-If your agent uses a separate MCP configuration file (such as Codex CLI or OpenCode), add the Context7 and Exa URLs from [Research tools](../../CONTRIBUTING.md#research-tools) in your user-level configuration.
+## Check that it works
 
-## Add voice input
+Start your agent inside the `innex-1` folder in Ubuntu and ask these four prompts:
 
-Speaking a prompt captures more context than typing a single short sentence when you describe a bug or plan a change. Use any of these on your laptop while the agent runs in Ubuntu:
-
-- macOS Dictation: enable in **System Settings** > **Keyboard** > **Dictation** and double-press the Dictation key.
-- Windows Voice Typing: press Windows+H in any text field or terminal.
-- Built-in microphone button: available in most desktop agent apps and VS Code chat panels.
-- [Superwhisper](https://superwhisper.com/) (macOS): local push-to-talk speech-to-text if you dictate technical terms regularly.
-
-## Verify your setup
-
-Open your agent inside the `innex-1` repository on Ubuntu and run these four checks:
-
-1. Ask: `What Ubuntu, ROS 2, Gazebo, and JetPack versions does this repository use?` Confirm that the answer matches [AGENTS.md](../../AGENTS.md#versions).
-2. Ask: `Which skills are available in .agents/skills/?` Confirm that it lists `ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose`, and `technical-docs`.
-3. Ask: `Use Context7 or Exa to check how ROS 2 Jazzy XML launch files declare a launch argument.` Confirm that the agent calls an MCP tool instead of answering from memory alone.
-4. Ask: `Run colcon test from the workspace root and report the summary.` Confirm that the agent executes the command inside Ubuntu and reports `0 errors` and `0 failures`.
+1. `What Ubuntu, ROS 2, Gazebo, and JetPack versions does this repository use?` Confirm the answer matches [AGENTS.md](../../AGENTS.md#versions).
+2. `Which skills are available in .agents/skills/?` Confirm it lists `ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose` and `technical-docs`.
+3. `Use Context7 or Exa to check how ROS 2 Jazzy XML launch files declare a launch argument.` Confirm it calls an MCP tool.
+4. `Run colcon test from the workspace root and report the summary.` Confirm it runs inside Ubuntu and reports `0 errors` and `0 failures`.

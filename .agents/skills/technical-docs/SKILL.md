@@ -35,7 +35,8 @@ British English. Contractions ("don't", "can't", "it's"). "You" for the reader. 
 3. Put the node, sensor or person in the subject and what it does in the verb.
 4. Prefer verbs to "-tion" nouns. Cut trailing "-ing" clauses, stacked clauses and three-item lists added for rhythm.
 5. Use contractions and vary sentence length. Don't end a section with a summary closer.
-6. Avoid human thoughts or feelings for machines ("knows", "has no idea", "thinks", "sees", "remembers", "wants", "says", "decides"); describe the real mechanism instead. Keep ordinary idioms ("listens on port 8765", "detects", "stores").
+6. Avoid human thoughts or feelings for machines ("knows", "has no idea", "thinks", "sees", "remembers", "wants", "says", "decides") and lively verbs or figures of speech; use the ordinary verb instead (write "the `seq` counter increases by one every frame", not "the `seq` counter climbs by one"). Keep ordinary idioms ("listens on port 8765", "detects", "stores") and literal verbs.
+   - Omit build status from design and subsystem docs. Don't write about which code exists or doesn't exist or draw dashed boxes for unbuilt packages; only an empty package's own `README.md` gets one plain sentence saying it contains no nodes.
    - Say it outright. Avoid clever lines, proverbs or figures of speech that leave the reader to work out what happens. Test each sentence: could a new student say what happens, to what and why?
    - Explain the cause of what a figure shows: what the marks are, what caused the pattern and what changes it.
    - When you name a method (such as VGICP), explain in plain words what it does. A link is an extra, never the explanation.

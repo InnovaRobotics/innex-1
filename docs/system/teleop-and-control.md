@@ -11,7 +11,7 @@ For exact topic names, message types, QoS settings and limits, see [Control inte
 Hold the LB button on the gamepad and push a stick. `innex_teleop` reads the stick position and sends two ROS messages over Wi-Fi: a drive command on `/cmd_vel` (forward speed in m/s and turn rate in rad/s) and a mechanism command on `/mechanism_cmd` (belt, lift, gate, vibration and Start). Only `innex_teleop` publishes these two topics.
 
 ![Five boxes in a row from left to right. The Gamepad connects by USB to innex_teleop on the Laptop, which sends commands over Wi-Fi to innex_drive_bridge on the Jetson. The Jetson connects by USB to teensy_drive on the Teensy, which sends serial commands to the Motor controllers for the six wheels.](../images/command-path.svg)
-*Each arrow shows one link in the path from the gamepad to the six wheels. Belt, lift, gate and vibration commands take the same path as far as the Teensy. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
+*Each arrow shows one link in the path from the gamepad to the six wheels. The laptop is plugged into the router by Ethernet, and the router sends the Wi-Fi. Belt, lift, gate and vibration commands take the same path as far as the Teensy. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
 
 On the Jetson, `innex_drive_bridge` turns the requested forward speed and turn rate into one target speed for the left wheels and one for the right wheels, in milliradians per second.
 
@@ -29,7 +29,7 @@ To prevent that, every command goes in a fixed 24-byte frame (`DR` version 2). H
  "DR"   v2  flags     seq       left mrad/s   right mrad/s  lift    belt    gate    CRC-16
 ```
 
-Two fields catch bad frames. The `seq` counter climbs by one on every frame, so the Teensy ignores duplicates and frames that arrive out of order. The final two bytes are a **CRC-16** checksum worked out from bytes 0 to 21. If noise flips a bit anywhere in the frame, the checksum won't match and the Teensy disarms at once.
+The Teensy uses two fields to reject bad frames. The `seq` counter increases by one every frame, so the Teensy ignores duplicates and frames that arrive out of order. The final two bytes are a **CRC-16** checksum worked out from bytes 0 to 21. If noise flips a bit anywhere in the frame, the checksum won't match and the Teensy disarms at once.
 
 The Teensy replies at 50 Hz with a 32-byte status frame (`ST` version 2). `innex_drive_bridge` publishes the newest values on `/mechanism_state` at 10 Hz. [`PROTOCOL.md`](../../firmware/teensy_drive/PROTOCOL.md) holds the full byte tables and rules.
 
@@ -37,22 +37,22 @@ The Teensy replies at 50 Hz with a 32-byte status frame (`ST` version 2). `innex
 
 No single computer can detect its own freeze. If the Jetson hangs, a timer running on the Jetson stops with it. If Wi-Fi drops, letting go of LB on the laptop never reaches the rover.
 
-Three parts check for silence on their own clocks. First, the operator holds LB/L1 on the gamepad to send movement at all; letting go of LB makes `innex_teleop` send zeros. Beyond that, the three rows of the diagram show what happens when something breaks downstream.
+The rover only moves while the operator holds LB/L1 on the gamepad. Letting go of LB makes `innex_teleop` send zeros. If a connection fails after that, three parts each stop the wheels when messages stop arriving, and each uses its own timer. The three rows of the diagram show one failure each.
 
 ![Three rows on one time axis starting at a dashed vertical line labelled Last message. Row 1: Wi-Fi drops, no commands arrive, the drive bridge stops the rover at 500 ms. Row 2: Jetson stops, no serial frames arrive, the Teensy stops the rover at 250 ms. Row 3: Teensy stops, no motor commands arrive, the motor controllers stop the wheels at 200 ms.](../images/lost-connection.svg)
 *Each row is a separate failure, measured from the last message that part received. The lower bars are shorter because those links run faster.*
 
-Say Wi-Fi drops while you're driving forward. No `/cmd_vel` or `/mechanism_cmd` messages reach the Jetson. `innex_drive_bridge` times the silence on its own clock (one that only counts forward and never jumps when the system time changes). After 500 ms, it stops the rover by sending zero wheel speeds and zero mechanism commands to the Teensy at 50 Hz.
+Say Wi-Fi drops while you're driving forward. No `/cmd_vel` or `/mechanism_cmd` messages reach the Jetson. `innex_drive_bridge` measures the time since the last message on its own clock (one that only counts forward and never jumps when the system time changes). After 500 ms, it stops the rover by sending zero wheel speeds and zero mechanism commands to the Teensy at 50 Hz.
 
 Now say the Jetson itself freezes or `innex_drive_bridge` crashes. No serial frames travel down the USB cable. After 250 ms without a valid, advancing frame, the Teensy sets every target to zero and disarms. A separate hardware timer on the Teensy also resets the chip if its own loop stops for 250 ms.
 
-Last, say the Teensy stops sending motor commands over the wire to the three Sabertooth motor controllers. Those controllers expect a packet every 20 ms, even when the rover is stopped. Each controller has its own 200 ms timeout saved in its memory, so silence on the wire stops the wheels anyway.
+Last, say the Teensy stops sending motor commands over the wire to the three Sabertooth motor controllers. Those controllers need a packet every 20 ms, even when the rover is stopped. Each controller has its own 200 ms timeout saved in its memory, so the wheels stop when packets stop arriving.
 
-A timer that expects regular input and turns outputs off when input stops is called a **watchdog**. Never disable or lengthen one (see [Rover safety](../safety.md#during-a-run)).
+A timer that checks for regular input and turns outputs off when input stops is called a **watchdog**. Never disable or lengthen one (see [Rover safety](../safety.md#during-a-run)).
 
 After any timeout, fault or restart, the rover doesn't start moving again just because messages return. The drive bridge waits until you let go of the sticks and buttons and send an all-zero command. After power-up or an E-stop, the Teensy also waits for motor power to stay steady for 1 s and for a fresh press of Start with everything released.
 
-In simulation, `cmd_vel_watchdog` models the 500 ms silence timer ahead of Gazebo's `DiffDrive` plugin. Exact timers and exceptions are in [Control interfaces](../interfaces/control.md#timeouts-and-limits).
+In simulation, `cmd_vel_watchdog` applies the same 500 ms timeout ahead of Gazebo's `DiffDrive` plugin. Exact timers and exceptions are in [Control interfaces](../interfaces/control.md#timeouts-and-limits).
 
 ## Command freshness
 
@@ -83,17 +83,17 @@ Dividing each wheel's linear speed by the wheel radius gives its turn rate in ra
 
 ## Quadrature encoders
 
-Each wheel motor carries a **quadrature encoder** that counts wheel rotation. A single pulse wire can measure speed, not direction. A quadrature encoder sends two square waves shifted by a quarter turn (90 degrees), so the Teensy can tell which way the wheel spins from which wave rises first.
+Each wheel motor carries a **quadrature encoder** that counts wheel rotation. A single pulse wire can measure speed, not direction. A quadrature encoder sends two square waves shifted by a quarter turn (90 degrees), so the Teensy can determine which way the wheel spins from which wave rises first.
 
 The Teensy counts every edge on the front and rear wheels of each side (`1440` counts per wheel turn). The encoders run from `3.3 V` only, because `5 V` damages Teensy 4.1 pins.
 
-Those counts also hold wheel speed. A fixed motor power slows down in soft sand, so when a side lags its target, the Teensy adds power until it catches up. The [firmware README](../../firmware/teensy_drive/README.md#wheel-speed) gives the limits and encoder-fault rules.
+The Teensy also uses those counts to keep the wheels at the target speed. A fixed motor power slows down in soft sand, so when a side is slower than its target, the Teensy adds power until it reaches the target. The [firmware README](../../firmware/teensy_drive/README.md#wheel-speed) gives the limits and encoder-fault rules.
 
 ## Excavation and dump actuators
 
-You dig with the rover standing still. Moving even a few centimetres with the ladder lowered feeds the buckets more sand than they can carry. You start the belt first and lower the ladder in short taps. While the belt runs, `innex_drive_bridge` holds the rover straight and at most `0.05 m/s` until the belt is off and the sticks are centred.
+You dig with the rover standing still. Moving even a few centimetres with the ladder lowered fills the buckets with more sand than they can carry. You start the belt first and lower the ladder in short taps. While the belt runs, `innex_drive_bridge` stops the rover from turning and limits it to `0.05 m/s` until the belt is off and the sticks are centred.
 
-The Teensy runs the belt at one dig speed, or half speed in reverse to clear a jam, and watches speed pulses from the belt driver. If the belt jams, it stops and stays off until you let go of the trigger for `0.3 s`. Nothing retries into a jam.
+The Teensy runs the belt at one dig speed, or half speed in reverse to clear a jam, and reads speed pulses from the belt driver. If the belt jams, it stops and stays off until you let go of the trigger for `0.3 s`. Nothing retries into a jam.
 
 The bed is fixed at a `10.6°` slope, low at the rear, so dumping takes three steps:
 
@@ -107,7 +107,7 @@ Every watchdog applies to the ladder, gate and vibration motors too. The lift an
 
 The red latching E-stop disconnects battery power directly from every motor controller. Use it as an emergency cut-off, not normal braking.
 
-The Teensy checks pin `9` to see whether motor power is present. After power-up or an E-stop, it stays disarmed until motor power has been steady for `1 s` and you press Start with LB up and every stick, trigger and button let go. A button held through an E-stop release can't move the rover.
+The Teensy reads pin `9` to check whether motor power is present. After power-up or an E-stop, it stays disarmed until motor power has been steady for `1 s` and you press Start with LB up and every stick, trigger and button let go. A button held through an E-stop release can't move the rover.
 
 ## Further reading
 

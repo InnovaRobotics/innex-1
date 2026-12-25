@@ -13,7 +13,7 @@ A pair of cameras that measures distance by matching the same scene from two sli
 ## AprilTag
 <!-- subtitle: Square visual fiducial marker | aliases: AprilTags -->
 
-A square black-and-white visual marker that camera software detects to report the marker's ID and 3D pose relative to the lens. The arena beacon carries one. See [Localisation](system/localisation.md) and the [AprilTag library](https://github.com/AprilRobotics/apriltag).
+A square black-and-white visual marker that camera software detects to report the marker's ID and 3D pose relative to the lens. The arena beacon has one. See [Localisation](system/localisation.md) and the [AprilTag library](https://github.com/AprilRobotics/apriltag).
 
 ## Berm
 <!-- subtitle: Construction target pile | aliases: regolith -->
@@ -73,7 +73,7 @@ A common robotics algorithm that combines several noisy sensor readings over tim
 ## Encoder
 <!-- subtitle: Hall-effect quadrature rotation sensor | aliases: encoders, quadrature encoder, quadrature encoders -->
 
-A sensor that tracks wheel or motor rotation. INNEX-1's wheel motors carry Hall-effect quadrature encoders whose two pulse channels sit a quarter cycle apart so the Teensy can read both speed and direction. See [Teleop and rover control](system/teleop-and-control.md).
+A sensor that tracks wheel or motor rotation. INNEX-1's wheel motors have Hall-effect quadrature encoders whose two pulse channels are a quarter cycle apart so the Teensy can read both speed and direction. See [Teleop and rover control](system/teleop-and-control.md).
 
 ## Fiducial
 <!-- subtitle: Calibrated reference marker | aliases: fiducials -->
@@ -133,7 +133,7 @@ Estimating rover motion by matching each 3D LiDAR scan to earlier ones (for exam
 ## Message
 <!-- subtitle: Typed ROS 2 data structure -->
 
-One typed unit of data published on a ROS 2 topic. For example, `geometry_msgs/msg/TwistStamped` carries linear and angular velocities alongside a timestamp and coordinate frame. See [ROS 2 Jazzy interfaces](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Interfaces.html).
+One typed unit of data published on a ROS 2 topic. For example, `geometry_msgs/msg/TwistStamped` contains linear and angular velocities alongside a timestamp and coordinate frame. See [ROS 2 Jazzy interfaces](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Interfaces.html).
 
 ## Mux
 <!-- subtitle: Command source multiplexer | aliases: multiplexer, command multiplexer -->
@@ -233,4 +233,4 @@ A single cube in a 3D grid that groups nearby sensor points together. `lidar_odo
 ## Watchdog
 <!-- subtitle: Safety deadline timer | aliases: watchdogs -->
 
-A timer expecting regular input that triggers a safe fallback (stopping all motor outputs) whenever input stops arriving within its deadline. Simulation (`cmd_vel_watchdog`, 500 ms), the Jetson drive bridge (`innex_drive_bridge`, 500 ms) and the Teensy (`teensy_drive`, 250 ms) each enforce independent watchdogs. See [Teleop and rover control](system/teleop-and-control.md#stop-at-three-layers).
+A timer that checks for regular input and triggers a safe fallback (stopping all motor outputs) whenever input stops arriving within its deadline. Simulation (`cmd_vel_watchdog`, 500 ms), the Jetson drive bridge (`innex_drive_bridge`, 500 ms) and the Teensy (`teensy_drive`, 250 ms) each enforce independent watchdogs. See [Teleop and rover control](system/teleop-and-control.md#stop-at-three-layers).

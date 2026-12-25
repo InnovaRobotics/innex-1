@@ -2,11 +2,11 @@
 
 During an autonomous run, the rover has to cross a field of random boulders and craters, dig sand, drive back to the berm and dump. Navigation picks a clear path and steers along it with `/cmd_vel` commands. A mission loop decides which step comes next and when to stop.
 
-`src/innex_navigation` holds no nodes. This page explains the ideas and competition constraints that a navigation and mission stack for INNEX-1 must handle, not running code.
+This page explains how each part works and which competition rules affect it.
 
 ## Costmap inflation
 
-Judges place boulders and craters at random before each round, and competition rules forbid pre-programmed paths across the arena. A planner therefore builds a live **costmap**: a 2D grid over the floor where each square holds a cost for placing the rover's centre there.
+Judges place boulders and craters at random before each round, and competition rules forbid pre-programmed paths across the arena. A planner therefore builds a live **costmap**: a 2D grid over the floor where each square stores a cost for placing the rover's centre there.
 
 If a planner treated the rover as a single point and routed 5 cm past a boulder, the tyres would clip the rock for a 30-point penalty. Costmaps avoid this through **inflation**, which wraps each boulder in two bands around its centre.
 
@@ -38,7 +38,7 @@ One autonomous run repeats a loop between the excavation zone and the constructi
 
 Under the provisional 4 November organiser clarification, run time `T` in both berm scoring formulas (`4.4 * V / (T * m)` and `1.5 * V / (T * E)`) is the elapsed time when the team ends the run. Full autonomy (600 points) requires at least two complete cycles with a scoring berm. Because total energy `E` only rises with time, stopping cleanly after two fast cycles can score higher than starting a slow third pass.
 
-Before moving in autonomy, a mission controller must confirm that odometry and arena poses are arriving at rate and that the `map -> odom -> base_link` transform chain is fresh. It also checks that the beacon tag was detected recently (because covariance doesn't grow while the tag is hidden) and that no E-stop is latched.
+Before moving in autonomy, a mission controller must confirm that odometry and arena poses are arriving at rate and that the `map -> odom -> base_link` transform chain is fresh. It also checks that the beacon tag was detected recently (because covariance doesn't grow while the tag is out of view) and that no E-stop is latched.
 
 During a run, loose sand or sensor shadows can stall progress. Any recovery (such as clearing stale marks around the rover, backing up briefly, or pausing for a fresh scan) needs strict retry and time limits. Once those limits run out, the rover stops and reports failure.
 
@@ -48,8 +48,6 @@ Competition rules define the exact point where manual control must stop for each
 
 ## Further reading
 
-- [Perception and sensor interfaces](../interfaces/perception.md#limits-and-gaps) and [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
+- [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
 - [Nav2 Jazzy documentation](https://docs.nav2.org/)
 - [Nav2 Smac Planner](https://docs.nav2.org/configuration/packages/configuring-smac-planner.html) and [Regulated Pure Pursuit](https://docs.nav2.org/configuration/packages/configuring-regulated-pure-pursuit.html)
-
-Autonomy track: Previous [Localisation](localisation.md)
