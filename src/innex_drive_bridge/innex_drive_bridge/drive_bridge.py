@@ -156,7 +156,7 @@ class DriveBridge(Node):
         encoders = ((LEFT_ENCODER_FAULT, 'left'), (RIGHT_ENCODER_FAULT, 'right'))
         sides = ' and '.join(side for bit, side in encoders if fault_code & bit)
         if sides:
-            return DiagnosticStatus.WARN, f'Encoder fault: check the {sides} wheels and wires'
+            return DiagnosticStatus.WARN, f'The {sides} wheels got stuck, or an encoder failed'
         moving = self.watchdog.command != STOP
         return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 
