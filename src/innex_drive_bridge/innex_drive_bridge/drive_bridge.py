@@ -9,8 +9,8 @@ from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
 from innex_drive_bridge.protocol import (
-    ARMED, CHAIN_ALARM, CHAIN_STALLED, encode, ESTOP_LATCHED, LADDER_AT_UP, MECHANISM_LIMIT,
-    MOTOR_POWER_OK, take_state, VIBRATION_ON, wheel_targets)
+    ARMED, CHAIN_ALARM, CHAIN_STALLED, encode, ESTOP_LATCHED, LADDER_AT_UP, LEFT_ENCODER_FAULT,
+    MECHANISM_LIMIT, MOTOR_POWER_OK, RIGHT_ENCODER_FAULT, take_state, VIBRATION_ON, wheel_targets)
 from innex_interfaces.msg import MechanismCommand, MechanismState
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
@@ -152,6 +152,11 @@ class DriveBridge(Node):
             return DiagnosticStatus.WARN, 'Let go of the sticks and buttons to start'
         if self.belt_limit:
             return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
+        fault_code = 0 if teensy is None else teensy.fault_code
+        encoders = ((LEFT_ENCODER_FAULT, 'left'), (RIGHT_ENCODER_FAULT, 'right'))
+        sides = ' and '.join(side for bit, side in encoders if fault_code & bit)
+        if sides:
+            return DiagnosticStatus.WARN, f'Encoder fault: check the {sides} wheels and wires'
         moving = self.watchdog.command != STOP
         return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 

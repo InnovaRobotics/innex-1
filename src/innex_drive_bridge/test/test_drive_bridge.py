@@ -602,6 +602,16 @@ def test_reports_what_the_teensy_says_and_nothing_old():
         assert run(status_frame(live), ladder_chain=1.0)[1] == (
             ok, 'Belt limit: slow and straight until you centre the sticks')
 
+        # An encoder fault shows while the rover can move, and hides no reason why it cannot.
+        run(status_frame(live))  # centred sticks end the belt limit
+        for fault, sides in ((1, 'left'), (2, 'right'), (3, 'left and right')):
+            assert run(status_frame(live, fault_code=fault), linear_x=0.0765)[1] == (
+                warn, f'Encoder fault: check the {sides} wheels and wires')
+        assert run(status_frame(MOTOR_POWER_OK, fault_code=1))[1] == (
+            warn, 'Let go of the sticks and buttons to start')
+        assert run(status_frame(live, fault_code=1), ladder_chain=1.0)[1] == (
+            ok, 'Belt limit: slow and straight until you centre the sticks')
+
         names = ('armed', 'motor_power_ok', 'estop_latched', 'chain_stalled', 'chain_alarm',
                  'vibration_on', 'ladder_at_up')
         bits = (ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON,

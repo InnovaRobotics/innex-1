@@ -277,16 +277,16 @@ void test_ticks_count_the_front_wheels_going_forward() {
 }
 
 void test_dead_encoders_show_in_the_fault_code() {
-    TEST_ASSERT_EQUAL_HEX8(0, status()[26]);
+    TEST_ASSERT_EQUAL_HEX8(0, status()[26]);  // the fault code: bit 0 left, bit 1 right
     encoder_dead[7] = encoder_dead[30] = true;
     command(1000, 1000, 2000);
-    TEST_ASSERT_EQUAL_HEX8(drive::kRightEncoderFault, status()[26]);
+    TEST_ASSERT_EQUAL_HEX8(0x02, status()[26]);
     assertPower(383, 383);  // fixed power on the right
     command(0, 0, 200);
     encoder_dead[7] = encoder_dead[30] = false;
     encoder_dead[2] = encoder_dead[4] = true;
     command(1000, 1000, 2000);
-    TEST_ASSERT_EQUAL_HEX8(drive::kLeftEncoderFault | drive::kRightEncoderFault, status()[26]);
+    TEST_ASSERT_EQUAL_HEX8(0x03, status()[26]);
     encoder_dead[2] = encoder_dead[4] = false;
 }
 
