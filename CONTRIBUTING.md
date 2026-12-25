@@ -1,30 +1,54 @@
 # Contributing
 
-## Plan work in Linear
-
-The 2027 work is planned in the [UK Lunabotics 2027](https://linear.app/kjdotio/project/uk-lunabotics-2027-ce646930b227) project in Linear. Read [Start here](https://linear.app/kjdotio/document/start-here-workstreams-and-how-we-work-92932ab7323b) before you pick an issue. It explains the workstreams, the milestones and the two-week sprints.
-
-Each issue says what the result is and how you know it is done. You decide how to reach the result. Write down what you chose and why, in the issue or in your pull request. Everything gets reviewed, so you can change your mind later.
-
-Anyone can add issues. Break your work into sub-issues as you plan it. If you find work that belongs to someone else, put it in Backlog with a "done when", and tell the owner. Move an issue to In Progress when you start. Move it to Done when its "done when" is met.
+This page covers branches, pull requests and commit messages. For how we choose and share tasks, see [How we work](docs/how-we-work.md).
 
 ## Branches
 
-Name each branch after its issue. Use the branch name that Linear suggests, or use `inx-<number>-<short-description>`. Use lowercase letters and hyphens.
+Name each branch after its issue. Use the branch name that Linear suggests, or use `inx-<number>-<short-description>`. If there's no issue, use a short description, such as `fix-setup-typo`. Use lowercase letters and hyphens.
 
 ## Pull requests
 
-1. Create a branch from `main`.
-2. Keep each pull request to one feature or one fix.
-3. Run `./scripts/verify.sh` on the Ubuntu machine (`./scripts/verify.sh --sim` if you edited URDF, launch files, or simulation code) and paste the raw summary into **Testing**.
-4. Open the pull request. Fill in both headings of the template.
-5. Wait for the **Build and test** check to pass. It runs `colcon build` and `colcon test` on GitHub.
-6. Get one approval from someone who didn't write the change.
-7. Merge with **Squash and merge**.
+1. Create a branch from the latest `main`.
+   ```bash
+   cd ~/innex_ws/src/innex-1
+   git switch main
+   git pull
+   git switch -c inx-123-short-description
+   ```
+2. Make your change. Keep each pull request to one feature or one fix.
+3. [Run the checks](#run-the-checks) on your Ubuntu machine.
+4. Commit your change and push the branch. `git status` lists the files you changed. Put their paths in place of `path/to/file`, and describe your change in the message.
+   ```bash
+   git status
+   git add path/to/file
+   git commit -m "Say what changes"
+   git push -u origin HEAD
+   ```
+5. Open the pull request on GitHub. Fill in both headings of the template, and paste the summary from the checks into **Testing**.
+6. Wait for the **Build and test** check to pass. It runs `colcon build` and `colcon test` on GitHub.
+7. Get one approval from someone who didn't write the change.
+8. Merge with **Squash and merge**.
 
 Make every change through a pull request. Don't push to `main`. [AGENTS.md](AGENTS.md) applies the same rule to AI agents.
 
 In the description, put `Fixes INX-123` on its own line to link the Linear issue. Say what changes and why. Say how you tested it. If the change affects how the rover moves, how it sends commands to the Teensy, the sensors or mission control, say what someone must check before the next run on the rover. Keep the description short enough that a reviewer reads all of it.
+
+## Run the checks
+
+`verify.sh` runs the repository tests and the Teensy tests, builds the ROS 2 workspace, and runs the ROS 2 tests without Gazebo. Run it from the repo folder.
+
+```bash
+./scripts/fetch_fixtures.sh
+./scripts/verify.sh
+```
+
+`fetch_fixtures.sh` downloads recorded sensor data for the tests. You only need it once. Add an option if your change needs one:
+
+| Option | When to use it |
+|---|---|
+| `--sim` | You edited the URDF, launch files or simulation code. It also runs the Gazebo tests. |
+| `--docs` | You edited documentation. It also builds the docs site, and needs Node.js (`sudo apt install nodejs`). |
+| `--skip-firmware` | You haven't changed the Teensy firmware and don't have PlatformIO installed. |
 
 ## Commit messages
 

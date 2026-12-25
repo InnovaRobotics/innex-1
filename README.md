@@ -4,13 +4,14 @@ INNEX-1 is the University of Leicester lunar excavation rover for UK Lunabotics 
 
 ## Where to start
 
-New here? Follow [ONBOARDING.md](ONBOARDING.md) to set up Ubuntu 24.04 with ROS 2 Jazzy and Gazebo Harmonic, then read [System design](docs/system-design.md) to see how the rover fits together. Use this table to jump straight to any topic.
+New here? Follow the [learning roadmap](docs/roadmap.md). It takes you from getting access and setting up your computer to driving the simulated rover and opening your first pull request. Use this table to go straight to a topic.
 
 ## Find what you need
 
 | If you want to | Read |
 |---|---|
-| Set up a computer and run the simulation | [ONBOARDING.md](ONBOARDING.md) |
+| Set up a computer and run the simulation | [Set up the project](ONBOARDING.md) |
+| Write your first ROS 2 script | [Drive one metre](docs/drive-one-metre.md) |
 | Understand the rover's hardware and software layout | [System design](docs/system-design.md) |
 | Look up ROS 2 topics, services and Actions | [Software interfaces](docs/interfaces.md) |
 | Run the Gazebo Harmonic Moon Yard simulation | [Robot model and simulation](docs/system/simulation.md) |
@@ -23,7 +24,7 @@ New here? Follow [ONBOARDING.md](ONBOARDING.md) to set up Ubuntu 24.04 with ROS 
 | Look up a robotics or ROS 2 term | [Glossary](docs/glossary.md) |
 | Set up an AI coding agent | [AI coding agents](docs/ai/overview.md) |
 | Open a pull request | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Choose a task | [Start here](https://linear.app/kjdotio/document/start-here-workstreams-and-how-we-work-92932ab7323b) in Linear |
+| Choose a task | [How we work](docs/how-we-work.md) |
 
 ## Packages
 

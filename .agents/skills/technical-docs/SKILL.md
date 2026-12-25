@@ -18,6 +18,7 @@ Approved examples on the repo: `docs/system/localisation.md` (teaching) and `doc
 Pick the job before you write:
 
 - Teaching page (`docs/system/*.md`, `docs/system-design.md`): explain how a part works and why. Target under about 1,200 words, though a clear 1,300-word page beats a cryptic 900-word one.
+- Walkthrough (`docs/drive-one-metre.md`): build one small thing in steps. Each step runs and shows a result, and the text explains the code after the reader has seen it work. Run every step before you commit.
 - Reference page (`docs/interfaces/*.md`, `docs/hardware-software-icd.md`, `firmware/teensy_drive/PROTOCOL.md`): list exact topics, messages, QoS, limits, pins and bytes. Split by topic.
 - How-to page (`ONBOARDING.md`, `docs/setup-*.md`, `docs/jetson.md`, `docs/router.md`): numbered steps. Leave commands, safety warnings and conditions exact.
 - Glossary (`docs/glossary.md`): one to three sentences per entry, keeping the heading and `<!-- subtitle: ... -->` line.

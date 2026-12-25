@@ -18,56 +18,83 @@ const FIGURES_DIR = path.join(__dirname, "figures");
 
 const EXCLUDED_DOCS = new Set(["docs/sdr.md", "docs/software-sdr.md"]);
 
-const START_ORDER = [
-  "README.md",
-  "ONBOARDING.md",
-  "docs/setup-mac.md",
-  "docs/setup-windows.md",
-  "docs/setup-ubuntu.md",
-];
-
-const ARCHITECTURE_ORDER = [
-  "docs/system-design.md",
-  "docs/interfaces.md",
-  "docs/interfaces/control.md",
-  "docs/interfaces/localisation.md",
-  "docs/interfaces/perception.md",
-  "docs/hardware-software-icd.md",
-  "docs/system/simulation.md",
-];
-
-const TELEOP_ORDER = [
-  "docs/system/teleop-and-control.md",
-  "docs/safety.md",
-  "docs/jetson.md",
-  "docs/router.md",
-];
-
-const AUTONOMY_ORDER = [
-  "docs/system/sensors.md",
-  "docs/system/perception.md",
-  "docs/system/localisation.md",
-  "docs/system/navigation-and-mission.md",
-];
-
-const COMMS_ORDER = [
-  "docs/system/comms.md",
-  "src/innex_video/README.md",
-];
-
-const AI_ORDER = [
-  "docs/ai/overview.md",
-  "docs/ai/setup.md",
-  "docs/ai/workflows.md",
-];
-
-const REF_ORDER = [
-  "docs/rules.md",
-  "docs/glossary.md",
-  "CONTRIBUTING.md",
-  "docs/team-charter.md",
-  "REVIEW.md",
-  "AGENTS.md",
+// Pages are grouped by what the reader came to do. Files not listed here go to the group whose filter matches.
+const SIDEBAR = [
+  {
+    title: "Get started",
+    open: true,
+    files: [
+      "README.md",
+      "docs/roadmap.md",
+      "ONBOARDING.md",
+      "docs/setup-mac.md",
+      "docs/setup-windows.md",
+      "docs/setup-ubuntu.md",
+      "docs/drive-one-metre.md",
+    ],
+    extras: (r) => r.startsWith("docs/setup-"),
+  },
+  { title: "Safety", pinned: true, files: ["docs/safety.md"], extras: () => false },
+  {
+    title: "How the rover works",
+    open: true,
+    files: [
+      "docs/system-design.md",
+      "docs/system/teleop-and-control.md",
+      "docs/system/sensors.md",
+      "docs/system/perception.md",
+      "docs/system/localisation.md",
+      "docs/system/navigation-and-mission.md",
+      "docs/system/comms.md",
+      "docs/system/simulation.md",
+    ],
+    extras: (r) => r.startsWith("docs/system/"),
+  },
+  {
+    title: "Guides",
+    open: true,
+    files: [
+      "docs/jetson.md",
+      "docs/router.md",
+      "firmware/teensy_drive/BENCH-CHECKS.md",
+      "docs/ai/overview.md",
+      "docs/ai/setup.md",
+      "docs/ai/workflows.md",
+    ],
+    extras: (r) => r.startsWith("docs/ai/"),
+  },
+  {
+    title: "Look it up",
+    open: true,
+    files: [
+      "docs/rules.md",
+      "docs/interfaces.md",
+      "docs/interfaces/control.md",
+      "docs/interfaces/localisation.md",
+      "docs/interfaces/perception.md",
+      "docs/hardware-software-icd.md",
+      "firmware/teensy_drive/PROTOCOL.md",
+      "docs/glossary.md",
+    ],
+    extras: (r) => r.startsWith("docs/"),
+  },
+  {
+    title: "Packages and firmware",
+    files: [
+      "src/innex_description/README.md",
+      "src/innex_sim/README.md",
+      "src/innex_teleop/README.md",
+      "src/innex_drive_bridge/README.md",
+      "firmware/teensy_drive/README.md",
+    ],
+    extras: (r) => r.startsWith("src/") || r.startsWith("firmware/"),
+  },
+  {
+    title: "Team",
+    open: true,
+    files: ["docs/how-we-work.md", "CONTRIBUTING.md", "REVIEW.md", "AGENTS.md"],
+    extras: () => true,
+  },
 ];
 
 function slugify(text) {
@@ -280,35 +307,14 @@ function discoverDocs() {
     return items;
   }
 
-  const startItems = takeOrdered(START_ORDER, (r) => r.startsWith("docs/setup-"));
-  const archItems = takeOrdered(ARCHITECTURE_ORDER, () => false);
-  const teleopItems = takeOrdered(TELEOP_ORDER, () => false);
-  const commsItems = takeOrdered(COMMS_ORDER, () => false);
-  const autonomyItems = takeOrdered(AUTONOMY_ORDER, (r) => r.startsWith("docs/system/"));
-  const packageItems = takeOrdered(
-    [
-      "src/innex_description/README.md",
-      "src/innex_sim/README.md",
-      "src/innex_teleop/README.md",
-      "src/innex_drive_bridge/README.md",
-      "firmware/teensy_drive/README.md",
-      "firmware/teensy_drive/PROTOCOL.md",
-    ],
-    (r) => r.startsWith("src/") || r.startsWith("firmware/")
-  );
-  const aiItems = takeOrdered(AI_ORDER, (r) => r.startsWith("docs/ai/"));
-  const refItems = takeOrdered(REF_ORDER, () => true);
-
-  const groups = [
-    { title: "Start here", files: startItems },
-    { title: "Architecture", files: archItems },
-    { title: "Teleop and control", files: teleopItems },
-    { title: "Autonomy", files: autonomyItems },
-    { title: "Comms and video", files: commsItems },
-    { title: "Packages and firmware", files: packageItems },
-    { title: "AI agents", files: aiItems },
-    { title: "Reference", files: refItems },
-  ].filter((g) => g.files.length > 0);
+  // Listed files are taken first, so an earlier group's filter can't claim a page that a later group lists.
+  const listed = new Set(SIDEBAR.flatMap((g) => g.files));
+  const groups = SIDEBAR.map((g) => ({
+    title: g.title,
+    open: g.open,
+    pinned: g.pinned,
+    files: takeOrdered(g.files, (r) => !listed.has(r) && g.extras(r)),
+  })).filter((g) => g.files.length > 0);
 
   const pageMap = new Map();
   const flatOrder = [];
@@ -592,6 +598,19 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       continue;
     }
 
+    // A <details> block hides an answer until the reader opens it.
+    if (line.trim() === "<details>") {
+      const summary = (lines[i + 1] ?? "").trim().match(/^<summary>(.*)<\/summary>$/);
+      const end = lines.indexOf("</details>", i);
+      if (!summary || end === -1) throw new Error(`${currentPage.repoRel}: malformed <details> block`);
+      const inner = parseMarkdown(lines.slice(i + 2, end).join("\n"), currentPage, pageMap, null).bodyHtml;
+      htmlParts.push(
+        `<details class="answer"><summary>${escapeHtml(summary[1])}</summary>${inner}</details>`
+      );
+      i = end + 1;
+      continue;
+    }
+
     // An image on its own line is a figure. A following line in *italics* is its caption.
     const imageLine = line.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
     if (imageLine) {
@@ -697,25 +716,21 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
 function renderSidebar(groups, currentPage) {
   const chevronSvg = `<svg class="group-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  return groups
+  const link = (p) => {
+    const currentAttr = p.repoRel === currentPage.repoRel ? ' aria-current="page"' : "";
+    return `<li class="nav-item"><a href="${relativeHref(currentPage.outRel, p.outRel)}"${currentAttr}>${escapeHtml(p.label)}</a></li>`;
+  };
+
+  // Pinned pages show above the groups, so nobody has to open a group to find them.
+  const pinned = groups.filter((g) => g.pinned).flatMap((g) => g.pages);
+  const pinnedHtml = `<ul class="nav-list nav-pinned">${pinned.map(link).join("")}</ul>`;
+
+  const groupsHtml = groups
+    .filter((g) => !g.pinned)
     .map((group) => {
       const containsCurrent = group.pages.some((p) => p.repoRel === currentPage.repoRel);
-      const openAttr =
-        containsCurrent ||
-        group.title === "Start here" ||
-        group.title === "Architecture" ||
-        group.title === "Teleop and control" ||
-        group.title === "Autonomy" ||
-        group.title === "Comms and video"
-          ? " open"
-          : "";
-      const links = group.pages
-        .map((p) => {
-          const href = relativeHref(currentPage.outRel, p.outRel);
-          const currentAttr = p.repoRel === currentPage.repoRel ? ' aria-current="page"' : "";
-          return `<li class="nav-item"><a href="${href}"${currentAttr}>${escapeHtml(p.label)}</a></li>`;
-        })
-        .join("\n          ");
+      const openAttr = containsCurrent || group.open ? " open" : "";
+      const links = group.pages.map(link).join("\n          ");
 
       return `
       <details class="nav-group expander"${openAttr}>
@@ -731,6 +746,8 @@ function renderSidebar(groups, currentPage) {
       </details>`;
     })
     .join("\n");
+
+  return pinnedHtml + groupsHtml;
 }
 
 function renderToc(tocSections) {
