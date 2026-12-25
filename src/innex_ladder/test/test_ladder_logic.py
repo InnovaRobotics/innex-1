@@ -1,6 +1,6 @@
-"""Tests for the drive decision and gamepad button mapping."""
+"""Tests for the drive decision."""
 
-from innex_ladder.ladder_logic import decide_drive, pick_command
+from innex_ladder.ladder_logic import decide_drive
 from innex_ladder.ladder_rules import LadderState
 
 
@@ -30,27 +30,3 @@ def test_chain_blocked_unless_in_position():
     for state in LadderState:
         if state != LadderState.IN_POSITION:
             assert decide_drive('chain', 0.1, state) == ('stop', 'stop')
-
-
-def test_pick_command_requires_rb_held():
-    """Action buttons do nothing unless RB is held."""
-    buttons = [0] * 15
-    buttons[0] = 1
-    assert pick_command(buttons, 10, 0, 3, 14) is None
-
-    buttons[10] = 1
-    assert pick_command(buttons, 10, 0, 3, 14) == 'lower'
-
-
-def test_pick_command_handles_raise_chain_and_short_list():
-    """RB+Y raises, RB+chain runs chain, and short button lists return None."""
-    buttons = [0] * 15
-    buttons[10] = 1
-    buttons[3] = 1
-    assert pick_command(buttons, 10, 0, 3, 14) == 'raise'
-
-    buttons[3] = 0
-    buttons[14] = 1
-    assert pick_command(buttons, 10, 0, 3, 14) == 'chain'
-
-    assert pick_command([1, 1], 10, 0, 3, 14) is None

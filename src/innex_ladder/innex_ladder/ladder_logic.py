@@ -1,4 +1,4 @@
-"""Pure logic for bucket ladder drive and gamepad mapping."""
+"""Pure logic for the bucket ladder drive."""
 
 from innex_ladder.ladder_rules import can_run_chain
 
@@ -18,18 +18,3 @@ def decide_drive(command, age, ladder):
             return ('stop', 'run')
         return ('stop', 'stop')
     return ('stop', 'stop')
-
-
-def pick_command(buttons, rb_index, lower_index, raise_index, chain_index):
-    """Turn a gamepad button list into a ladder command, or None."""
-    if len(buttons) <= max(rb_index, lower_index, raise_index, chain_index):
-        return None
-    if not buttons[rb_index]:
-        return None
-    if buttons[lower_index]:
-        return 'lower'
-    if buttons[raise_index]:
-        return 'raise'
-    if buttons[chain_index]:
-        return 'chain'
-    return None
