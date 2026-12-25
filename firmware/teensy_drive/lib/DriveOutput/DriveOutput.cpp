@@ -64,6 +64,8 @@ int Side::tick(bool armed, int32_t target_mrad_s, int32_t front, int32_t rear) {
     ticks_ += front_faulty_ ? rear_moved : front_moved;
 
     if (speed_mrad_s_ == 0) {
+        front_best_ = front;
+        rear_best_ = rear;
         front_lag_ = rear_lag_ = 0;
         ticks_without_forward_count_ = 0;
         fixed_power_ = false;
@@ -76,8 +78,16 @@ int Side::tick(bool armed, int32_t target_mrad_s, int32_t front, int32_t rear) {
     // Trust the wheel that moved further, so one bad encoder cannot keep the power up.
     const float lag = std::min(front_lag_, rear_lag_);
 
-    const bool forward = sign * front_moved > 0 || sign * rear_moved > 0;
-    ticks_without_forward_count_ = forward ? 0 : ticks_without_forward_count_ + 1;
+    // Only a new furthest count is progress: with one wire broken, the count flickers in place.
+    ++ticks_without_forward_count_;
+    if (sign * (front - front_best_) > 0) {
+        front_best_ = front;
+        ticks_without_forward_count_ = 0;
+    }
+    if (sign * (rear - rear_best_) > 0) {
+        rear_best_ = rear;
+        ticks_without_forward_count_ = 0;
+    }
     if (ticks_without_forward_count_ >= kDeadTicks && lag >= kDeadLag) {
         fixed_power_ = fault_ = true;
     }
