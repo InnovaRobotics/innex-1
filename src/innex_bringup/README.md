@@ -8,6 +8,8 @@ Shared top-level bringup wiring the rover and operator launch files defined in [
 
 One-command wrappers source `scripts/env.sh` with the right discovery role, wait for the network (except in `local` mode), then launch:
 
+On the Jetson, a service runs `start_rover.sh` at boot. Stop it before you start the rover by hand ([Start the rover at boot](../../docs/jetson.md#start-the-rover-at-boot)).
+
 ```bash
 # On the Jetson (role: jetson)
 ./scripts/start_rover.sh

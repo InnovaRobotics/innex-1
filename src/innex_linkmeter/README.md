@@ -4,7 +4,7 @@ Measure live Wi-Fi throughput directly from Linux network interface byte counter
 
 ## Run
 
-`rover_bringup.launch.xml` starts the node with the rest of the rover. Pass `link_meter:=false` to leave it out. To run it alone, build and source the workspace on the Jetson:
+`rover_bringup.launch.xml` starts the node with the rest of the rover. Pass `link_meter:=false` to leave it out. To run it alone, [stop the rover service](../../docs/jetson.md#start-the-rover-at-boot), then build and source the workspace on the Jetson:
 
 ```bash
 ros2 run innex_linkmeter link_meter
@@ -30,7 +30,7 @@ Once a second, the node reads `rx_bytes` and `tx_bytes`, computes the combined i
 | Topic | Type | What it holds |
 |---|---|---|
 | `/link/kbps` | `std_msgs/msg/Float32` | Combined RX + TX rate over the last second |
-| `/link/average_kbps` | `std_msgs/msg/Float32` | Combined RX + TX average since the node started. Restart the rover programs before a run to start a new average. |
+| `/link/average_kbps` | `std_msgs/msg/Float32` | Combined RX + TX average since the node started. Restart the rover programs before a run to start a new average ([Before each run](../../docs/jetson.md#before-each-run)). |
 
 Plot both in Foxglove's [Plot panel](https://docs.foxglove.dev/docs/visualization/panels/plot).
 

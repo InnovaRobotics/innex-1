@@ -51,7 +51,7 @@ We ruled out `rmw_zenoh_cpp` for this link. Its [default TCP transport](https://
 
 Set the router's 2.4 GHz radio to channel 1 at 20 MHz. Keep all radios off until your slot starts. You have 15 minutes to pass the [comm check](../rules.md#comm-check), including switching off 2.4 GHz on demand. The Jetson joins 2.4 GHz for the check, and you move it to 5 GHz before you turn 2.4 GHz off. Follow the [comm check steps](../jetson.md#comm-check).
 
-During a run, arena teammates cannot relay obstacle positions to mission control, and running without arena cameras earns up to 120 points (example weighting in [Scoring](../rules.md#scoring)). The Foxglove layout therefore carries full situational awareness on its own: front video framing the bucket ladder, rear video framing the dump chute and berm, plus link health, Teensy armed state, and active control mode.
+During a run, arena teammates cannot relay obstacle positions to mission control, and running without arena cameras earns up to 120 points (example weighting in [Scoring](../rules.md#scoring)). The [Foxglove layout](../../config/foxglove_operator.json) therefore has to show enough on its own. It shows front video framing the bucket ladder, rear video framing the dump chute and berm, the drive bridge's sentence on why the rover can or cannot move, the teleop status, the gate, the belt's pulse count and the average data rate. [Before each run](../jetson.md#before-each-run) says how to load and check it.
 
 ## Further reading
 

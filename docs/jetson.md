@@ -144,11 +144,60 @@ From the repository root, source `scripts/env.sh` in each Bash terminal before y
 
 `config/network.env` holds the addresses, SSH aliases, Jetson user (`innex-1`), workspace (`~/innex-1`) and domain (`42`). Export overrides before you source the script. For example, set `INNEX_LAPTOP_IP` for a different bench address. `ROS_DOMAIN_ID` takes precedence over `INNEX_DOMAIN_ID`. Use the same domain on both computers.
 
-The script clears old discovery settings. It also loads `config/fastdds_large_clouds.xml`, which gives each ROS 2 process 32 MB of shared memory. Without it, Fast DDS loses LiDAR clouds between processes without an error. The process that sends the clouds is the one that needs it, so start the Ouster driver, the simulator and `ros2 bag play` from a terminal that has sourced this script. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. For one-command bringup, `./scripts/start_rover.sh` sources the `jetson` role and launches `rover_bringup.launch.xml`, while `./scripts/start_operator.sh` (or `./scripts/start_operator.sh local`) sources the `laptop` (or `local`) role and launches `operator.launch.xml`.
+The script clears old discovery settings. It also loads `config/fastdds_large_clouds.xml`, which gives each ROS 2 process 32 MB of shared memory. Without it, Fast DDS loses LiDAR clouds between processes without an error. The process that sends the clouds is the one that needs it, so start the Ouster driver, the simulator and `ros2 bag play` from a terminal that has sourced this script. Set `INNEX_FASTRTPS_PROFILE` only for a deliberate profile override. If you change roles or peers, run `ros2 daemon stop`. Restart the affected nodes. For one-command bringup, `./scripts/start_rover.sh` sources the `jetson` role and launches `rover_bringup.launch.xml`, while `./scripts/start_operator.sh` (or `./scripts/start_operator.sh local`) sources the `laptop` (or `local`) role and launches `operator.launch.xml`. On the Jetson, the [rover service](#start-the-rover-at-boot) already runs `start_rover.sh`, so stop the service before you run it by hand.
 
 Except in `local` mode, both scripts wait until the computer has its address from `config/network.env`, because a ROS 2 program that starts before the network is ready never finds the other computer. If a script keeps printing `Waiting for address`, check the router and the reserved addresses. To use another address on the bench, set it on both computers. For example, over the USB-C cable run `INNEX_JETSON_IP=192.168.55.1 INNEX_LAPTOP_IP=192.168.55.100` in front of each command. See [Wireless discovery](system/comms.md#wireless-discovery).
 
 Except in `local` mode, `start_operator.sh` also stops the laptop from going to sleep, even with the lid closed, until you press Ctrl-C. It holds a [systemd lock](https://www.freedesktop.org/software/systemd/man/255/systemd-inhibit.html), which Ubuntu gives only to a person logged in at the laptop. Over SSH, the script prints a warning and drives without the lock. The lock [does not stop the screen from turning off](https://systemd.io/INHIBITOR_LOCKS/). On the operator laptop, [set **Screen Blank** to **Never**](https://help.ubuntu.com/stable/ubuntu-help/display-blank.html) under **Settings** > **Power**.
+
+## Start the rover at boot
+
+The `innex-rover` service runs `./scripts/start_rover.sh` when the Jetson boots, and runs it again whenever it stops. If the Jetson reboots during a run, the programs come back without an SSH session.
+
+Nothing moves by itself. After the programs start, nothing moves until the operator lets go of every stick, trigger and button. After a power cut or an E-stop, the operator must also press Start.
+
+Two files set this up:
+
+- [`config/innex-rover.service`](../config/innex-rover.service) is the [systemd service](https://www.freedesktop.org/software/systemd/man/255/systemd.service.html).
+- [`config/60-innex-teensy.rules`](../config/60-innex-teensy.rules) is the [udev rule](https://www.freedesktop.org/software/systemd/man/255/udev.html). It names the Teensy's port `/dev/innex_teensy` and stops ModemManager from probing it.
+
+A person installs them once, on the Jetson, after a deployment:
+
+1. Run `id innex-1`. If the list does not show `dialout`, run `sudo usermod -aG dialout innex-1`.
+2. Install the udev rule:
+   ```bash
+   cd ~/innex-1
+   sudo cp config/60-innex-teensy.rules /etc/udev/rules.d/
+   sudo udevadm control --reload
+   sudo udevadm trigger --subsystem-match=tty
+   ```
+3. Run `sudo loginctl enable-linger innex-1`. Without it, Ubuntu can delete the shared memory that the rover's programs use when the last SSH session of `innex-1` ends, although the programs still run ([`RemoveIPC`](https://www.freedesktop.org/software/systemd/man/255/logind.conf.html#RemoveIPC=)).
+4. Install and start the service:
+   ```bash
+   sudo cp config/innex-rover.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now innex-rover
+   ```
+
+The installed files are copies. If a deployment changes either file, repeat its step, then run `sudo systemctl restart innex-rover`.
+
+Use these commands on the Jetson:
+
+| To | Run |
+|---|---|
+| Check that the service runs | `systemctl status innex-rover` |
+| Read the log since boot | `sudo journalctl -u innex-rover -b` (add `-f` to follow it) |
+| Restart the programs | `sudo systemctl restart innex-rover` |
+| Stop the programs until the next boot | `sudo systemctl stop innex-rover` |
+| Start them again | `sudo systemctl start innex-rover` |
+| Switch the service off, across reboots too | `sudo systemctl disable --now innex-rover` |
+| Switch it on again | `sudo systemctl enable --now innex-rover` |
+
+Stop the service before you start the drive bridge, the cameras or `start_rover.sh` by hand. Two drive bridges would share the Teensy's port and spoil each other's messages.
+
+When the service stops, the log can show `exit code -2` for `link_meter` and `foxglove_bridge`. The stop signal causes this, and nothing is wrong.
+
+Never open `/dev/innex_teensy` at 134 baud. The Teensy takes that as the [request to start its bootloader](https://github.com/PaulStoffregen/cores/blob/1.59/teensy4/usb.c#L811) and stops running the firmware.
 
 ## Keep the video live
 
@@ -182,10 +231,12 @@ Check `chronyc sources -v` on the Jetson. Look for `^*` beside the laptop. An op
 
 ## Deploy a commit
 
-Stop ROS 2 before deployment. Keep it stopped until the script finishes. From the laptop, give the script a local commit, tag or branch. For example, to deploy the last local commit over the rover router, run the following command.
+Stop the rover's programs before deployment, and keep them stopped until the script finishes. Stop also any ROS 2 program that you started by hand. From the laptop, give the script a local commit, tag or branch. For example, to deploy the last local commit over the rover router, run the following commands.
 
 ```bash
+ssh -t innex-1-lan 'sudo systemctl stop innex-rover'
 ./scripts/deploy_jetson.sh HEAD
+ssh -t innex-1-lan 'sudo systemctl start innex-rover'
 ```
 
 The default SSH route is `innex-1-lan`. For USB, add `--host innex-1-usb`. Tailscale requires both `--host innex-1` and `--allow-tailscale`. Never rely on Tailscale at competition.
@@ -214,7 +265,7 @@ The judges run the [15-minute comm check](rules.md#comm-check) on 2.4 GHz channe
 
 Run `nmcli` and `systemctl` commands on the Jetson. "Over USB" means in an `ssh innex-1-usb` terminal. Run the other commands on the laptop, from the repository root. Replace `ASSIGNED_NAME` with the SSID that the organisers give you.
 
-The wheels turn only if the deployed drive bridge has `dry_run: false` and a `serial_port` ([Drive bridge launch](../src/innex_drive_bridge/README.md#launch)). The default is a dry run. Deploy that setting before you travel.
+The wheels turn only if the deployed drive bridge has `dry_run: false` ([Drive bridge launch](../src/innex_drive_bridge/README.md#launch)). The default is a dry run. Deploy that setting before you travel.
 
 At check-in, when the team gets the network name:
 
@@ -246,11 +297,9 @@ When the slot starts:
    ```bash
    INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check --band 2.4
    ```
-10. Unplug the USB cable. Start the rover in one terminal and the operator in another:
+10. Unplug the USB cable. Restart the rover's programs, then start the operator program:
     ```bash
-    ssh -t innex-1-lan 'cd ~/innex-1 && ./scripts/start_rover.sh'
-    ```
-    ```bash
+    ssh -t innex-1-lan 'sudo systemctl restart innex-rover'
     ./scripts/start_operator.sh
     ```
     Open the video feed. Show the judges every wireless part on the rover.
@@ -265,7 +314,7 @@ When the slot starts:
     INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check --band 5
     ```
     Only when it passes, turn off 2.4 GHz on the router page and click **Apply**. Show the page to the judges.
-14. Hold LB with both sticks centred. Move each stick briefly, then let go of LB. If the rover does not respond, stop both start scripts with Ctrl-C and start them again.
+14. Hold LB with both sticks centred. Move each stick briefly, then let go of LB. If the rover does not respond, stop the operator program with Ctrl-C and do step 10 again.
 15. Start the reconnect timer on the Jetson again. Leave 2.4 GHz off until your run.
     ```bash
     ssh -t innex-1-lan 'sudo systemctl start wifi-reconnect.timer'
@@ -277,7 +326,7 @@ The check compares the deployed commit with local `HEAD` unless you give a refer
 
 ### Set the band for a run
 
-We run on 2.4 GHz channel 1. Do this at the arena, during set-up, before you start the rover's programs. Keep 2.4 GHz off in the pits.
+We run on 2.4 GHz channel 1. Do this at the arena, during set-up, then do the checks in [Before each run](#before-each-run). Keep 2.4 GHz off in the pits.
 
 1. On the router page, turn on 2.4 GHz. Check that it uses channel 1 and 20 MHz, then click **Apply**. Leave 5 GHz on.
 2. Move the Jetson to 2.4 GHz:
@@ -293,6 +342,23 @@ If 2.4 GHz fails during a run, turn it off on the router page. The rover stops, 
 
 After the run, turn 2.4 GHz off before you return to the pits.
 
+### Before each run
+
+Put one person at the E-stop and do the checks in [Before you command a motor](safety.md#before-you-command-a-motor). Then, from the laptop:
+
+1. Check that the last [comm check command](#set-the-band-for-a-run) passed with the assigned network name.
+2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it cannot tell that commands are late.
+3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, load `config/foxglove_operator.json` with **Import from file...** in the layout menu.
+4. Restart the rover's programs. The average data rate then starts from zero with the video already open:
+   ```bash
+   ssh -t innex-1-lan 'sudo systemctl restart innex-rover'
+   ```
+5. Wait for the pictures to return. The `drive_bridge` line, under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
+6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures move. Then everyone leaves the test area.
+7. After 30 seconds of video, the average data rate, in the bottom right panel, is under 3,000 kbps. The limit is 4,000.
+8. Press Start with LB up and everything let go. The line changes to `Ready`.
+9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
+
 ## Shut down
 
 1. Run `ssh innex-1 sudo poweroff` (use `innex-1-lan` on the competition router or `innex-1-usb` over USB-C when Tailscale is offline).
@@ -306,4 +372,7 @@ After the run, turn 2.4 GHz off before you return to the pits.
 | `ssh innex-1-usb` times out while a UTM VM runs | UTM has taken the USB device. In the VM's USB menu, clear **Linux for Tegra**. Or run `utmctl usb disconnect 0955:7020`. |
 | `/link/kbps` shows nothing in Foxglove | Run `iw dev` on the Jetson. If the interface is not `wlP1p1s0`, change `DEFAULT_INTERFACE` in `src/innex_linkmeter/innex_linkmeter/meter.py` and deploy again. |
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
+| A camera picture is missing | The camera's program tries again every 5 seconds, and the log says why it stopped. Check the camera's USB cable, and its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). The rear camera never starts without its ID. |
+| The log says `Waiting for address` | The Jetson does not have `192.168.8.10`. Check the router and the Jetson's Wi-Fi. The programs start when the address appears. |
+| The pictures freeze and the other panels stop changing | The link is down. The panels keep their last message, so do not trust them. Check the Wi-Fi. |
 | Tailscale shows the Jetson as offline | If the Jetson is on the rover router, this is normal. Connect with `innex-1-lan` or `innex-1-usb`. Otherwise, connect over USB-C and check the Wi-Fi with `nmcli device status`. |

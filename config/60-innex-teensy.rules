@@ -1,0 +1,3 @@
+# Gives the Teensy 4.1 (PJRC's IDs for USB Serial) one name, /dev/innex_teensy.
+# ModemManager must not probe the port. Install: see docs/jetson.md.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="0483", SYMLINK+="innex_teensy", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
