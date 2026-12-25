@@ -218,7 +218,7 @@ The wheels turn only if the deployed drive bridge has `dry_run: false` and a `se
 
 At check-in, when the team gets the network name:
 
-1. On the router page `http://192.168.8.1`, give both bands the assigned name and WPA2, with the name shown. Leave 2.4 GHz off.
+1. On the router page `http://192.168.8.1`, give both bands the assigned name and WPA2, with the name shown. Set 2.4 GHz to channel 1 and 20 MHz, but leave it off.
 2. On the Jetson over USB, set the name in both profiles:
    ```bash
    for p in rover-5 rover-24; do sudo nmcli connection modify $p 802-11-wireless.ssid "ASSIGNED_NAME"; done
@@ -228,19 +228,19 @@ At check-in, when the team gets the network name:
    INNEX_SSID="ASSIGNED_NAME" ./scripts/deploy_jetson.sh --comm-check --band 5
    ```
 
-In the queue:
+Before you join the queue, switch off every radio. The rules keep them off [until your slot starts](rules.md#comm-check):
 
-4. On the router page, turn on 2.4 GHz with channel 1 and 20 MHz. Click **Apply**.
-5. On the Jetson over USB, stop the reconnect timer. Then turn Wi-Fi off:
+4. On the Jetson over USB, stop the reconnect timer. Then turn Wi-Fi off:
    ```bash
    sudo systemctl stop wifi-reconnect.timer
    sudo nmcli radio wifi off
    ```
-6. Turn off Wi-Fi and Bluetooth on the laptop. Unplug the router's power.
+5. Turn off Wi-Fi and Bluetooth on the laptop. Unplug the router's power.
 
 When the slot starts:
 
-7. Plug in the router. Wait until its page opens on the wired laptop.
+6. Plug in the router. Wait until its page opens on the wired laptop.
+7. On the router page, turn on 2.4 GHz. Check that it uses channel 1 and 20 MHz, then click **Apply**.
 8. On the Jetson over USB, run `sudo nmcli radio wifi on`. Then run `sudo nmcli connection up rover-24`. If the second command fails, wait a few seconds and run it again.
 9. Run the check. It must pass, and show `freq: 2412.0` and the assigned name.
    ```bash
@@ -266,7 +266,10 @@ When the slot starts:
     ```
     Only when it passes, turn off 2.4 GHz on the router page and click **Apply**. Show the page to the judges.
 14. Hold LB with both sticks centred. Move each stick briefly, then let go of LB. If the rover does not respond, stop both start scripts with Ctrl-C and start them again.
-15. On the Jetson, run `sudo systemctl start wifi-reconnect.timer`. Leave 2.4 GHz off.
+15. Start the reconnect timer on the Jetson again. Leave 2.4 GHz off.
+    ```bash
+    ssh -t innex-1-lan 'sudo systemctl start wifi-reconnect.timer'
+    ```
 
 If the Jetson does not reach 5 GHz, plug in USB and run `sudo nmcli connection up rover-5`.
 

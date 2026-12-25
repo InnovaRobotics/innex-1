@@ -79,7 +79,7 @@ if (( $3 )); then
   else
     freq='5[0-8][0-9]{2}' fix='move the Jetson to rover-5, then switch off 2.4 GHz'
   fi
-  grep -Eq "freq: $freq([.]0+)?\$" <<<"$link" || die "Wrong Wi-Fi band: $fix."
+  grep -Eq "^[[:space:]]*freq: $freq([.]0+)?\$" <<<"$link" || die "Wrong Wi-Fi band: $fix."
   listener=$(ss -H -ltn 'sport = :8765')
   if [[ -z $listener ]] && pgrep -f foxglove_bridge >/dev/null; then
     die 'Foxglove Bridge is running without a listener on port 8765.'
