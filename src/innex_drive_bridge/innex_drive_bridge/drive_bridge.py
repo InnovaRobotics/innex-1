@@ -158,13 +158,13 @@ class DriveBridge(Node):
         if flags & CHAIN_ALARM:
             return (DiagnosticStatus.WARN,
                     'Belt driver alarm: let go of the trigger. If it stays, check the belt')
-        if self.belt_limit:
-            return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
         fault_code = 0 if teensy is None else teensy.fault_code
         encoders = ((LEFT_ENCODER_FAULT, 'left'), (RIGHT_ENCODER_FAULT, 'right'))
         sides = ' and '.join(side for bit, side in encoders if fault_code & bit)
         if sides:
             return DiagnosticStatus.WARN, f'The {sides} wheels got stuck, or an encoder failed'
+        if self.belt_limit:
+            return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
         moving = self.watchdog.command != STOP
         return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 

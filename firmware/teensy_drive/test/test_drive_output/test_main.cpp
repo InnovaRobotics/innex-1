@@ -133,6 +133,16 @@ void test_fixed_power_when_neither_encoder_counts_forward() {
     }
 }
 
+void test_fixed_power_when_both_counts_only_flicker() {
+    for (int target : {1000, -1000}) {
+        Encoded rig;
+        rig.run(0, 1, 7, 7);  // the counts at the start are not zero
+        for (int i = 0; i < 100; ++i) rig.tick(target, i % 2 ? -1 : 1, i % 2 ? 1 : -1);
+        TEST_ASSERT_EQUAL_INT(target > 0 ? 383 : -383, rig.tick(target, 0, 0));
+        TEST_ASSERT_TRUE(rig.side.encoder_fault());
+    }
+}
+
 void test_one_forward_count_every_200_ms_is_enough() {
     for (int period : {10, 11}) {
         Encoded rig;
@@ -251,6 +261,7 @@ int main() {
     RUN_TEST(test_follows_the_wheel_that_moved_further);
     RUN_TEST(test_correction_resets_at_zero_speed_and_when_disarmed);
     RUN_TEST(test_fixed_power_when_neither_encoder_counts_forward);
+    RUN_TEST(test_fixed_power_when_both_counts_only_flicker);
     RUN_TEST(test_one_forward_count_every_200_ms_is_enough);
     RUN_TEST(test_reversal_passes_through_zero_and_starts_the_correction_again);
     RUN_TEST(test_total_stays_within_full_power);

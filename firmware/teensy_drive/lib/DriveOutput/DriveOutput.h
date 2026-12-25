@@ -46,6 +46,8 @@ private:
     int32_t last_front_ = 0;
     int32_t last_rear_ = 0;
     int32_t ticks_ = 0;
+    int32_t front_best_ = 0;  // the furthest count forward since the speed was zero
+    int32_t rear_best_ = 0;
     float front_lag_ = 0;  // counts behind the ramped speed
     float rear_lag_ = 0;
     int ticks_without_forward_count_ = 0;
