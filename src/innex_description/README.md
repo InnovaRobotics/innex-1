@@ -10,7 +10,7 @@ The model has an enclosed, rounded-edge chassis (with a front bucket-ladder over
 
 ## Dimensions and masses
 
-The dimensions come from the November 2026 INNEX-2 Master CAD (`0.02`), and the masses come from the Mechanical Team SDR (`58.5 kg` empty including sensors). Measurements of the assembled rover replace them.
+The dimensions are estimates from INNEX-2 Master CAD (`0.02`), and the masses are estimates from the Mechanical Team SDR (`58.5 kg` empty including sensors). Measurements of the assembled rover replace them.
 
 ## View the model
 

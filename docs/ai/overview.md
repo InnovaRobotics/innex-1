@@ -6,20 +6,7 @@ Running the agent directly inside Ubuntu 24.04 gives it live access to your URDF
 
 ## Workspace architecture
 
-The following diagram shows how your laptop connects to the coding agent inside Ubuntu 24.04 and how the agent connects to external documentation and project tools.
-
-```mermaid
-flowchart LR
-    laptop["Your laptop (VS Code or terminal)"] <-->|SSH or WSL| agent["Coding agent (Ubuntu 24.04)"]
-    rules["AGENTS.md and .agents/skills/"] --> agent
-    agent -->|edit files| verify["colcon build, colcon test, Gazebo"]
-    verify -->|test output| agent
-    agent <-->|MCP and CLI| docs["Context7 and Exa"]
-    agent <-->|MCP and CLI| github["GitHub (PRs and CI)"]
-    agent <-->|MCP and CLI| linear["Linear (issues)"]
-```
-
-Because ROS 2 Jazzy and Gazebo Harmonic run in Ubuntu 24.04, edit the repository inside your virtual machine or WSL environment instead of keeping a separate copy on macOS or Windows. Every build and test then runs against the same Ubuntu 24.04 environment that mirrors the Jetson. See [Set up a coding agent](setup.md#connect-to-ubuntu) for the Remote - SSH and WSL steps.
+Because ROS 2 Jazzy and Gazebo Harmonic run in Ubuntu 24.04, edit the repository inside your virtual machine or WSL environment instead of keeping a separate copy on macOS or Windows. Your laptop runs VS Code or a terminal connected over SSH or WSL, while the coding agent runs inside Ubuntu with direct access to `AGENTS.md`, `.agents/skills/`, `colcon`, Gazebo and MCP servers for Context7, Exa, GitHub and Linear. Every build and test then runs against the same Ubuntu 24.04 environment that mirrors the Jetson. See [Set up a coding agent](setup.md#connect-to-ubuntu) for the Remote - SSH and WSL steps.
 
 ## Project instructions
 
@@ -28,7 +15,7 @@ Two short Markdown files at the repository root supply project-wide rules withou
 - [AGENTS.md](../../AGENTS.md) gives the build and test commands, software versions, coding and testing rules, and hardware safety boundaries for every session.
 - [REVIEW.md](../../REVIEW.md) defines the checks and severity definitions applied during pull request reviews.
 
-OpenAI Codex, GitHub Copilot, Devin, Cursor, and recent Claude Code releases load `AGENTS.md` automatically at startup. Because project instructions are sent on every turn of a conversation, `AGENTS.md` stays short so it does not fill the model's context window with material that only applies to specific tasks. [A 2026 study](https://arxiv.org/abs/2602.11988) found that agents follow these files, but that repository overviews don't help them. Add a rule only when an agent can't learn it from the code and has got it wrong before.
+OpenAI Codex, GitHub Copilot, Devin, Cursor, and recent Claude Code releases load `AGENTS.md` automatically at startup. Because project instructions are sent on every turn of a conversation, `AGENTS.md` stays short so it doesn't fill the model's context window with material that only applies to specific tasks. [A 2026 study](https://arxiv.org/abs/2602.11988) found that agents follow these files, but that repository overviews don't help them. Add a rule only when an agent can't learn it from the code and has got it wrong before.
 
 ## Agent skills
 

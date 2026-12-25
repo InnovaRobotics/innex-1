@@ -1,6 +1,8 @@
 # innex_control
 
-Owned by Pod 1, implementing [Chunk 1: Platform, control and mechanisms](../../docs/interfaces.md#chunk-1-platform-control-and-mechanisms) (`command_mux`, `mechanism_actions`, and `sim_mechanism_bridge`).
+Placeholder package for control nodes. It contains no nodes.
+
+For the built teleop and drive path, see [Control interfaces](../../docs/interfaces/control.md).
 
 ## Launch
 
@@ -8,5 +10,3 @@ Owned by Pod 1, implementing [Chunk 1: Platform, control and mechanisms](../../d
 ros2 launch innex_control control.launch.xml
 ros2 launch innex_control control.launch.xml use_sim_time:=true
 ```
-
-Add `rclpy`, `geometry_msgs`, `sensor_msgs`, `std_msgs`, and `std_srvs` to `package.xml` when adding Python nodes.

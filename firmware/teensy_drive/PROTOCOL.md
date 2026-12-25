@@ -17,7 +17,7 @@
 | 20 | 2 | Signed 16-bit gate (`-1000` to `1000`) |
 | 22 | 2 | CRC-16/CCITT-FALSE over bytes 0 to 21 |
 
-Targets are absolute setpoints, and positive wheel values mean forward on both sides. `1650` mrad/s is the prototype cap until the block test (`INX-142`).
+Targets are absolute setpoints, and positive wheel values mean forward on both sides. `1650` mrad/s is the prototype cap (estimate, to be confirmed on blocks).
 
 ## Status frame
 
@@ -54,7 +54,7 @@ A frame is neutral when both wheel targets, the lift, the chain, the gate and vi
 - The latch clears when `rearm` has been seen at 0 since motor power became good, and then arrives at 1 in a neutral frame. A Start that was held through a restart or a power cut does nothing.
 - If `250` ms (`kTimeoutMs`) pass on `millis()` without an accepted frame, every target drops to `0` and `DriveCore` disarms.
 - Sequence comparison uses `uint32_t(incoming - previous)` and accepts values in `1 .. 2^31 - 1`, ignoring duplicates and out-of-order frames without refreshing the `250` ms timer.
-- After `1000` ms (`kForgetSequenceMs`) with no accepted frame, `DriveCore` forgets the previous sequence number. The bridge numbers frames from the Jetson's uptime, so a Jetson reboot makes them small again. The first frame must still be neutral.
+- After `1000` ms (`kForgetSequenceMs`) with no accepted frame, `DriveCore` clears the previous sequence number. The bridge numbers frames from the Jetson's uptime, so a Jetson reboot makes them small again. The first frame must still be neutral.
 - Any frame with a bad header, bad CRC or out-of-range target disarms `DriveCore` immediately; partial frames expire after a `250` ms inter-byte gap.
 
 `main.cpp` also starts the Teensy's WDOG3 hardware watchdog with a 250 ms timeout and feeds it once every 20 ms, after the outputs are written. If `loop()` stops, the watchdog resets the Teensy, which starts latched.

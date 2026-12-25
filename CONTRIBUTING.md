@@ -19,10 +19,10 @@ Name each branch after its issue. Use the branch name that Linear suggests, or u
 3. Run `./scripts/verify.sh` on the Ubuntu machine (`./scripts/verify.sh --sim` if you edited URDF, launch files, or simulation code) and paste the raw summary into **Testing**.
 4. Open the pull request. Fill in both headings of the template.
 5. Wait for the **Build and test** check to pass. It runs `colcon build` and `colcon test` on GitHub.
-6. Get one approval from someone who did not write the change.
+6. Get one approval from someone who didn't write the change.
 7. Merge with **Squash and merge**.
 
-Make every change through a pull request. Do not push to `main`. [AGENTS.md](AGENTS.md) applies the same rule to AI agents.
+Make every change through a pull request. Don't push to `main`. [AGENTS.md](AGENTS.md) applies the same rule to AI agents.
 
 In the description, put `Fixes INX-123` on its own line to link the Linear issue. Say what changes and why. Say how you tested it. If the change affects how the rover moves, how it talks to the Teensy, the sensors or mission control, say what someone must check before the next run on the rover. Keep the description short enough that a reviewer reads all of it.
 
@@ -30,7 +30,7 @@ In the description, put `Fixes INX-123` on its own line to link the Linear issue
 
 Squash and merge turns the pull request title and description into the commit on `main`. So the title and the description follow the rules for commit messages.
 
-The title is a short command that says what changes. For example: `Stop the drive motors when Teensy messages stop`. Start with a capital letter. Keep the title under about 50 characters. Do not end it with a full stop. Titles such as `Fix bug`, `Update code` or `Phase 1` tell a reader nothing.
+The title is a short command that says what changes. For example: `Stop the drive motors when Teensy messages stop`. Start with a capital letter. Keep the title under about 50 characters. Don't end it with a full stop. Titles such as `Fix bug`, `Update code` or `Phase 1` tell a reader nothing.
 
 After a blank line, explain why you made the change. The diff already shows how. Spend your words on the problem, your decision, and anything a reviewer or a future reader needs. That includes test results and a link to the issue.
 

@@ -118,5 +118,5 @@ An OAK camera enumerates as a USB 2.0 device before boot and reconnects as a USB
 | The installer shows no network connection | Stop the VM. Click **Edit**, then **Network**. Set **Network Mode** to **Shared Network**. Start the VM again. |
 | The screen is black after installation | Stop the VM. Click **Edit**, then **Display**. Set **Emulated Display Card** to `virtio-ramfb`. Start the VM again. |
 | Gazebo flickers or shows black shapes | Stop the VM. Click **Edit**, then **Display**. Set **Emulated Display Card** to `virtio-gpu-pci`. Start the VM again. |
-| `ssh` says `Connection refused` or times out | The VM IP address changed, or the SSH server is not installed. Run `hostname -I` in the VM, and connect to the new address. |
-| Gazebo opens and closes with an `OGRE EXCEPTION` | Hardware OpenGL is on. Set **Emulated Display Card** to `virtio-gpu-pci`, as above. |
+| `ssh` says `Connection refused` or times out | The VM IP address changed, or the SSH server isn't installed. Run `hostname -I` in the VM, and connect to the new address. |
+| Gazebo opens and closes with an `OGRE EXCEPTION` | Hardware OpenGL is on. Set **Emulated Display Card** to `virtio-gpu-pci`. |

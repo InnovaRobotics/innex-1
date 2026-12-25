@@ -58,7 +58,7 @@ Keep the lift's running time below 180 s in a 20 minute run, because the actuato
 
 ## Dumping
 
-The rear camera cannot see the gate or the sand under it, so you dump by time and then drive forward to look. Keep LB held throughout.
+The gate and the sand under it sit out of the rear camera's view, so you dump by time and then drive forward to check. Keep LB held throughout.
 
 1. Reverse until the back of the rover is over the berm, then centre both sticks.
 2. Hold X until the **Gate** panel says `Open`, or for 5 s if it says `Unknown: hold X`. The Teensy stops the actuator by then.
@@ -66,7 +66,7 @@ The rear camera cannot see the gate or the sand under it, so you dump by time an
 4. Let go of RB, wait 2 s, then hold B for 5 s to close the gate.
 5. Drive forward about 1 m and look at the berm through the rear camera. If less sand landed than you expected, dump again with 5 s of shaking.
 
-The times are estimates until the [gate and vibration check](../../firmware/teensy_drive/README.md#gate-and-vibration-check) measures them. Start the dump early: when the run ends, only [a dump already underway can finish](../../docs/rules.md#the-run).
+The times are estimates until the [gate and vibration check](../../firmware/teensy_drive/BENCH-CHECKS.md#gate-and-vibration-check) measures them. Start the dump early: when the run ends, only [a dump already underway can finish](../../docs/rules.md#the-run).
 
 ## Status
 
@@ -83,7 +83,7 @@ It describes the laptop only. `/drive/status` says why the rover is not moving.
 
 ## Speed limits
 
-Full stick is 0.25 m/s and 0.70 rad/s, until the wheel test on blocks (INX-142) says otherwise. Each one alone turns the wheels at about 1.6 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn, so the rover does 0.13 m/s and 0.36 rad/s.
+Full stick is 0.25 m/s and 0.70 rad/s (estimate, to be confirmed on blocks). Each one alone turns the wheels at about 1.6 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn, so the rover does 0.13 m/s and 0.36 rad/s.
 
 The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less than 10% from its centre counts as zero (`DEADZONE` in the same file). Keep the driver's `deadzone` in `config/joy.yaml` at 0: with a driver deadzone, `/joy` stops while a resting stick trembles inside it ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). Rebuild the workspace after you change these values.
 
@@ -106,7 +106,7 @@ The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less t
 - You unplug the controller. The driver reports every button as released before it goes quiet.
 - You stop the launch. `teleop` sends one last zero.
 
-In other cases no zero command reaches the rover: the node crashes, the laptop loses its link to the rover, or the network drops the messages. The rover side must then stop on its own. The Jetson bridge sends zero when no `/cmd_vel` arrives on time for 500 ms (INX-140). To drive again, centre the sticks first.
+In other cases no zero command reaches the rover: the node crashes, the laptop loses its link to the rover, or the network drops the messages. The rover side must then stop on its own. The Jetson bridge sends zero when no `/cmd_vel` arrives on time for 500 ms. To drive again, centre the sticks first.
 
 The simulation does the same. Its `cmd_vel_watchdog` node sends zero when no `/cmd_vel` arrives for 500 ms. See [When commands stop](../innex_sim/README.md#when-commands-stop) in the `innex_sim` README.
 

@@ -1,105 +1,40 @@
 # Worked examples from `docs/system/localisation.md`
 
-Read this file before drafting or rewriting a conceptual subsystem doc. Each example pairs the original choppy INNEX-1 text with the rewritten passage and notes which writing practices did the work.
+These extracts come from the approved teaching page [`docs/system/localisation.md`](../../../../docs/system/localisation.md). They show the house voice, concrete numbers, plain explanations before names and figure integration.
 
-## Example 1: Explaining architecture (`map` to `odom` to `base_link`)
+## 1. Opening from a real need, with plain words before jargon
 
-### Before
+> Before the rover can steer past a boulder or back up to the berm, its software needs two numbers: where the rover sits on the arena floor, and which way it faces. Together, that position and heading are the rover's **pose**. No single sensor gives a good pose for a whole run on sand, so localisation combines four: the wheel encoders, a gyroscope, the LiDAR and a camera.
 
-> REP 105 defines two frames for the pose. The `odom` frame is smooth and continuous, but it drifts over time. It suits short-range control, because the pose never jumps. The `map` frame stays fixed to the arena, but it can jump when a correction arrives. It suits route planning across the arena.
+What works: starts from what the rover has to do (steer past a boulder, back up to the berm), gives the two numbers in plain words, then names **pose** in bold.
+
+## 2. Saying it outright and naming the method in plain words
+
+> Say the wheels spin in loose sand and the rover stays where it is. The encoders report that it drove forward. The LiDAR measures the same distance to the walls as before, which shows that it didn't move.
 >
-> The frames form a chain: `map` to `odom` to `base_link`. In the transform (TF) tree, each frame has exactly one parent. If two nodes both published a transform from `map` to `base_link`, a lookup would return two answers. So each link in the chain has one owner. The drift correction goes into the link between `map` and `odom`. Motion of `base_link` in `odom` stays smooth.
+> This is the idea behind **LiDAR odometry**: compare each new scan with the earlier ones, and work out how far the rover moved from how the walls and boulders shifted. `lidar_odometry_node` does this 10 times a second, once for each turn of the Ouster.
 
-What failed: eleven short sentences of nearly identical length; opens with a spec acronym (`REP 105`) before stating the problem; never shows what breaks when a single frame jumps mid-turn.
+Later, when naming **VGICP**, each word in the acronym gets one plain bullet:
 
-### After
+- Iterative closest point: match each scan point to the nearest part of the map, move the scan to bring the pairs closer together, and repeat until it stops improving.
+- Generalised: match each point to a small flat patch of wall instead of a single point. Two scans hit different spots on the same wall. Matching point to point would shift the scan along the wall to line up those spots, even if the rover hadn't moved.
+- Voxelised: divide the map into 0.3 m cubes, called voxels, and store one patch for each cube. Finding the nearest patch is then quick enough to do 10 times a second.
 
-> Once you combine continuous odometry (from wheels, IMU and LiDAR) with discrete beacon fixes, an architectural problem turns up. Suppose you keep one coordinate system for the whole arena and publish the rover's pose in it. Imagine the rover drives 3 metres across the obstacle zone, accumulating 25 cm of sideways drift along the way. Halfway around a rock, the camera catches sight of the beacon, and your localisation node snaps the estimated position 25 cm to the right in one tick.
+## 3. Explaining what a figure shows and what caused it
+
+> ![Two views from above. Under First guess, the rover and its scan are turned by the same angle, so the scan points cross the walls in the map. Under After matching, the points lie on the walls and the boulder.](../../../../docs/images/scan-matching.svg)
+> *The lines are the walls and boulder in the map. The dots are the new scan. The error in the guess is drawn larger than usual.*
 >
-> To the motion controller steering around that rock, the rover appeared to teleport 25 cm sideways. The controller reacts to the sudden error by jerking the wheels, which can swing the rover into the rock it was avoiding. If you avoid jumps by ignoring the beacon instead, the rover drives smoothly, except the route planner thinks the berm sits 40 cm away from its real spot.
->
-> You need both behaviours at once: smooth, continuous motion for short-range control, and arena-fixed accuracy for route planning. [REP 105](https://www.ros.org/reps/rep-0105.html) solves this by placing two fixed coordinate frames above the rover's body frame, `base_link`, in a chain. The following diagram shows how the three frames connect and where each update lands.
->
-> ```mermaid
-> flowchart LR
->     map["map<br/>anchored to the arena"] -->|"beacon fix (can jump)"| odom["odom<br/>local origin"]
->     odom -->|"wheel + IMU + LiDAR odometry (smooth, drifts slowly)"| base["base_link<br/>on the rover"]
-> ```
->
-> Look at the two links in the chain. The link from `odom` to `base_link` tracks continuous motion from the wheels, IMU and LiDAR odometry. It can drift slightly over time, but it never jumps, so short-range controllers read `base_link` in `odom` and steer without sudden jerks. The link from `map` to `odom` absorbs every discrete correction from the beacon. Whenever a beacon sighting reveals 25 cm of accumulated drift, localisation shifts the `map` to `odom` transform by 25 cm. That puts the rover back in the right spot on the arena map for the route planner, while `base_link` keeps moving smoothly inside `odom`.
->
-> In ROS 2, the transform library (**TF**) enforces one strict rule: every frame has one parent. If an odometry node and a beacon node both tried to publish a direct transform from `map` to `base_link`, any node asking for the rover's pose would receive two conflicting answers. Putting `odom` in the middle gives every link a single owner.
+> The guess is never exact, because the wheels slip and the gyroscope has a small error. On the left, it has the rover turned 7 degrees from its real heading and a little out of place. The LiDAR measures every point from the rover, so the whole scan is drawn with the same 7 degree error, and its points sit at an angle to the walls. The walls haven't moved, so that angle is the error in the guess.
 
-What changed:
-- Lets the single-frame instinct fail physically (controller jerks into a rock) and shows the opposite failure (berm 40 cm off) before introducing REP 105.
-- Adds a Mermaid chain and explicitly tells the reader which link to inspect instead of dropping an unreferenced diagram.
-- Explains the TF single-parent constraint as the final piece locking the chain together.
+What works: states what the marks are (lines = map, dots = scan), why the points sit at an angle (same 7 degree error in the guess), and what changes it (turning and moving the scan until the points lie on the walls).
 
-## Example 2: Explaining LiDAR odometry (ICP) with arena walls
+## 4. Letting the single-frame instinct fail before introducing `map` and `odom`
 
-### Before
-
-The original `localisation.md` assumed arena walls were banned and mentioned LiDAR odometry only as one open question:
-
-> 6. Is LiDAR odometry worth its processing cost on the Jetson?
-
-What failed: carried forward an outdated no-walls assumption after the organisers' 4 November email clarification, and dropped the term "LiDAR odometry" without explaining how scan matching works or how it fits alongside wheel odometry and the beacon.
-
-### After
-
-> Wheel odometry and the gyroscope both degrade when the rover digs, climbs over loose sand or twists in place. Sensing the arena walls with the Ouster OS1-128 LiDAR changes what localisation can do across the whole pit.
+> A **coordinate frame** is an origin and a set of axes to measure positions from. Using one frame for everything causes a problem when the tag comes into view. Suppose the rover drives 3 m across the obstacle zone and picks up 25 cm of sideways drift on loose sand. Halfway past a boulder, the front camera detects the tag and shifts the arena position 25 cm sideways in one update.
 >
-> Imagine printing two transparent copies of the LiDAR's top-down scan: one captured a tenth of a second ago, and one captured at this instant. Because the rover moved slightly between scans, the dots along the arena walls shifted by a few centimetres. If you slide and rotate the second sheet until its wall lines sit right on top of the first sheet's wall lines, the amount you had to move the sheet equals the rover's motion between those two moments. Matching consecutive point clouds like this is called **LiDAR odometry**, and software typically solves the alignment with an algorithm such as **iterative closest point (ICP)**.
+> With a single frame, the rover's position moves 25 cm off its path in an instant. The path follower corrects this with a sharp turn, which can steer the rover into the boulder. Ignoring the tag avoids the jump, but then the route to the berm is planned from a position that's 25 cm wrong.
 >
-> This works well on sand for a simple reason: the laser beams bounce off rigid arena walls that never slip, even while the rover's tyres spin in place. It also respects the rule against hard-coded arena dimensions. The software never stores the pit's 7.9 m by 4.4 m size in code; it compares each live scan against the scans it built moments earlier.
->
-> LiDAR odometry still leaves two geometric gaps. First, tiny alignment errors add up over long drives, so the pose can still drift over time. Second, a live scan of a rectangular pit only tells you how far you moved from where you started, and a rectangle looks identical if you rotate it 180 degrees. Without an external landmark, the LiDAR can't tell which end of the pit is the excavation zone. Running point-cloud matching also uses real CPU time, so any LiDAR odometry package has to fit inside the Jetson's 25 W power mode.
+> The answer is to keep two positions, one for steering and one for planning. Each is measured in its own frame, and ROS has standard names for them ([REP 105](https://www.ros.org/reps/rep-0105.html)). The frame fixed to the rover is called `base_link`.
 
-What changed:
-- Opens with a concrete physical analogy (two overlapping transparent top-down scans) and names **LiDAR odometry** and **iterative closest point (ICP)** only after the reader pictures the motion.
-- Explains *why* it beats wheel slip (rigid walls) and *why* it obeys the no-hard-coding rule (compares live scans against recent scans, never stored pit dimensions).
-- Names its real limits honestly (gradual drift, 180-degree rectangle symmetry, 25 W CPU budget), setting up the next section on why the beacon still anchors the arena frame.
-
-## Example 3: Explaining a Kalman filter and EKF from scratch
-
-### Before
-
-> A fusion filter, such as an extended Kalman filter (EKF), weighs each source by its covariance and combines them. The filter still depends on honest covariances and good calibration. Whether the first autonomy tasks need a filter at all is an open question.
-
-What failed: compresses covariance, Kalman gain, predict-and-update and linearisation into two opaque sentences; leaves a newcomer with no idea how weighting works or why an *extended* filter is needed.
-
-### After
-
-> Your first instinct might be to split the difference. Suppose the rover drove straight down the arena. Wheel odometry says `x = 2.00 m`, and a beacon sighting (or a LiDAR match) says `x = 1.60 m`. Taking the midpoint puts you at `1.80 m`.
->
-> That average assumes both numbers deserve equal trust, which isn't true on sand. After two metres of driving with wheel slip, wheel odometry could be off by 30 cm either way. A crisp close-range beacon sighting might be accurate to around 10 cm. Giving a sloppy wheel guess the same vote as a sharp measurement pulls your estimate 20 cm away from the stronger source.
->
-> To weight each source fairly, every sensor has to report both its reading and how spread out its errors tend to be. Statistics captures that spread by squaring the typical error to produce the **variance**. Using the numbers from that example:
->
-> - Wheel odometry has a typical error of `0.30 m`, so its variance is `0.30 * 0.30 = 0.09 m^2`.
-> - The beacon sighting has a typical error of `0.10 m`, so its variance is `0.10 * 0.10 = 0.01 m^2`.
->
-> Because squaring grows fast, three times the error becomes nine times the variance. On a real rover, you track several numbers at once (x, y, heading and velocities), so those variances sit in a grid called a **covariance** matrix.
->
-> With both variances in hand, you want a blending weight between 0 and 1 that says how far to step from the prediction towards the measurement. Dividing the prediction variance by the total variance gives that exact ratio:
->
-> ```text
-> weight = prediction variance / (prediction variance + measurement variance)
-> ```
->
-> Plug in our wheel prediction (`2.00 m`, variance `0.09`) and the beacon sighting (`1.60 m`, variance `0.01`):
->
-> ```text
-> weight = 0.09 / (0.09 + 0.01) = 0.90
-> updated position = 2.00 + 0.90 * (1.60 - 2.00) = 1.64 m
-> ```
->
-> Check both extremes to verify that the formula makes sense. If the measurement had zero error (variance `0`), the weight would equal `0.09 / 0.09 = 1`, and you'd take `1.60 m` outright. If the measurement had far more noise (say variance `9.0`), the weight would drop to `0.09 / 9.09`, under 1 per cent, and you'd stay close to the prediction. The combined estimate also has a slightly smaller variance (`0.009 m^2`) than either input alone.
->
-> That blending weight is called the **Kalman gain** (written `K` in textbooks, alongside `P` for the state covariance and `R` for the measurement covariance). A **Kalman filter** runs this calculation in a repeating **predict** and **update** cycle. A plain Kalman filter assumes every step is a straight-line relationship, where doubling an input doubles the output. Rover motion stops being linear as soon as you turn: driving forward by distance `d` at heading angle `theta` changes `x` by `d * cos(theta)` and `y` by `d * sin(theta)`, and sines and cosines curve. An **extended Kalman filter (EKF)** handles those curves by approximating them with a straight tangent line at the rover's pose on each tick, then running the same predict-and-update maths.
-
-What changed:
-- Lets the plain average (`1.80 m`) fail on unequal sensor noise before introducing **variance** and **covariance**.
-- Uses plain English equations (`prediction variance / (prediction variance + measurement variance)`) before attaching textbook symbols (`K`, `P`, `R`).
-- Checks both extremes (`0` and `9.0`) and computes the exact combined variance (`0.009 m^2`) so the reader builds trust in the maths.
-- Explains "extended" through `d * cos(theta)` and `d * sin(theta)` curving, connecting straight to ROS 2 Jazzy's `robot_localization` (`ekf_node`).
+What works: concrete 3 m drive and 25 cm drift, shows both ways a single frame breaks, then presents `odom` and `map` as the fix.

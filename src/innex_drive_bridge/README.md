@@ -61,7 +61,7 @@ Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi
 
 - A command stops when none arrives on time for 500 ms.
 - When the bridge starts, and after a timeout, a backwards timestamp or a serial fault, each stays stopped until a zero command arrives. A stick or button that is still held cannot move the rover when the link comes back.
-- A command is late if it took over 250 ms longer to arrive than the quickest one so far. A late command does not keep the rover moving, but the bridge still obeys a late stop.
+- A command is late if it took over 250 ms longer to arrive than the quickest one so far. A late command does not keep the rover moving, but the bridge still applies a late stop.
 - If the time stamps go backwards, for example because a second laptop takes over, the rover stops and needs a zero command.
 
 Start is part of the mechanism command, so a press that is held through a restart, a dropout or a replug does nothing.

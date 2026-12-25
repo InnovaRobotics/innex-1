@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 150" role="img" aria-labelledby="command-path-title" font-family="'Plus Jakarta Sans Variable','Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif" font-size="17">
+  <title id="command-path-title">The gamepad connects to the laptop by USB. The laptop sends commands to the Jetson over Wi-Fi. The Jetson sends frames to the Teensy over USB. The Teensy sends commands to the motor controllers over a serial wire, and they drive the six wheels.</title>
+  <rect width="760" height="150" fill="#141414"/>
+  <rect x="20" y="46" width="104" height="64" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="72" y="74" fill="#f5f5f5" text-anchor="middle" font-size="16">Gamepad</text>
+  <text x="72" y="95" fill="#c8c8c8" text-anchor="middle" font-size="14">stick position</text>
+  <path d="M127.0 78.0L154.0 78.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M147.4 73.5L154.0 78.0L147.4 82.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="140" y="36" fill="#c8c8c8" text-anchor="middle" font-size="14">USB</text>
+  <rect x="157.0" y="46" width="104" height="64" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="209" y="74" fill="#f5f5f5" text-anchor="middle" font-size="16">Laptop</text>
+  <text x="209" y="95" fill="#c8c8c8" text-anchor="middle" font-size="14">innex_teleop</text>
+  <path d="M264.0 78.0L291.0 78.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M284.4 73.5L291.0 78.0L284.4 82.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="278" y="36" fill="#c8c8c8" text-anchor="middle" font-size="14">Wi-Fi</text>
+  <rect x="294.0" y="46" width="138" height="64" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="363" y="74" fill="#f5f5f5" text-anchor="middle" font-size="16">Jetson</text>
+  <text x="363" y="95" fill="#c8c8c8" text-anchor="middle" font-size="14">innex_drive_bridge</text>
+  <path d="M435.0 78.0L462.0 78.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M455.4 73.5L462.0 78.0L455.4 82.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="448" y="36" fill="#c8c8c8" text-anchor="middle" font-size="14">USB</text>
+  <rect x="465.0" y="46" width="104" height="64" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="517" y="74" fill="#f5f5f5" text-anchor="middle" font-size="16">Teensy</text>
+  <text x="517" y="95" fill="#c8c8c8" text-anchor="middle" font-size="14">teensy_drive</text>
+  <path d="M572.0 78.0L599.0 78.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M592.4 73.5L599.0 78.0L592.4 82.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="586" y="36" fill="#c8c8c8" text-anchor="middle" font-size="14">Serial</text>
+  <rect x="602.0" y="46" width="138" height="64" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="671" y="74" fill="#f5f5f5" text-anchor="middle" font-size="16">Motor controllers</text>
+  <text x="671" y="95" fill="#c8c8c8" text-anchor="middle" font-size="14">six wheels</text>
+</svg>

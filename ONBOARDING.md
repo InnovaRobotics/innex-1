@@ -16,7 +16,7 @@ Ask a lead for each of these before you start.
 
 - Membership of the InnovaRobotics GitHub organisation. You need it to push a branch.
 - An invitation to the INNEX1 Rover team in Linear.
-- An invitation to the team Discord. This repo does not hold the invite link.
+- An invitation to the team Discord. This repo doesn't hold the invite link.
 - For rover access only: a Tailscale account, and a lead who shares the Jetson with you.
 
 ## Learn the basics
@@ -31,7 +31,7 @@ Learn what your first task needs. Leave the rest until later.
 | ROS 2 | [ROS 2 Jazzy tutorials](https://docs.ros.org/en/jazzy/Tutorials.html). Start with the beginner command line tools. |
 | Gazebo | [Gazebo Harmonic tutorials](https://gazebosim.org/docs/harmonic/tutorials) |
 
-Use only ROS 2 Jazzy and Gazebo Harmonic material. Material for ROS 2 Humble or Gazebo Fortress often does not work with this project.
+Use only ROS 2 Jazzy and Gazebo Harmonic material. Material for ROS 2 Humble or Gazebo Fortress often doesn't work with this project.
 
 ## Set up your computer
 
@@ -51,13 +51,13 @@ The Ubuntu guide includes three checks:
 - Gazebo shows shapes.
 - The `/chatter` topic appears in Foxglove.
 
-If a check fails, use the troubleshooting table in the guide. If the table does not solve the problem, [ask for help](#get-help).
+If a check fails, use the troubleshooting table in the guide. If the table doesn't solve the problem, [ask for help](#get-help).
 
 ## Build the workspace and run the simulation
 
 Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the virtual machine. On Windows, use an Ubuntu terminal.
 
-1. Create an SSH key inside Ubuntu (if you do not have one yet) and add `~/.ssh/id_ed25519.pub` in GitHub under **Settings** > **SSH and GPG keys** (see GitHub's [SSH key guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)):
+1. Create an SSH key inside Ubuntu (if you don't have one yet) and add `~/.ssh/id_ed25519.pub` in GitHub under **Settings** > **SSH and GPG keys** (see GitHub's [SSH key guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account)):
    ```bash
    ssh-keygen -t ed25519
    cat ~/.ssh/id_ed25519.pub
@@ -77,7 +77,7 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    git clone git@github.com:InnovaRobotics/innex-1.git
    ```
 
-4. Install the dependencies from the workspace root. The last command adds the LiDAR matcher, which `rosdep` does not have.
+4. Install the dependencies from the workspace root. The last command adds the LiDAR matcher, which `rosdep` doesn't have.
    ```bash
    cd ~/innex_ws
    rosdep install --from-paths src --ignore-src -y
@@ -94,7 +94,7 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    ```bash
    echo "source ~/innex_ws/install/setup.bash" >> ~/.bashrc
    ```
-   Run `colcon build` from `~/innex_ws` each time you change code. Do not run it from inside `src`.
+   Run `colcon build` from `~/innex_ws` each time you change code. Don't run it from inside `src`.
 
 6. Run the tests.
    ```bash

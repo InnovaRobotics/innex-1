@@ -786,6 +786,7 @@ html[data-theme="light"] .theme-icon-sun {
   background: var(--panel);
   border: 1px solid var(--line);
   color: var(--text);
+  overflow-wrap: break-word;
 }
 
 /* Code blocks with cross-fade copy button */
@@ -967,13 +968,11 @@ html[data-theme="light"] .theme-icon-sun {
 
 /* Sharp 0px Editorial Figures & Hardware Photos (click-to-zoom) */
 
-.tech-figure,
-.photo-figure {
+.tech-figure {
   margin: 2em 0;
 }
 
-.figure-frame,
-.photo-frame {
+.figure-frame {
   width: 100%;
   background: #141414;
   border: 1px solid var(--line);
@@ -981,8 +980,7 @@ html[data-theme="light"] .theme-icon-sun {
   overflow: hidden;
 }
 
-.figure-frame img,
-.photo-frame img {
+.figure-frame img {
   width: 100%;
   height: auto;
   border-radius: 0;
@@ -1019,18 +1017,6 @@ html[data-theme="light"] .theme-icon-sun {
 .figure-controls output {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.photo-frame.is-product {
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: #141414;
-}
-
-.photo-frame.is-product img {
-  max-height: 320px;
-  width: auto;
 }
 
 .figure-caption {
