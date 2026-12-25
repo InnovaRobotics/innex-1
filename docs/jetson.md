@@ -218,7 +218,7 @@ The wheels turn only if the deployed drive bridge has `dry_run: false` and a `se
 
 At check-in, when the team gets the network name:
 
-1. On the router page `http://192.168.8.1`, give both bands the assigned name and WPA2, with the name shown. Set 2.4 GHz to channel 1 and 20 MHz, but leave it off.
+1. On the router page `http://192.168.8.1`, give both bands the assigned name and WPA2, with the name shown. Set 2.4 GHz to channel 1 and 20 MHz, but leave it off. If the page will not edit 2.4 GHz while it is off, leave it off and set it in step 7.
 2. On the Jetson over USB, set the name in both profiles:
    ```bash
    for p in rover-5 rover-24; do sudo nmcli connection modify $p 802-11-wireless.ssid "ASSIGNED_NAME"; done
@@ -240,7 +240,7 @@ Before you join the queue, switch off every radio. The rules keep them off [unti
 When the slot starts:
 
 6. Plug in the router. Wait until its page opens on the wired laptop.
-7. On the router page, turn on 2.4 GHz. Check that it uses channel 1 and 20 MHz, then click **Apply**.
+7. On the router page, turn on 2.4 GHz. Check that it uses the assigned name, WPA2, channel 1 and 20 MHz, then click **Apply**.
 8. On the Jetson over USB, run `sudo nmcli radio wifi on`. Then run `sudo nmcli connection up rover-24`. If the second command fails, wait a few seconds and run it again.
 9. Run the check. It must pass, and show `freq: 2412.0` and the assigned name.
    ```bash
