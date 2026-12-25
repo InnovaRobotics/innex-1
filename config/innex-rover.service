@@ -1,0 +1,19 @@
+# Starts the rover's programs at boot, and starts them again if they stop.
+# Install: see docs/jetson.md.
+[Unit]
+Description=INNEX-1 rover programs
+# Never give up. By default, systemd stops after 5 starts in 10 seconds, restarts by hand included.
+StartLimitIntervalSec=0
+
+[Service]
+User=innex-1
+WorkingDirectory=/home/innex-1/innex-1
+ExecStart=/home/innex-1/innex-1/scripts/start_rover.sh
+Restart=always
+RestartSec=2
+# The same signal as Ctrl+C, so ros2 launch waits for the nodes and logs how each one stopped.
+# On the default SIGTERM it quits at once, and that part of the log is lost.
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target
