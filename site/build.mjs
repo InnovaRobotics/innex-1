@@ -3,8 +3,6 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  renderIcpWallDiagram,
-  renderRep105Diagram,
   renderPositiveNegativeObstaclesDiagram,
   renderMissionCycleDiagram,
   renderHardwareConnectionsDiagram,
@@ -16,7 +14,6 @@ import {
   renderAiWorkspaceDiagram,
   renderInterfacesSystemDiagram,
   renderInterfacesMuxDiagram,
-  renderInterfacesLocalisationDiagram,
   renderInterfacesPerceptionDiagram,
   renderInterfacesMissionFsmDiagram,
 } from "./diagrams.mjs";
@@ -607,9 +604,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       const resolveImg = (imgRel) => relativeHref(currentPage.outRel, imgRel);
 
       if (lang === "mermaid") {
-        if (currentPage.repoRel === "docs/system/localisation.md" && content.includes("base_link")) {
-          htmlParts.push(renderRep105Diagram());
-        } else if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
+        if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
           htmlParts.push(renderMissionCycleDiagram());
         } else if (currentPage.repoRel === "docs/system-design.md" && content.includes("sabertooth")) {
           htmlParts.push(renderHardwareConnectionsDiagram());
@@ -621,8 +616,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           htmlParts.push(renderInterfacesSystemDiagram(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("/cmd_vel/teleop")) {
           htmlParts.push(renderInterfacesMuxDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("lidar_odometry_node")) {
-          htmlParts.push(renderInterfacesLocalisationDiagram());
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("hazard_detector")) {
           htmlParts.push(renderInterfacesPerceptionDiagram(resolveImg, getImageDimensions));
         } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("CHECK_READINESS")) {
@@ -772,15 +765,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       )}"${dimAttrs} loading="lazy" decoding="async"/></div><figcaption class="figure-caption">${caption}</figcaption></figure>`;
     }
 
-    if (
-      currentPage.repoRel === "docs/system/localisation.md" &&
-      currentH3 === "lidar-odometry" &&
-      paraText.includes("iterative closest point (ICP)")
-    ) {
-      htmlParts.push(
-        renderIcpWallDiagram((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
-      );
-    }
     if (
       currentPage.repoRel === "docs/system/localisation.md" &&
       currentH3 === "arena-beacon" &&
