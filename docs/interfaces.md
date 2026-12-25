@@ -4,7 +4,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
-| Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel, belt and lift outputs), `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and the gate and vibration outputs planned |
+| Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel, belt, lift, gate and vibration outputs), `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions` and `sim_mechanism_bridge` planned |
 | Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch still open |
 | Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
@@ -121,7 +121,7 @@ flowchart LR
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move, including no reply from the Teensy, no motor power and press Start. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
 | `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and every field is false or zero after 250 ms without a status frame |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
-| `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
+| `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder and gate joint positions |
 
 ### Custom types (`innex_interfaces`)
 
@@ -179,19 +179,16 @@ uint8 stall_count
 
 ```text
 # Dump.action (served on /dump)
-float32 hold_duration_s
+float32 vibrate_duration_s
 float32 max_duration_s
-bool enable_vibration
 ---
 bool success
 string reason            # completed, timeout, canceled, estop
 float32 elapsed_s
 ---
-uint8 STAGE_OPENING_DOOR=0
-uint8 STAGE_RAISING_BED=1
-uint8 STAGE_HOLDING=2
-uint8 STAGE_LOWERING_BED=3
-uint8 STAGE_CLOSING_DOOR=4
+uint8 STAGE_OPENING=0
+uint8 STAGE_VIBRATING=1
+uint8 STAGE_CLOSING=2
 uint8 stage
 float32 elapsed_s
 ```
@@ -200,7 +197,8 @@ Action invariants:
 
 - One node (`mechanism_actions`) serves both `/excavate` and `/dump`, watches `/autonomy_mode`, and aborts cleanly if `autonomy_mode` flips to `false` or `estop_latched` becomes `true`.
 - `/excavate` starts the chain before it lowers the ladder in place, without driving, and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
-- `/dump` follows the five-step sequence (open door, raise bed, hold, lower bed, close door) with per-stage timeouts.
+- `/dump` opens the gate, runs the vibration motors for `vibrate_duration_s` and closes the gate, with a timeout for each stage. The bed is fixed, so sand leaves it by the slope and the vibration.
+- The Teensy stops the gate after `5 s` and the vibration motors after `60 s` of one command. It runs the motors only after it has seen `vibration` false with both wheel targets zero, so `/dump` sends that first.
 - Both Actions accept cancellation immediately (`CancelResponse.ACCEPT`) and zero all mechanism outputs within one 20 Hz tick.
 
 ### Teensy serial protocol v2 (50 Hz bidirectional)
@@ -241,7 +239,7 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 | 28 | 2 | Reserved | `0` |
 | 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
 
-The firmware drives the wheels, the digging belt and the ladder lift. It range-checks the gate and vibration targets and applies every stop rule to them, but drives no output for them. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). A field with no source reads as not known: `battery_mv` is `0`, `gate_state` is unknown, and status flags 6 and 7 are clear.
+The firmware drives the wheels, the digging belt, the ladder lift, the gate and the two vibration motors. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). `gate_state` comes from the gate actuator's Hall counts and is for display only ([gate and vibration rules](../firmware/teensy_drive/README.md#gate-and-vibration)). A field with no source reads as not known: `battery_mv` is `0` and status flag 7 is clear.
 
 Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops the rover. No ROS topic carries the totals.
 
@@ -265,7 +263,7 @@ Firmware hardware rules:
 ### Simulation parity (`innex_sim`)
 
 - Gazebo `DiffDrive` odometry bridges to `/wheel/odom`, and Gazebo's `/model/innex_1/tf` bridge sits behind `publish_sim_odom_tf`. It is off in `sim_autonomy.launch.xml`, where `lidar_odometry_node` publishes `odom -> base_link`, and on in `moon_yard.launch.xml`, which runs without localisation. `/sim/ground_truth_pose` provides ground-truth evaluation poses, and `scripts/fetch_fixtures.sh` downloads versioned MCAP bags (`fixtures-v2`) for fast offline replay tests.
-- `ladder_lift_joint`, `dump_bed_joint`, and `dump_door_joint` use Gazebo Harmonic's `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` holding stowed `0.0` at spawn). Bridge their `/model/innex_1/joint/*/0/cmd_pos` topics via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`) when adding `sim_mechanism_bridge`.
+- The bed is a fixed joint. `ladder_lift_joint` and `gate_joint` use Gazebo Harmonic's `gz::sim::systems::JointPositionController` (`<use_velocity_commands>true</use_velocity_commands>` holding stowed `0.0` at spawn). Command `gate_joint` only from `0` (closed) to `0.045` m (open). Bridge their `/model/innex_1/joint/*/0/cmd_pos` topics via `ros_gz_bridge` (`std_msgs/msg/Float64` <-> `gz.msgs.Double`) when adding `sim_mechanism_bridge`.
 - Run `sim_mechanism_bridge` with the same 500 ms steady-clock watchdog as `cmd_vel_watchdog`: integrate active `/mechanism_cmd` into bounded joint position targets, hold position on zero or timeout, and publish `/mechanism_state` from `/joint_states`.
 
 ### Operator laptop launcher
@@ -280,7 +278,7 @@ Mechanical and Electrical sign-offs in the following table lock the physical bou
 |---|---|---|---|
 | Wheel quadrature encoders | Drive / Teensy | Front and rear wheel on each side, powered from `3.3 V`, counted on interrupts by PJRC's `Encoder` library | Confirm `1440` counts per wheel turn and the sign of each side on the bench (`INX-242`) |
 | Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1650` (`1.65 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
-| Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Run the [belt and lift check](../firmware/teensy_drive/README.md#belt-and-lift-check), and confirm the dump bed and door drivers and fail-safe limit-switch wiring (NO or NC, pull-ups) |
+| Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Run the [belt and lift check](../firmware/teensy_drive/README.md#belt-and-lift-check) and the [gate and vibration check](../firmware/teensy_drive/README.md#gate-and-vibration-check). Confirm one gate actuator or two (`INX-241`), and the ladder-up limit-switch wiring (NO or NC, pull-ups) |
 | E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |
 | Sensor mounts and beacon | Mechanical / Localisation | Fixed front-left corner Ouster (`0.66 m` base), OAK-D Pro at `0.70 m` pitched `15 deg` | Confirm assembled `base_link` extrinsics and calibration tolerances, physical beacon mount coordinates, and AprilTag edge size (`INX-153`, `INX-159`) |
 | Arena network and Wi-Fi transport | Comms / Jetson | Router `192.168.8.1`, Jetson Wi-Fi `.10` / Ethernet `.11`, laptop Ethernet `.20`. Wi-Fi transport fixed at `rmw_fastrtps_cpp` with static unicast discovery via `scripts/env.sh` (`INX-226`). | Confirm the Ouster static Ethernet subnet |
@@ -438,7 +436,7 @@ flowchart TD
     ready -->|pass| dig_nav["TRAVEL_TO_DIG<br/>(NavigateToPose, 2-3 fallback entry poses)"]
     dig_nav --> dig["EXCAVATE<br/>(/excavate Action -> ladder_at_up)"]
     dig --> ret["RETURN_TO_BERM<br/>(NavigateToPose, Reeds-Shepp reverse)"]
-    ret --> dump["DUMP<br/>(/dump Action: 5-step sequence)"]
+    ret --> dump["DUMP<br/>(/dump Action: open, vibrate, close)"]
     dump --> decide{"Time and energy favour<br/>another cycle?"}
     decide -->|yes| dig_nav
     decide -->|no| done["DONE<br/>(stop safely)"]

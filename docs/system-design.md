@@ -30,7 +30,7 @@ Whenever commands stop arriving, the rover stops across three independent safety
 | Six Gimson GR-WM4 worm gear motors | Six-wheel skid-steer drive, each fitted with a Hall-effect quadrature encoder (magnetic wheel-rotation sensor) | Wheels |
 | Three Sabertooth 2x32 motor controllers | Drive the six wheel motors from Teensy Packet Serial (addressed binary UART) signals | On the rover |
 | Bucket ladder with 24 V geared BLDC motor | Brushless DC drive that lowers into the sand, collects regolith and raises clear | Front of the rover |
-| Dump bed and door with 24 V linear actuators | Empties collected sand onto the berm | Rear of the rover |
+| Fixed bed with two vibration motors, and a gate on one 24 V linear actuator | Empties collected sand onto the berm | Rear of the rover |
 | Two Luxonis OAK-D Pro cameras | Front and rear active stereo depth, colour video, hardware H.264 (compressed video) encoding and built-in IMU | Front and rear |
 | Ouster OS1-128 LiDAR | 360-degree 3D point cloud, surface reflectivity and 6-axis IMU | On the rover |
 | Latching E-stop and energy logger | Cuts battery power to all controllers and active subsystems, and records total energy. See [E-stop](rules.md#e-stop). | On the rover |
@@ -38,7 +38,7 @@ Whenever commands stop arriving, the rover stops across three independent safety
 
 ## Hardware connections
 
-The following diagram shows the physical connections from the operator's gamepad to the six wheel motors, bucket ladder and dump actuators.
+The following diagram shows the physical connections from the operator's gamepad to the six wheel motors, bucket ladder, gate and vibration motors.
 
 ```mermaid
 flowchart LR
@@ -51,7 +51,7 @@ flowchart LR
     teensy -->|Packet Serial| sabertooth["Three Sabertooth 2x32"]
     teensy -->|motor signals| drivers["Actuator drivers"]
     teensy -->|motor signals| bldc["BLDC controller"]
-    drivers --> actuators["Dump bed and door"]
+    drivers --> actuators["Gate and vibration motors"]
     bldc --> ladder["Bucket ladder"]
     sabertooth --> wheels["Six wheel motors"]
     wheels -->|encoder counts| teensy

@@ -1,10 +1,10 @@
 # teensy_drive
 
-This firmware runs on the Teensy 4.1. It takes drive and mechanism commands from the Jetson over USB, sends motor power to the three Sabertooth 2x32 boards from pin 1, drives the digging belt and the ladder lift, and reports its state back. It applies the stop rules to the gate and vibration commands but drives no output for them.
+This firmware runs on the Teensy 4.1. It takes drive and mechanism commands from the Jetson over USB, sends motor power to the three Sabertooth 2x32 boards from pin 1, drives the digging belt, the ladder lift, the gate and the two vibration motors, and reports its state back.
 
-It turns real wheels, a digging belt and a ladder. Read [Rover safety](../../docs/safety.md) before you connect motor power.
+It moves real wheels, a digging belt, a ladder, a gate and two vibration motors. Read [Rover safety](../../docs/safety.md) before you connect motor power.
 
-The wheels, belt and lift move only when all of these are true:
+The wheels, belt, lift, gate and vibration motors move only when all of these are true:
 
 - Pin 9 has read high for one second, which means the motors have power.
 - The operator has pressed Start since the Teensy started or the motors lost power.
@@ -34,6 +34,16 @@ Each status frame carries the pulses counted while the direction is forward (coa
 The lift ramps up over 0.3 s and waits 0.2 s before it changes direction. Nothing measures where the ladder is: each actuator stops at its own end switches.
 
 The dig speed is `kDigDuty` in `src/main.cpp`. The [belt and lift check](#belt-and-lift-check) sets it.
+
+## Gate and vibration
+
+The bed is fixed and slanted. The gate at its low end opens while the operator holds X and closes while they hold B, and the two vibration motors run while they hold RB. `lib/Deposition/` holds the rules. Both switch off at once, with no ramp down, when the Teensy disarms.
+
+The gate ramps to full power over 0.15 s and switches off after 5 s of one command. The actuator stops at its own end switches. It changes direction with no pause, unlike the lift, because the [MDD10A](https://www.farnell.com/datasheets/4726000.pdf) takes a change of `DIR` while it drives (its locked anti-phase mode does this at the PWM rate), and the ramp starts again from zero.
+
+The motors run only while both wheels are commanded to zero, and only if the Teensy has seen RB released since the last stop or wheel command. So a moved stick, a dropout or an E-stop needs a fresh press. They switch off after 60 s of one press. They do not wait for the gate, so a failed gate sensor cannot cancel a dump.
+
+The gate state in the status frame is for display only and never changes an output. It reads unknown until one command has counted a whole stroke, from one end switch to the other. It goes back to unknown if the gate is driven and the count stops short of an end, because a jam and a broken Hall wire look the same. The stroke in counts is `kGateStrokeCounts` in `src/main.cpp`. The [gate and vibration check](#gate-and-vibration-check) sets it.
 
 ## Build and test on Ubuntu 24.04
 
@@ -70,11 +80,13 @@ CI runs both commands on every pull request. In ROS 2 CI, `src/innex_drive_bridg
 | `lib/DriveOutput/` | Speed ramp, encoder correction, motor power check, and the 60 bytes sent every 20 ms |
 | `lib/Sabertooth/` | One Sabertooth motor packet |
 | `lib/LadderCore/` | Belt ramp, stall latch and reverse rule, and the lift ramp and pause |
+| `lib/Deposition/` | Gate ramp, time limit and reported state, and the vibration rules |
 | `src/main.cpp` | `setup()`, the hardware watchdog, and the non-blocking `loop()` that joins the parts |
 | `test/test_drive_core/` | Arming, E-stop latch, timeout, wraparound, and corruption |
 | `test/test_drive_output/`, `test/test_sabertooth/` | Ramp, correction rules, power check, and packets compared with the vendor's library |
 | `test/test_motor_model/` | The correction against a model of the motors: sand, failed encoders, reversal and stopping |
 | `test/test_ladder_core/` | Belt and lift rules: ramp, stall, release, reverse, lift pause and clock wraparound |
+| `test/test_deposition/` | Gate and vibration rules: ramp, limits, fresh press, jam, broken Hall wire and clock wraparound |
 | `test/test_main_loop/` | The whole program with a fake Arduino: USB frames in, pins, pin 1 bytes and status frames out |
 
 ## First test on blocks
@@ -167,3 +179,23 @@ To read the belt's pulse count, run `ros2 topic echo /mechanism_state --field be
 17. Tap A ten times for 0.3 s and measure the movement at the buckets. Then dig in a sand box: belt on, tap down, five belt turns, raise. Weigh the sand. Pass: no stall, and at least 0.9 kg with 7 buckets.
 18. Force one jam by overfeeding. Pass: the belt stalls, and letting go, reversing and digging again all work.
 19. Repeat step 17 at 5 belt turns a minute. Pass: the sand still lands in the bed. If it does, make this the dig speed.
+
+## Gate and vibration check
+
+Wire the gate driver, its Halls and the vibration switch as in [section 2 of the interface document](../../docs/hardware-software-icd.md#2-electrical-and-teensy-41-pinout-electrical-sign-off-inx-170). `PWM` and `DIR` at the gate driver, the buffer input and the MOSFET gate each need their 10 kΩ resistor to ground.
+
+A named person holds the E-stop for every step, and the wheels are off the ground. Keep your hands clear of the gate. Start the bridge and `innex_teleop` as for the first test on blocks, and hold LB to use X, B and RB. Unplug and refit wires with motor power off, unless the step says otherwise. Stop at the first step that fails.
+
+1. With motor power off and pins 14 and 15 unplugged from the Teensy, power the actuator's Halls and the `SN74AHC14N`. Measure both inverter outputs. Pass: each reads 0 to 0.3 V or 3.0 to 3.4 V, and never above 3.4 V.
+2. Wire a lamp to the gate driver's output in place of the actuator. With motor power on, restart the Teensy ten times, force ten watchdog resets (as in the [hardware watchdog test](#hardware-watchdog-test)) and upload the firmware twice. Pass: the lamp never lights and the Teensy starts every time.
+3. Connect the actuator, not yet fitted to the gate. Hold X for 5 s. Pass: the rod stops at its end switch and the current falls to about zero. If the rod moves the way that closes the gate, swap its two power wires.
+4. Make a test build that reports the Hall count: in `loop()`, replace `belt.forward_pulses()` with `uint32_t(gate_halls.read())`. Do not commit it. Hold B for 5 s, restart the Teensy, press Start, hold X for 5 s and read `ros2 topic echo /mechanism_state --field belt_pulses`. Do this three times and measure the travel with callipers. Pass: the count rises steadily and the three results agree within 1%. A count near 4294967295 means it falls while the gate opens: swap the two Hall wires. A count that stays near 0 means the channels are not in quadrature: record this, because the gate state then stays unknown. Set `kGateStrokeCounts` to the count, and upload the normal firmware.
+5. Fit the gate without the actuator. Pull it up with a luggage scale at the centre, then 50 mm to each side. Pass: below 100 N and no jam.
+6. Fit the actuator so that its closed end switch trips with a 2 to 3 mm gap under the gate. Open and close the empty gate ten times. Pass: the open and closed positions each vary by less than 1 mm, and `/mechanism_state` reads `gate_state` 3 when open and 1 when closed.
+7. Wire a lamp in place of the vibration motors. With RB held, restart the Teensy, force a watchdog reset, upload the firmware, unplug pin 6, and press and release the E-stop. Pass: the lamp stays off through all of these. It lights again only after you let go of everything, press Start if `/drive/status` asks, and press RB again.
+8. Clamp one motor to the bench, cover its weight and tie its blue wire to its black wire. Limit a bench supply to 24 V and 2 A. Run it for 3 s. Pass: it runs. If it does not, stop and test the blue wire on its own.
+9. Fit both motors to the empty bed and run them for 5 s. Pass: nothing touches, no fastener moves, and the bed clears its surroundings by 5 mm.
+10. Run the motors and measure the vibration on the bed, the chassis, the camera bracket and the LiDAR bracket, 10 s each. Use an Android phone with phyphox that samples at 400 Hz or more: a slower phone reads the 83 Hz shake as a false low frequency. Pass: below 1 g peak on both sensor brackets.
+11. With the bed at 10.6° and 5 kg of dry sand, shake in 5 s runs and weigh what falls out. Repeat with 7 kg. Pass: 95% is out within 30 s of shaking.
+12. Repeat step 11 with one motor, then with both motors and damp sand. Record the times. They set how long the operator shakes.
+13. Close the gate on a 10 mm ridge of sand. Pass: it closes, or stops without bending anything.

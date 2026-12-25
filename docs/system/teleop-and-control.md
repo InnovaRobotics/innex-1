@@ -1,10 +1,10 @@
 # Teleop and rover control
 
-Every command that turns a wheel, lowers the bucket ladder or tips the dump bed passes through this subsystem. Teleop and rover control translate velocity and mechanism commands from either the operator's gamepad or the autonomy stack into physical motor signals, count wheel encoder pulses for [Localisation](localisation.md), and bring the rover to a stop whenever any link, computer or cable fails.
+Every command that turns a wheel, lowers the bucket ladder, opens the gate or shakes the bed passes through this subsystem. Teleop and rover control translate velocity and mechanism commands from either the operator's gamepad or the autonomy stack into physical motor signals, count wheel encoder pulses for [Localisation](localisation.md), and bring the rover to a stop whenever any link, computer or cable fails.
 
 [`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop and says on `/teleop/status` whether it is sending movement, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
 
-**Status:** `innex_teleop`, `innex_drive_bridge`, and `teensy_drive` are built in `src/` and `firmware/`, and the firmware drives the wheels, the digging belt and the ladder lift; `command_mux`, `mechanism_actions`, and the gate and vibration outputs are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
+**Status:** `innex_teleop`, `innex_drive_bridge`, and `teensy_drive` are built in `src/` and `firmware/`, and the firmware drives the wheels, the digging belt, the ladder lift, the gate and the vibration motors; `command_mux` and `mechanism_actions` are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
 
 ## Command path
 
@@ -75,15 +75,13 @@ You dig with the rover standing still. How far a short push of the stick moves i
 
 The Teensy runs the belt at one speed, or at half that speed in reverse to clear a jam, and watches the driver's speed pulses. A jammed belt stops and stays stopped until you let go of the trigger, so nothing drives the gearbox into the jam again on its own. The [firmware README](../../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift) gives the limits, and the [teleop README](../../src/innex_teleop/README.md#digging) the order of work.
 
-Dumping at the berm follows five steps:
+The bed is fixed at a 10.6° slant, low at the rear, so dumping at the berm takes three steps:
 
-1. Open the dump door.
-2. Raise the dump bed.
-3. Hold the raised position while sand slides clear.
-4. Lower the dump bed.
-5. Close the dump door.
+1. Open the gate at the low end of the bed.
+2. Shake the sand out with the two vibration motors.
+3. Close the gate.
 
-All watchdog timeouts and single-source rules apply equally to the bucket ladder and dump actuators: if commands stop arriving, every actuator halts immediately. The lift actuators stop at their own end switches. For the dump, the Teensy enforces hardware limit switches and travel bounds while the mission node on the Jetson coordinates the five-step sequence.
+All watchdog timeouts and single-source rules apply equally to the bucket ladder, the gate and the vibration motors: if commands stop arriving, every one of them stops at once. The lift actuators and the gate actuator stop at their own end switches, and the Teensy stops the gate after 5 s and the motors after 60 s of one command. The motors run only with the wheels at rest and after a fresh press, so shaking never starts again on its own. The [firmware README](../../firmware/teensy_drive/README.md#gate-and-vibration) gives the rules, and the [teleop README](../../src/innex_teleop/README.md#dumping) the order of work.
 
 ## Hardware E-stop
 
