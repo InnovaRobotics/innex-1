@@ -140,7 +140,7 @@ class DriveBridge(Node):
         if self.watchdog.needs_zero:
             received_ns = self.watchdog.received_ns
             if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
-                return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
+                return DiagnosticStatus.WARN, 'No commands: check teleop and the Wi-Fi'
             if self.watchdog.late_ns > LATE_NS:
                 late_ms = round(self.watchdog.late_ns / 1_000_000)
                 return DiagnosticStatus.WARN, f'Commands arrive {late_ms} ms late'

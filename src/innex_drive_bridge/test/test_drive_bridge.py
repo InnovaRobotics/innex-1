@@ -531,14 +531,14 @@ def test_status_says_why_the_rover_is_not_moving():
                 rclpy.spin_once(node, timeout_sec=0.05)
 
         ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
-        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'No commands: check teleop and the Wi-Fi')
         expect(warn, 'Centre the sticks to start', linear_x=0.0765)
         expect(ok, 'Ready', linear_x=0.0)
         expect(ok, 'Sending drive commands', linear_x=0.0765)
         expect(warn, 'Commands must use the base_link frame', linear_x=0.0765, frame_id='map')
         expect(warn, 'Commands contain an invalid speed', linear_x=math.nan)
         expect(ok, 'Ready', linear_x=0.0)
-        expect(warn, 'No commands: hold LB, or check the link')
+        expect(warn, 'No commands: check teleop and the Wi-Fi')
 
         node.fault = 'unplugged'
         assert node.explain() == (
