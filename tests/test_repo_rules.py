@@ -189,7 +189,7 @@ def test_all_launch_xml_well_formed():
             'ament_xmllint failed on launch files:\n'
             + result.stdout + result.stderr
             + '\nFix: Resolve the XML validation error reported above '
-            '(AGENTS.md Engineering and communication).'
+            '(AGENTS.md Write simple code).'
         )
 
 

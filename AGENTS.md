@@ -1,12 +1,16 @@
 # Agents
 
+INNEX-1 is a student rover for UK Lunabotics. New students read, run and explain this code. Keep it safe, correct and easy to read, in that order.
+
 ## Before you change anything
 
-1. Read the official documentation for the exact version you use. Cite it.
-2. If the documentation does not answer the question, search upstream issues and forums with Exa (`web_search_exa` and `web_fetch_exa`).
-3. State what you confirmed and what you could not confirm.
-4. State what done means for the task before you start.
-5. Done includes `./scripts/verify.sh` (`--sim` for URDF, launch, or sim changes; `--docs` for doc changes) and executable evidence for every behavioural, geometry, or performance claim.
+1. If the person asked a question, answer it. Do not edit files until they ask for a change.
+2. Read the code and the official documentation for the exact version you use. Cite it.
+3. If the documentation does not answer the question, search upstream source, issues and forums with Exa (`web_search_exa` and `web_fetch_exa`). Put related questions in one search.
+4. State what you confirmed and what you could not confirm. Do not guess.
+5. State what done means for the task.
+
+If you think the person is wrong, say so and show the evidence.
 
 ## Versions
 
@@ -16,24 +20,45 @@
 
 Do not use answers written for Humble, Fortress or JetPack 6.
 
-## Architecture map
+## Where to read
 
-Read the matching reference before changing packages, topics, frames, or launch files, and update the same doc in the pull request when a contract changes:
+Read the matching document before you change a package, topic, frame or launch file. If you change a contract, update that document in the same pull request.
 
-- [docs/system-design.md](docs/system-design.md): hardware layout, subsystem loop, and coordinate frames.
-- [docs/interfaces.md](docs/interfaces.md): ROS 2 topics, QoS profiles, Actions, Teensy protocol, failure modes, and open hardware sign-offs.
-- [docs/rules.md](docs/rules.md) and [docs/safety.md](docs/safety.md): competition constraints, banned sensors, E-stop, and run safety.
-- [docs/jetson.md](docs/jetson.md): SSH routes, 25 W power rule, and competition router setup.
-- [REVIEW.md](REVIEW.md): blocking safety, competition, ROS 2, and firmware review rules.
+- [docs/system-design.md](docs/system-design.md): hardware layout, subsystems and coordinate frames.
+- [docs/interfaces.md](docs/interfaces.md): topics, QoS profiles, Actions, the Teensy protocol and failure modes.
+- [docs/rules.md](docs/rules.md) and [docs/safety.md](docs/safety.md): competition limits, banned sensors and the E-stop.
+- [docs/jetson.md](docs/jetson.md): SSH routes, power mode and router setup.
+- [REVIEW.md](REVIEW.md): review rules and severity.
+- `.agents/skills/`: load the skill that matches your task.
 
-## Engineering and communication
+## Write simple code
 
-- Use the repo skills in `.agents/skills/` (`ros2-engineering-skills`, `verify`, `walkthrough`, `teaching-prose`, and `technical-docs`).
-- Keep changes minimal and direct. Prefer deleting wrappers and using built-in ROS 2 primitives over adding custom glue code.
-- Keep launch files flat with independent boolean toggles and no startup readiness orchestrators. Reserve `on_exit="shutdown"` strictly for safety-critical drive stop paths (`cmd_vel_watchdog`, `innex_drive_bridge`).
-- Write standard node launch files in XML (`*.launch.xml`) with `ament_xmllint` checks instead of Python unless a launch genuinely requires the Python API.
-- Never weaken tests, delete golden protocol vectors, or lengthen watchdog timeouts to make a check pass.
-- For multi-file changes, build and test commit by commit and walk through code one file at a time in plain, connected British English prose instead of walls of bullet points.
+- Choose the smallest change that solves the problem. Prefer deleting code to adding it.
+- Use a built-in ROS 2 feature before you write your own thread, queue, wrapper or helper.
+- Do not add options, layers or fallbacks that nobody needs yet.
+- Handle faults that can happen in a real run. Ignore faults that need several unlikely events at once.
+- Choose names that make comments unnecessary. Write a comment only for a reason, unit or hardware fact that the code cannot show.
+- Write launch files in XML (`*.launch.xml`), unless a launch needs the Python API. Keep them flat, with independent on and off arguments. Do not add code that waits for nodes to be ready.
+- Use `on_exit="shutdown"` only for the nodes that stop the drive (`cmd_vel_watchdog` and `innex_drive_bridge`).
+
+## Test
+
+- Build and test on Ubuntu 24.04. Do not install ROS on macOS or Windows.
+- On a shared machine, use your own clone and `ROS_DOMAIN_ID`, and run one simulation at a time. Delete your clone when you finish.
+- Run `./scripts/verify.sh`. Add `--sim` for URDF, launch or simulation changes. Add `--docs` for documentation changes.
+- Support every claim about behaviour, geometry or speed with a command and its output.
+- Add a test only if a realistic mistake makes it fail. Break the code on purpose to check. Do not test the framework or repeat another test.
+- If a test fails, find the cause. Do not rerun it until it passes.
+- Never weaken a test, delete a golden protocol vector or lengthen a watchdog timeout to make a check pass.
+
+## Work with people
+
+- Split a large change into commits with one job each. Test each commit before you start the next one.
+- Start each report with the result. Use plain words and connected sentences. Say what you did not test.
+- When you explain code, cover one file at a time and wait for questions.
+- Update the document that already covers a subject. Do not add a second one.
+- Show the person a draft before you publish anything in their name, unless they asked you to publish it.
+- When you review, report only problems that [REVIEW.md](REVIEW.md) calls Blocking or Warning.
 
 ## Jetson
 
@@ -62,7 +87,8 @@ During a run:
 
 ## Always
 
-- Open a pull request. Do not push to `main`.
+- Open a pull request. Do not push to `main`. Merge only when a person asks.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branches, pull requests and commit messages.
 - Ask before destructive actions: wiping storage, force pushing, deleting branches or files.
 - Do not commit credentials. Do not put credentials in Discord or in prompts.
+- This repository is public. Do not commit personal details, private messages or private network addresses.
