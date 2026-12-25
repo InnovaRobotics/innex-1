@@ -25,10 +25,10 @@ Because ROS 2 Jazzy and Gazebo Harmonic run in Ubuntu 24.04, edit the repository
 
 Two short Markdown files at the repository root supply project-wide rules without you repeating them in every prompt:
 
-- [AGENTS.md](../../AGENTS.md) defines the required software versions, launch file format, testing expectations, and hardware safety boundaries for every session.
+- [AGENTS.md](../../AGENTS.md) gives the build and test commands, software versions, coding and testing rules, and hardware safety boundaries for every session.
 - [REVIEW.md](../../REVIEW.md) defines the checks and severity definitions applied during pull request reviews.
 
-OpenAI Codex, GitHub Copilot, Devin, Cursor, and recent Claude Code releases load `AGENTS.md` automatically at startup. Because project instructions are sent on every turn of a conversation, `AGENTS.md` stays short so it does not fill the model's context window with material that only applies to specific tasks.
+OpenAI Codex, GitHub Copilot, Devin, Cursor, and recent Claude Code releases load `AGENTS.md` automatically at startup. Because project instructions are sent on every turn of a conversation, `AGENTS.md` stays short so it does not fill the model's context window with material that only applies to specific tasks. [A 2026 study](https://arxiv.org/abs/2602.11988) found that agents follow these files, but that repository overviews don't help them. Add a rule only when an agent can't learn it from the code and has got it wrong before.
 
 ## Agent skills
 
