@@ -311,7 +311,7 @@ The covariance of `/odometry/global` holds the spread of the last 30 sightings p
 
 ### Foxglove monitoring (within 4,000 kbps)
 
-- Whitelist `/drive/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
+- Whitelist `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
 
 ### Required sim and driver updates
