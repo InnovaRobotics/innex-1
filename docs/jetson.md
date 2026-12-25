@@ -363,11 +363,11 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 
 | Warning | What the driver does |
 |---|---|
-| The gamepad rumbles | Let go of LB. Nothing has arrived from the rover for 1 s, so do not trust any panel. Check the Wi-Fi. When the pictures move again, centre the sticks and hold LB. |
+| The gamepad rumbles | Let go of LB. Nothing has arrived from the rover for 1 s, so do not trust any panel. Check the Wi-Fi. When both picture panels say `Picture live`, let go of everything and hold LB again. |
 | `Picture late` | Drive in short nudges. The picture is between 0.4 s and 1 s old. |
 | `Picture old: stop` | Let go of LB. The picture is over 1 s old, or none has arrived. If only one camera is old, see [Troubleshooting](#troubleshooting). |
 | `Age wrong: check clocks` | Do not trust the age. The laptop's clock is behind the Jetson's. After the run, [check the clocks](#synchronise-the-clocks-offline). |
-| `Read the line under the cameras` | The wide panel has no short text for this sentence. The **Rover detail** panel shows it in full. |
+| `Read the line under the cameras` | Read the full sentence in the **Rover detail** panel. If it says `Commands arrive ... ms late`, let go of everything and check the Wi-Fi. |
 
 ## Shut down
 
@@ -384,6 +384,6 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
 | A camera picture is missing | The camera's program tries again every 5 seconds, and the log says why it stopped. Check the camera's USB cable, and its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). The rear camera never starts without its ID. |
 | The log says `Waiting for address` | The Jetson does not have `192.168.8.10`. Check the router and the Jetson's Wi-Fi. The programs start when the address appears. |
-| `Picture old: stop` shows beside a moving picture | The laptop's clock is ahead of the Jetson's. [Check the clocks](#synchronise-the-clocks-offline). |
+| `Picture old: stop` shows beside a moving picture | During a run, believe it: on a slow link, the picture moves but shows the past. Before a run, wave a hand in front of the camera. If the picture keeps up with the hand, the laptop's clock is ahead of the Jetson's. [Check the clocks](#synchronise-the-clocks-offline). |
 | The pictures freeze and the other panels stop changing | The link is down. The panels keep their last message, so do not trust them. Check the Wi-Fi. |
 | Tailscale shows the Jetson as offline | If the Jetson is on the rover router, this is normal. Connect with `innex-1-lan` or `innex-1-usb`. Otherwise, connect over USB-C and check the Wi-Fi with `nmcli device status`. |
