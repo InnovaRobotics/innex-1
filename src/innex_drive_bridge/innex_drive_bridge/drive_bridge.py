@@ -152,13 +152,13 @@ class DriveBridge(Node):
         button_held = self.mechanisms.needs_zero and not self.mechanisms.silent(now_ns)
         if button_held or teensy is not None and not teensy.flags & ARMED:
             return DiagnosticStatus.WARN, 'Let go of the sticks and buttons to start'
-        if self.belt_limit:
-            return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
         fault_code = 0 if teensy is None else teensy.fault_code
         encoders = ((LEFT_ENCODER_FAULT, 'left'), (RIGHT_ENCODER_FAULT, 'right'))
         sides = ' and '.join(side for bit, side in encoders if fault_code & bit)
         if sides:
             return DiagnosticStatus.WARN, f'The {sides} wheels got stuck, or an encoder failed'
+        if self.belt_limit:
+            return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
         moving = self.watchdog.command != STOP
         return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 

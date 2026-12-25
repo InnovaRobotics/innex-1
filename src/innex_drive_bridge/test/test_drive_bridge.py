@@ -615,7 +615,7 @@ def test_reports_what_the_teensy_says_and_nothing_old():
         assert run(status_frame(MOTOR_POWER_OK, fault_code=1))[1] == (
             warn, 'Let go of the sticks and buttons to start')
         assert run(status_frame(live, fault_code=1), ladder_chain=1.0)[1] == (
-            ok, 'Belt limit: slow and straight until you centre the sticks')
+            warn, 'The left wheels got stuck, or an encoder failed')
 
         names = ('armed', 'motor_power_ok', 'estop_latched', 'chain_stalled', 'chain_alarm',
                  'vibration_on', 'ladder_at_up')

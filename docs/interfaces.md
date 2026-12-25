@@ -243,7 +243,7 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 
 The firmware drives only the wheels. It receives and range-checks the mechanism targets and applies every stop rule to them, but no mechanism output is connected. A field with no source reads as not known: `belt_pulses` and `battery_mv` are `0`, `gate_state` is unknown, and status flags 4 to 7 are clear.
 
-Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops or limits the rover. No ROS topic carries the totals.
+Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops the rover. No ROS topic carries the totals.
 
 Firmware hardware rules:
 
