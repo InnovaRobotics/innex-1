@@ -2,12 +2,7 @@
 
 import time
 
-from innex_linkmeter.meter import (
-    DEFAULT_INTERFACE,
-    DEFAULT_LIMIT_KBPS,
-    DEFAULT_STATS_DIR,
-    NicLinkMeter,
-)
+from innex_linkmeter.meter import DEFAULT_INTERFACE, DEFAULT_LIMIT_KBPS, NicLinkMeter
 import rclpy
 from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
@@ -21,14 +16,9 @@ class LinkMeterNode(Node):
     def __init__(self):
         super().__init__('link_meter')
         interface = self.declare_parameter('interface', DEFAULT_INTERFACE).value
-        stats_dir = self.declare_parameter('stats_dir', DEFAULT_STATS_DIR).value
         limit_kbps = float(self.declare_parameter('limit_kbps', DEFAULT_LIMIT_KBPS).value)
 
-        self._meter = NicLinkMeter(
-            interface=interface,
-            limit_kbps=limit_kbps,
-            stats_dir=stats_dir,
-        )
+        self._meter = NicLinkMeter(interface, limit_kbps)
         self._missing_logged = False
         self._kbps_pub = self.create_publisher(Float32, '/link/kbps', 10)
         self._average_pub = self.create_publisher(Float32, '/link/average_kbps', 10)

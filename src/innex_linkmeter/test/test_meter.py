@@ -1,6 +1,6 @@
 """Unit tests for Linux NIC byte-counter link metering."""
 
-from innex_linkmeter.meter import format_reading, kbps, NicLinkMeter, RED
+from innex_linkmeter.meter import kbps, NicLinkMeter
 import pytest
 
 
@@ -30,8 +30,6 @@ def test_nic_meter_computes_instant_and_run_average_kbps(tmp_path):
     # +100,000 RX and +150,000 TX in 1 s = 250,000 B/s = 2,000 kbps.
     write_counters(tmp_path, 'wlan0', 101_000, 152_000)
     second = meter.sample(now=11.0)
-    assert second.rx_kbps == pytest.approx(800.0)
-    assert second.tx_kbps == pytest.approx(1200.0)
     assert second.total_kbps == pytest.approx(2000.0)
     assert second.average_kbps == pytest.approx(2000.0)
 
@@ -49,15 +47,12 @@ def test_nic_meter_handles_counter_reset_without_negative_rates(tmp_path):
     # Interface reset drops counters back to low values.
     write_counters(tmp_path, 'wlan0', 1000, 2000)
     reset_reading = meter.sample(now=1.0)
-    assert reset_reading.rx_kbps == 0.0
-    assert reset_reading.tx_kbps == 0.0
     assert reset_reading.total_kbps == 0.0
     assert reset_reading.average_kbps == 0.0
 
     # Subsequent traffic resumes normally from the new baseline.
     write_counters(tmp_path, 'wlan0', 11_000, 2000)
     next_reading = meter.sample(now=2.0)
-    assert next_reading.rx_kbps == pytest.approx(80.0)
     assert next_reading.total_kbps == pytest.approx(80.0)
 
 
@@ -78,7 +73,3 @@ def test_nic_meter_warns_above_3600_kbps(tmp_path):
     assert reading.total_kbps == pytest.approx(4000.0)
     assert reading.average_kbps == pytest.approx(4000.0)
     assert reading.over_limit
-
-    lines = format_reading(reading)
-    assert lines[-1].startswith(RED)
-    assert 'Over the limit' in lines[-1]

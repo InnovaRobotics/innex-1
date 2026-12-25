@@ -83,7 +83,7 @@ def test_clock_offset_backwards_step_and_late_commands():
         # Messages that arrive 0.3 s late do not keep the rover moving. The 500 ms runs from
         # the last one that came on time, although new ones never stop arriving.
         late = 60 - 3600 - 0.3
-        spin_until(node, lambda: time.monotonic_ns() - node.last_command_ns > 300_000_000)
+        spin_until(node, lambda: time.monotonic_ns() - node.watchdog.received_ns > 300_000_000)
         assert decode(node.last_frame)[1:] == back
         send(-0.0765, late, 0.4)
         assert node.state == 'command_timeout'
@@ -96,7 +96,7 @@ def test_clock_offset_backwards_step_and_late_commands():
         # While moving, a late zero stops the wheels at once.
         send(0.0, 60 - 3600)
         send(0.0765, 60 - 3600, 0.2)
-        spin_until(node, lambda: time.monotonic_ns() - node.last_command_ns > 300_000_000)
+        spin_until(node, lambda: time.monotonic_ns() - node.watchdog.received_ns > 300_000_000)
         assert decode(node.last_frame)[1:] == forward
         send(0.0, late)
         assert decode(node.last_frame)[1:] == (0, 0)
@@ -168,7 +168,7 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', pub_qos)
         spin_until(node, lambda: publisher.get_subscription_count() > 0)
         publisher.publish(make_cmd(linear_x=0.0))
-        spin_until(node, lambda: node.last_command_ns is not None)
+        spin_until(node, lambda: node.watchdog.received_ns is not None)
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: read_frames()[-1][1:] == (500, 500))
 
@@ -194,7 +194,7 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         master2 = None
         spin_until(node2, lambda: node2.fault is not None)
         assert not node2.armed
-        assert node2.target == (0, 0)
+        assert node2.watchdog.command == (0, 0)
         assert node2.state == 'serial_fault'
     finally:
         node2.close()
@@ -255,8 +255,8 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
 
             unplug()
             spin_until(node, lambda: node.fault is not None)
-            assert node.target == (0, 0)
-            assert node.timed_out
+            assert node.watchdog.command == (0, 0)
+            assert node.watchdog.needs_zero
             hold(0.0, 0.2)  # centring the stick now does not count
             hold(0.0765, 0.2)
     finally:
@@ -367,13 +367,13 @@ def test_post_timeout_zero_latch_and_drive_status():
         spin_until(node, lambda: node.armed and publisher.get_subscription_count() > 0)
 
         publisher.publish(make_cmd(linear_x=0.0))
-        spin_until(node, lambda: node.last_command_ns is not None)
+        spin_until(node, lambda: node.watchdog.received_ns is not None)
         # Drive, then let the 500 ms watchdog fire and latch timed_out.
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: decode(node.last_frame)[1:] == (500, 500))
         spin_until(
             node,
-            lambda: node.timed_out and node.state == 'command_timeout'
+            lambda: node.watchdog.needs_zero and node.state == 'command_timeout'
             and decode(node.last_frame)[1:] == (0, 0),
         )
 
@@ -382,12 +382,12 @@ def test_post_timeout_zero_latch_and_drive_status():
         deadline = time.monotonic() + 0.15
         while time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.01)
-            assert node.timed_out
+            assert node.watchdog.needs_zero
             assert decode(node.last_frame)[1:] == (0, 0)
 
         # An explicit zero command clears the latch, allowing subsequent motion.
         publisher.publish(make_cmd(linear_x=0.0, angular_z=0.0))
-        spin_until(node, lambda: not node.timed_out)
+        spin_until(node, lambda: not node.watchdog.needs_zero)
         assert decode(node.last_frame)[1:] == (0, 0)
 
         publisher.publish(make_cmd(linear_x=0.0765))

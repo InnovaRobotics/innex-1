@@ -6,7 +6,7 @@ Shared top-level bringup wiring the rover and operator launch files defined in [
 
 ## Launch
 
-One-command wrappers source `scripts/env.sh` with the right discovery role, wait for the network, then launch:
+One-command wrappers source `scripts/env.sh` with the right discovery role, wait for the network (except in `local` mode), then launch:
 
 ```bash
 # On the Jetson (role: jetson)

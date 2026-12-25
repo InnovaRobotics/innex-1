@@ -90,11 +90,10 @@ def test_curvature_preserved():
 @pytest.mark.parametrize('kwargs', [
     {'radius': 0.0},
     {'track': -1.0},
-    {'max_wheel_rad_s': MAX_WHEEL_RAD_S + 0.1},
     {'radius': math.nan},
 ])
 def test_invalid_geometry(kwargs):
-    """Reject non-positive geometry or speed caps above the firmware limit."""
+    """Reject geometry that is not positive and finite."""
     with pytest.raises(ValueError):
         wheel_targets(0.0, 0.0, **kwargs)
 

@@ -15,8 +15,6 @@ The launch file starts two nodes:
 - `game_controller_node` from `joy` reads the controller and publishes `/joy`.
 - `teleop_node` from `teleop_twist_joy` turns `/joy` into velocity commands on `/cmd_vel`.
 
-If either node exits, the launch stops both.
-
 In a distrobox container, `game_controller_node` does not open a controller that you plug in after it starts. If the launch output has no `Opened game controller` line, stop the launch and start it again.
 
 ## Controls

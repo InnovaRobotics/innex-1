@@ -46,15 +46,14 @@ The wheel speed cap (`LIMIT_MRAD_S = 1000`, or `1.0` rad/s, which is `0.153` m/s
 | ROS topic | Type | Description |
 |---|---|---|
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Body velocity command in `base_link`, subscribed with best-effort QoS and depth 1 |
-
-| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, one sentence that says why the rover can or cannot move |
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, and when the state changes, one sentence that says why the rover can or cannot move |
 
 Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi-Fi stalls, so the bridge acts only on the most recent command.
 
 `command_watchdog.py` holds the timing rules:
 
 - The wheels stop when no command arrives on time for 500 ms.
-- After any stop, and when the bridge starts, the wheels stay still until a zero command arrives. A stick that is still held cannot move the rover when the link comes back.
+- When the bridge starts, and after a timeout, a backwards timestamp or a serial fault, the wheels stay still until a zero command arrives. A stick that is still held cannot move the rover when the link comes back.
 - A command is late if it took over 250 ms longer to arrive than the quickest one so far. A late command does not keep the rover moving, but the bridge still obeys a late stop.
 - If the time stamps go backwards, for example because a second laptop takes over, the wheels stop and need a zero command.
 
