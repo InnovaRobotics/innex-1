@@ -6,16 +6,27 @@ import re
 import struct
 import subprocess
 
+from frames import fields, status_frame
 from hypothesis import given, settings, strategies as st
 from innex_drive_bridge.protocol import (
-    decode,
+    COMMAND_SIZE,
     encode,
-    FRAME_SIZE,
     LIMIT_MRAD_S,
     MAX_WHEEL_RAD_S,
+    MECHANISM_LIMIT,
+    STATE_SIZE,
+    take_state,
     wheel_targets,
 )
 import pytest
+
+VECTORS = (Path(__file__).resolve().parents[3]
+           / 'firmware' / 'teensy_drive' / 'test' / 'protocol_vectors.txt')
+WHEEL = st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S)
+MECHANISM = st.integers(min_value=-MECHANISM_LIMIT, max_value=MECHANISM_LIMIT)
+UINT32 = st.integers(min_value=0, max_value=0xFFFFFFFF)
+COMMANDS = st.tuples(UINT32, WHEEL, WHEEL, MECHANISM, MECHANISM, MECHANISM,
+                     st.booleans(), st.booleans())
 
 
 @pytest.fixture(scope='module')
@@ -31,17 +42,20 @@ def firmware_runner(tmp_path_factory):
 #include <iostream>
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--limit") == 0) {
-        std::cout << drive::kPrototypeLimitMrad << "\n";
+        std::cout << drive::kPrototypeLimitMrad << " " << drive::kMechanismLimit << "\n";
         return 0;
     }
     drive::Core core;
-    unsigned char event[22];
+    unsigned char event[4 + drive::kCommandSize];
     while (std::cin.read(reinterpret_cast<char*>(event), sizeof(event))) {
         uint32_t now = uint32_t(event[0]) | (uint32_t(event[1]) << 8) |
             (uint32_t(event[2]) << 16) | (uint32_t(event[3]) << 24);
-        for (unsigned i = 4; i < 22; ++i) core.receive(event[i], now);
+        for (unsigned i = 4; i < sizeof(event); ++i) core.receive(event[i], now);
         core.tick(now);
-        std::cout << core.left() << " " << core.right() << " " << core.armed() << "\n";
+        const drive::Targets& t = core.targets();
+        std::cout << t.left_mrad_s << " " << t.right_mrad_s << " " << t.ladder_lift << " "
+                  << t.ladder_chain << " " << t.gate << " " << t.vibration << " "
+                  << core.armed() << "\n";
     }
 }
 """)
@@ -54,7 +68,7 @@ int main(int argc, char** argv) {
 
 
 def run_frames(binary, events):
-    """Feed timestamped 18-byte frames into DriveCore and return (left, right, armed)."""
+    """Feed timestamped frames into DriveCore. Return each (targets..., armed)."""
     payload = b''.join(struct.pack('<I', ms) + frame for ms, frame in events)
     result = subprocess.run(
         [str(binary)], input=payload, capture_output=True, check=True, timeout=5)
@@ -62,10 +76,10 @@ def run_frames(binary, events):
 
 
 def test_speed_limit_matches_firmware(firmware_runner):
-    """Keep the Python wheel speed cap equal to DriveCore's kPrototypeLimitMrad."""
+    """Keep the Python wheel and mechanism limits equal to DriveCore's."""
     result = subprocess.run(
         [str(firmware_runner), '--limit'], capture_output=True, text=True, check=True)
-    assert LIMIT_MRAD_S == int(result.stdout.strip())
+    assert [LIMIT_MRAD_S, MECHANISM_LIMIT] == [int(n) for n in result.stdout.split()]
     assert MAX_WHEEL_RAD_S == LIMIT_MRAD_S / 1000.0
 
 
@@ -75,7 +89,7 @@ def test_speed_limit_matches_firmware(firmware_runner):
     (-0.0765, 0.0, (-500, -500)),
     (0.0, 0.4, (-882, 882)),
     (0.0, -0.4, (882, -882)),
-    (1.53, 0.0, (1000, 1000)),
+    (1.53, 0.0, (1650, 1650)),
 ])
 def test_wheel_targets(linear, angular, expected):
     """Check units, turn signs, and symmetric clamping."""
@@ -84,7 +98,7 @@ def test_wheel_targets(linear, angular, expected):
 
 def test_curvature_preserved():
     """Scale both wheels together when saturated so turning radius stays unchanged."""
-    assert wheel_targets(0.3, 0.5, radius=0.1, track=0.4) == (500, 1000)
+    assert wheel_targets(0.3, 0.5, radius=0.1, track=0.4) == (825, 1650)
 
 
 @pytest.mark.parametrize('kwargs', [
@@ -105,82 +119,91 @@ def test_invalid_velocity(value):
         wheel_targets(value, value)
 
 
-def test_golden_frame_and_signed_roundtrip():
-    """Match every valid and invalid frame in the shared C++/Python vector file."""
-    repo_root = Path(__file__).resolve().parents[3]
-    vector_file = repo_root / 'firmware' / 'teensy_drive' / 'test' / 'protocol_vectors.txt'
-    valid_count = 0
-    invalid_count = 0
-
-    for raw_line in vector_file.read_text().splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith('#'):
-            continue
+def test_golden_vectors():
+    """Make each version 2 command and read each status in the file that C++ also reads."""
+    names = ('flags', 'ack_seq', 'left_ticks', 'right_ticks', 'belt_pulses', 'gate_state',
+             'battery_mv', 'fault_code')  # the columns of a status line
+    commands = states = 0
+    for line in VECTORS.read_text().splitlines():
         parts = line.split()
-        if parts[0] == 'valid':
-            seq, left, right = int(parts[1]), int(parts[2]), int(parts[3])
-            expected_hex = parts[4]
-            encoded = encode(seq, left, right)
-            assert encoded.hex() == expected_hex
-            assert decode(bytes.fromhex(expected_hex)) == (seq, left, right)
-            valid_count += 1
-        elif parts[0] == 'invalid':
-            with pytest.raises(ValueError):
-                decode(bytes.fromhex(parts[2]))
-            invalid_count += 1
-        else:
-            pytest.fail(f'Unknown vector entry: {line}')
-
-    assert valid_count >= 6
-    assert invalid_count >= 7
+        if parts[:1] == ['command']:
+            seq, left, right, lift, chain, gate, rearm, vibration = map(int, parts[1:-1])
+            frame = encode(seq, left, right, lift, chain, gate, bool(vibration), bool(rearm))
+            assert frame.hex() == parts[-1]
+            commands += 1
+        elif parts[:1] == ['status']:
+            state = take_state(bytearray.fromhex(parts[-1]))
+            assert [getattr(state, name) for name in names] == list(map(int, parts[1:-1]))
+            states += 1
+    assert (commands, states) == (2, 1)
 
 
-@settings(max_examples=100, deadline=None)
-@given(
-    seq=st.integers(min_value=0, max_value=0xFFFFFFFF),
-    left=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
-    right=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
-)
-def test_fuzz_valid_roundtrip(seq, left, right):
-    """Round-trip any valid sequence and wheel target pair cleanly."""
-    frame = encode(seq, left, right)
-    assert len(frame) == FRAME_SIZE
-    assert decode(frame) == (seq, left, right)
+@settings(max_examples=25, deadline=None)
+@given(commands=st.lists(COMMANDS, min_size=1, max_size=20))
+def test_fuzz_firmware_reads_what_the_host_sends(firmware_runner, commands):
+    """Carry any valid wheel and mechanism targets to the firmware unchanged."""
+    events, expected = [], []
+    for index, (_, left, right, lift, chain, gate, vibration, rearm) in enumerate(commands):
+        # A zero first, so that the firmware is armed for any targets.
+        events += [(index * 2000, encode(1, 0, 0)),
+                   (index * 2000 + 20, encode(2, left, right, lift, chain, gate,
+                                              vibration, rearm))]
+        expected += [(0, 0, 0, 0, 0, 0, 1),
+                     (left, right, lift, chain, gate, vibration, 1)]
+    assert run_frames(firmware_runner, events) == expected
 
 
 @settings(max_examples=100, deadline=None)
-@given(
-    seq=st.integers(min_value=0, max_value=0xFFFFFFFF),
-    left=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
-    right=st.integers(min_value=-LIMIT_MRAD_S, max_value=LIMIT_MRAD_S),
-    bit=st.integers(min_value=0, max_value=FRAME_SIZE * 8 - 1),
-)
-def test_fuzz_single_bit_flip_rejected(seq, left, right, bit):
-    """Reject any single-bit corruption in a valid 18-byte frame."""
-    corrupted = bytearray(encode(seq, left, right))
+@given(command=COMMANDS)
+def test_fuzz_command_layout(command):
+    """Put every field at its offset, with the flags in byte 3."""
+    seq, left, right, lift, chain, gate, vibration, rearm = command
+    frame = encode(*command[:6], vibration, rearm)
+    assert len(frame) == COMMAND_SIZE
+    assert fields(frame) == (rearm | vibration << 1, seq, left, right, lift, chain, gate)
+
+
+@settings(max_examples=100, deadline=None)
+@given(flags=st.integers(0, 255), ack=UINT32,
+       bit=st.integers(min_value=0, max_value=STATE_SIZE * 8 - 1))
+def test_fuzz_single_bit_flip_rejected(flags, ack, bit):
+    """Reject any single-bit corruption in a status frame."""
+    corrupted = bytearray(status_frame(flags, ack))
     corrupted[bit // 8] ^= 1 << (bit % 8)
-    with pytest.raises(ValueError):
-        decode(bytes(corrupted))
+    assert take_state(corrupted) is None
 
 
 @settings(max_examples=100, deadline=None)
-@given(raw=st.binary(min_size=0, max_size=64))
-def test_fuzz_arbitrary_bytes_never_crash_decode(raw):
-    """Never crash on arbitrary byte streams; any accepted frame must obey limits."""
-    try:
-        seq, left, right = decode(raw)
-    except ValueError:
-        return
-    assert len(raw) == FRAME_SIZE
-    assert 0 <= seq <= 0xFFFFFFFF
-    assert -LIMIT_MRAD_S <= left <= LIMIT_MRAD_S
-    assert -LIMIT_MRAD_S <= right <= LIMIT_MRAD_S
-    assert encode(seq, left, right) == raw
+@given(raw=st.binary(min_size=STATE_SIZE, max_size=200))
+def test_fuzz_arbitrary_bytes_never_crash_or_pile_up(raw):
+    """Never crash on arbitrary bytes, and never keep more than part of one frame."""
+    buffer = bytearray(raw)
+    take_state(buffer)
+    assert len(buffer) < STATE_SIZE
+
+
+def test_status_parser_resynchronises():
+    """Find the newest good frame after noise, a cut frame and a corrupt one, however split."""
+    corrupt = bytearray(status_frame(1, 3))
+    corrupt[9] ^= 1
+    stream = (b'noise ST' + status_frame(1, 1) + status_frame(1, 2)[:11] + bytes(corrupt)
+              + status_frame(1, 4) + status_frame(1, 5)[:31])
+    for size in (1, 7, len(stream)):
+        buffer, seen = bytearray(), []
+        for start in range(0, len(stream), size):
+            buffer += stream[start:start + size]
+            state = take_state(buffer)
+            if state:
+                seen.append(state.ack_seq)
+        assert seen == ([4] if size == len(stream) else [1, 4])
+        assert buffer == status_frame(1, 5)[:31]
 
 
 @pytest.mark.parametrize('args', [
     (-1, 0, 0), (2**32, 0, 0), (1, LIMIT_MRAD_S + 1, 0),
     (1, 0, -LIMIT_MRAD_S - 1), (1, 0.5, 0), (True, 0, 0),
+    (1, 0, 0, MECHANISM_LIMIT + 1), (1, 0, 0, 0, -MECHANISM_LIMIT - 1),
+    (1, 0, 0, 0, 0, 0.5),
 ])
 def test_bad_encoder_values(args):
     """Reject out-of-range, float, or boolean arguments before packing bytes."""
@@ -201,7 +224,7 @@ def test_host_frames_drive_firmware_and_recover(firmware_runner):
         (1060, encode(1060, 0, 0)),
         (1080, encode(1061, -300, 400)),
     ]
-    assert run_frames(firmware_runner, events) == [
+    assert [(line[0], line[1], line[-1]) for line in run_frames(firmware_runner, events)] == [
         (0, 0, 1),
         (279, 721, 1),
         (279, 721, 1),

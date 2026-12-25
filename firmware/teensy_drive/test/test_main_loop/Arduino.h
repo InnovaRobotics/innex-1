@@ -22,6 +22,10 @@ inline void digitalWrite(int pin, int level) { pin_level[pin] = level; }
 struct FakeUsb {
     bool connected = false;
     std::deque<uint8_t> incoming;
+    int space = 6144;  // what a real, idle USB port reports
+    std::vector<uint8_t> sent;
+    int availableForWrite() const { return space; }
+    void write(const uint8_t* data, size_t size) { sent.insert(sent.end(), data, data + size); }
     explicit operator bool() const { return connected; }
     int available() const { return int(incoming.size()); }
     int read() {

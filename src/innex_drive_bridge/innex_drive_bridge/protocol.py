@@ -1,12 +1,23 @@
-"""Convert body velocity into wheel targets and pack 18-byte Teensy frames."""
+"""Convert body velocity into wheel targets, and speak version 2 with the Teensy."""
 
 import binascii
+from collections import namedtuple
 import math
 import struct
 
-FRAME_SIZE = 18
-LIMIT_MRAD_S = 1000
+COMMAND_SIZE = 24  # DR, Jetson to Teensy
+STATE_SIZE = 32    # ST, Teensy to Jetson
+LIMIT_MRAD_S = 1650
 MAX_WHEEL_RAD_S = LIMIT_MRAD_S / 1000.0
+MECHANISM_LIMIT = 1000  # full power, either way
+
+# Bits of the status flags byte.
+(ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, TIMEOUT_FAULT,
+ CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON, LADDER_AT_UP) = (1 << bit for bit in range(8))
+
+State = namedtuple('State', (
+    'flags ack_seq left_ticks right_ticks belt_pulses gate_state battery_mv fault_code'))
+_STATE = struct.Struct('<2sBBIiiIhBxHHh')
 
 
 def wheel_targets(
@@ -33,8 +44,17 @@ def wheel_targets(
     return round(left / scale * 1000), round(right / scale * 1000)
 
 
-def encode(sequence: int, left_mrad_s: int, right_mrad_s: int) -> bytes:
-    """Encode sequence and wheel targets with little-endian CRC-16/CCITT-FALSE."""
+def encode(
+    sequence: int,
+    left_mrad_s: int,
+    right_mrad_s: int,
+    lift: int = 0,
+    chain: int = 0,
+    gate: int = 0,
+    vibration: bool = False,
+    rearm: bool = False,
+) -> bytes:
+    """Make one command frame, ending in a little-endian CRC-16/CCITT-FALSE."""
     if type(sequence) is not int or not 0 <= sequence <= 0xFFFFFFFF:
         raise ValueError('Sequence must be a uint32 integer')
 
@@ -42,24 +62,38 @@ def encode(sequence: int, left_mrad_s: int, right_mrad_s: int) -> bytes:
         if type(value) is not int or not -LIMIT_MRAD_S <= value <= LIMIT_MRAD_S:
             raise ValueError(f'Wheel targets must be integer mrad/s within +/-{LIMIT_MRAD_S}')
 
-    payload = struct.pack('<2sBBIii', b'DR', 1, 0, sequence, left_mrad_s, right_mrad_s)
+    for value in (lift, chain, gate):
+        if type(value) is not int or not -MECHANISM_LIMIT <= value <= MECHANISM_LIMIT:
+            raise ValueError(f'Mechanism targets must be integers within +/-{MECHANISM_LIMIT}')
+
+    flags = bool(rearm) | bool(vibration) << 1
+    payload = struct.pack(
+        '<2sBBIiihhh', b'DR', 2, flags, sequence, left_mrad_s, right_mrad_s, lift, chain, gate)
     return payload + struct.pack('<H', binascii.crc_hqx(payload, 0xFFFF))
 
 
-def decode(frame: bytes) -> tuple[int, int, int]:
-    """Validate and unpack an 18-byte frame into (sequence, left_mrad_s, right_mrad_s)."""
-    if len(frame) != FRAME_SIZE:
-        raise ValueError(f'Expected {FRAME_SIZE} bytes')
+def take_state(buffer: bytearray) -> State | None:
+    """
+    Remove whole status frames from the buffer, and return the newest good one.
 
-    magic, version, reserved, sequence, left, right, crc = struct.unpack('<2sBBIiiH', frame)
-
-    if magic != b'DR' or version != 1 or reserved != 0:
-        raise ValueError('Unsupported frame header')
-
-    if crc != binascii.crc_hqx(frame[:16], 0xFFFF):
-        raise ValueError('CRC mismatch')
-
-    if not -LIMIT_MRAD_S <= left <= LIMIT_MRAD_S or not -LIMIT_MRAD_S <= right <= LIMIT_MRAD_S:
-        raise ValueError('Target outside firmware range')
-
-    return sequence, left, right
+    After noise or a bad CRC, the search moves on to the next frame header. A frame that has
+    only partly arrived stays in the buffer.
+    """
+    newest = None
+    while len(buffer) >= STATE_SIZE:
+        start = buffer.find(b'ST\x02')
+        if start < 0:
+            del buffer[:-2]  # these two bytes could begin a header
+            break
+        del buffer[:start]
+        if len(buffer) < STATE_SIZE:
+            break
+        frame = bytes(buffer[:STATE_SIZE])
+        if binascii.crc_hqx(frame[:-2], 0xFFFF) != int.from_bytes(frame[-2:], 'little'):
+            del buffer[0]
+            continue
+        del buffer[:STATE_SIZE]
+        (_, _, flags, ack, left, right, belt, _, gate, battery, fault,
+         _) = _STATE.unpack(frame[:-2])
+        newest = State(flags, ack, left, right, belt, gate, battery, fault)
+    return newest

@@ -5,8 +5,8 @@
 uint32_t sequence = 0;
 
 void send(int32_t left, int32_t right) {
-    uint8_t frame[drive::kFrameSize];
-    drive::encode({++sequence, left, right}, frame);
+    uint8_t frame[drive::kCommandSize];
+    drive::encode({++sequence, {left, right}}, frame);
     Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
 }
 
@@ -42,9 +42,11 @@ void assertPower(int left, int right) {
 void setUp() {
     Serial.connected = true;
     Serial1.space = 63;
+    Serial.space = 6144;
     pin_level[kMotorPowerPin] = HIGH;
     command(0, 0, 1200);
     Serial1.sent.clear();
+    Serial.sent.clear();
 }
 void tearDown() {}
 
@@ -144,6 +146,36 @@ void test_corrupt_frame_stops() {
     assertPower(0, 0);
 }
 
+// The newest status frame sent to the Jetson.
+const uint8_t* status() { return &Serial.sent[Serial.sent.size() - drive::kStatusSize]; }
+
+void test_status_frame_every_20_ms() {
+    command(1000, 1000, 1000);
+    TEST_ASSERT_EQUAL_UINT(50 * 32, Serial.sent.size());
+    TEST_ASSERT_EQUAL_HEX8('S', status()[0]);
+    TEST_ASSERT_EQUAL_HEX8('T', status()[1]);
+    TEST_ASSERT_EQUAL_HEX8(2, status()[2]);
+    TEST_ASSERT_EQUAL_HEX8(drive::kArmed | drive::kMotorPowerOk, status()[3]);
+    TEST_ASSERT_EQUAL_UINT8(uint8_t(sequence), status()[4]);  // the last accepted command
+    waitMs(280);
+    TEST_ASSERT_EQUAL_HEX8(drive::kMotorPowerOk | drive::kTimeoutFault, status()[3]);
+    pin_level[kMotorPowerPin] = LOW;
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & (drive::kArmed | drive::kMotorPowerOk));
+}
+
+void test_status_frame_never_waits_for_usb() {
+    Serial.space = 31;
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_UINT(0, Serial.sent.size());
+    Serial.space = 32;
+    command(0, 0, 20);
+    TEST_ASSERT_EQUAL_UINT(32, Serial.sent.size());
+    Serial.connected = false;  // nothing has the port open
+    command(0, 0, 100);
+    TEST_ASSERT_EQUAL_UINT(32, Serial.sent.size());
+}
+
 void test_full_buffer_skips_the_whole_frame() {
     Serial1.space = 59;
     command(1000, 1000, 400);
@@ -186,6 +218,8 @@ int main() {
     RUN_TEST(test_zero_in_first_second_after_estop_does_not_arm);
     RUN_TEST(test_never_moves_without_the_motor_power_wire);
     RUN_TEST(test_corrupt_frame_stops);
+    RUN_TEST(test_status_frame_every_20_ms);
+    RUN_TEST(test_status_frame_never_waits_for_usb);
     RUN_TEST(test_full_buffer_skips_the_whole_frame);
     RUN_TEST(test_endless_usb_noise_does_not_delay_the_stop);
     RUN_TEST(test_clock_wrap);

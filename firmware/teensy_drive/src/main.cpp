@@ -32,14 +32,23 @@ void loop() {
 
     core.tick(now_ms);
     // Without motor power, stay disarmed. Driving again then needs a zero command first.
-    if (!motor_power.tick(digitalRead(kMotorPowerPin) == HIGH)) core.disconnect();
+    const bool power_ok = motor_power.tick(digitalRead(kMotorPowerPin) == HIGH);
+    if (!power_ok) core.disconnect();
 
-    const int left_power = left_side.tick(core.armed(), core.left());
-    const int right_power = right_side.tick(core.armed(), core.right());
+    const int left_power = left_side.tick(core.armed(), core.targets().left_mrad_s);
+    const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s);
     uint8_t frame[drive_output::kFrameSize];
     drive_output::encodeFrame(left_power, right_power, frame);
     // Send zeros too: each Sabertooth stops its motors after 200 ms without a packet.
     // Skip a frame that does not fit, because waiting for space would block this loop.
     if (Serial1.availableForWrite() >= int(sizeof(frame))) Serial1.write(frame, sizeof(frame));
+
+    uint8_t status[drive::kStatusSize];
+    drive::encode(core.status(power_ok), status);
+    // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so
+    // that no old status sits in a buffer.
+    if (Serial && Serial.availableForWrite() >= int(sizeof(status))) {
+        Serial.write(status, sizeof(status));
+    }
     digitalWrite(LED_BUILTIN, left_power != 0 || right_power != 0 ? HIGH : LOW);
 }

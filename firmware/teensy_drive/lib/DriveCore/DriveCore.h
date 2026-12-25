@@ -6,17 +6,44 @@ namespace drive {
 constexpr uint32_t kTimeoutMs = 250;
 // After this long with no accepted frame, a bridge that restarted may number from anywhere.
 constexpr uint32_t kForgetSequenceMs = 1000;
-constexpr size_t kFrameSize = 18;
+constexpr size_t kCommandSize = 24;  // DR version 2, Jetson to Teensy
+constexpr size_t kStatusSize = 32;   // ST version 2, Teensy to Jetson
 // Prototype limit only, NOT a measured rover speed limit.
-constexpr int32_t kPrototypeLimitMrad = 1000;
+constexpr int32_t kPrototypeLimitMrad = 1650;
+constexpr int32_t kMechanismLimit = 1000;  // full power, either way
 
+// Bits of the flags byte in a status frame.
+constexpr uint8_t kArmed = 1;
+constexpr uint8_t kMotorPowerOk = 2;
+constexpr uint8_t kTimeoutFault = 8;
+
+struct Targets {
+    int32_t left_mrad_s = 0;
+    int32_t right_mrad_s = 0;
+    int16_t ladder_lift = 0;
+    int16_t ladder_chain = 0;  // the digging belt
+    int16_t gate = 0;
+    bool vibration = false;
+};
 struct Command {
-    uint32_t sequence;
-    int32_t left_mrad_s;
-    int32_t right_mrad_s;
+    uint32_t sequence = 0;
+    Targets targets;
+    bool rearm = false;  // the operator's Start button
+};
+// A field that nothing measures yet stays zero, which means not known.
+struct Status {
+    uint8_t flags = 0;
+    uint32_t ack_seq = 0;
+    int32_t left_ticks = 0;
+    int32_t right_ticks = 0;
+    uint32_t belt_pulses = 0;
+    uint8_t gate_state = 0;
+    uint16_t battery_mv = 0;
+    uint16_t fault_code = 0;
 };
 uint16_t crc16(const uint8_t* data, size_t size);
-void encode(const Command& command, uint8_t* frame);
+void encode(const Command& command, uint8_t* frame);  // writes kCommandSize bytes
+void encode(const Status& status, uint8_t* frame);    // writes kStatusSize bytes
 
 class Core {
 public:
@@ -24,20 +51,21 @@ public:
     bool receive(uint8_t byte, uint32_t now_ms);
     void tick(uint32_t now_ms);
     void disconnect();
-    int32_t left() const { return left_; }
-    int32_t right() const { return right_; }
+    // All zero unless armed.
+    const Targets& targets() const { return targets_; }
     bool armed() const { return armed_; }
+    Status status(bool motor_power_ok) const;
 private:
     bool accept(const Command& command, uint32_t now_ms);
     void stop();
-    uint8_t buffer_[kFrameSize]{};
+    uint8_t buffer_[kCommandSize]{};
     size_t used_ = 0;
     uint32_t last_byte_ms_ = 0;
     uint32_t last_valid_ms_ = 0;
     uint32_t last_sequence_ = 0;
     bool have_sequence_ = false;
     bool armed_ = false;
-    int32_t left_ = 0;
-    int32_t right_ = 0;
+    bool timed_out_ = false;
+    Targets targets_;
 };
 }  // namespace drive

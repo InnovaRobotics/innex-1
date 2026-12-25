@@ -9,9 +9,10 @@ import subprocess
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from frames import decode
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.drive_bridge import DriveBridge
-from innex_drive_bridge.protocol import decode, FRAME_SIZE
+from innex_drive_bridge.protocol import COMMAND_SIZE
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -153,9 +154,9 @@ def test_virtual_serial_shutdown_zero_and_unplug():
                 received.extend(chunk)
             except (BlockingIOError, OSError):
                 break
-        while len(received) >= FRAME_SIZE:
-            frames.append(decode(bytes(received[:FRAME_SIZE])))
-            del received[:FRAME_SIZE]
+        while len(received) >= COMMAND_SIZE:
+            frames.append(decode(bytes(received[:COMMAND_SIZE])))
+            del received[:COMMAND_SIZE]
         return frames
 
     rclpy.init(args=['--ros-args', '-p', 'dry_run:=false', '-p', f'serial_port:={port}'])
@@ -237,8 +238,8 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
                     received += os.read(teensy[0], 4096)
                 except BlockingIOError:
                     pass
-        return [decode(received[i:i + FRAME_SIZE])[1:]
-                for i in range(0, len(received) - FRAME_SIZE + 1, FRAME_SIZE)]
+        return [decode(received[i:i + COMMAND_SIZE])[1:]
+                for i in range(0, len(received) - COMMAND_SIZE + 1, COMMAND_SIZE)]
 
     try:
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
