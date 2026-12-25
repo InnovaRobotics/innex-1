@@ -70,6 +70,7 @@ const START_ORDER = [
 const ARCHITECTURE_ORDER = [
   "docs/system-design.md",
   "docs/interfaces.md",
+  "docs/interfaces/localisation.md",
   "docs/hardware-software-icd.md",
   "docs/system/simulation.md",
 ];

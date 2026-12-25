@@ -1,0 +1,80 @@
+# Localisation interfaces
+
+The topics, transforms and settings of `innex_localisation`. To learn how it works and why there are two frames, read [Localisation](../system/localisation.md).
+
+![Wheel distance, the Ouster gyroscope and Ouster scans go into lidar_odometry_node, which publishes /lidar/odom. arena_pose_node combines that with front camera tag sightings and publishes /odometry/global.](../images/localisation-nodes.svg)
+*The two nodes, with the topic each one publishes underneath its name.*
+
+## Topics it publishes
+
+All three are `RELIABLE`, `VOLATILE`, depth 10, at 10 Hz.
+
+| Topic | Type | Publisher | What it holds |
+| --- | --- | --- | --- |
+| `/lidar/odom` | `nav_msgs/msg/Odometry` | `lidar_odometry_node` | Position since the node started, `odom` to `base_link` |
+| `/lidar/odom_ms` | `std_msgs/msg/Float64` | `lidar_odometry_node` | Milliseconds spent on each scan, which must stay well under 100 |
+| `/odometry/global` | `nav_msgs/msg/Odometry` | `arena_pose_node` | Position in the arena, `map` to `base_link` |
+
+### `/lidar/odom`
+
+- It starts at zero wherever the rover is when the node starts.
+- `twist` is the mean speed over the last scan. Set Nav2's `odom_topic` to this topic, because its controller limits turns using that speed.
+- The stamp is the end of the scan when the points carry times, as they do from the Ouster driver. Gazebo's points don't, so in the simulator it's the start of the scan.
+- It's silent until the LiDAR's transform is available and the gyroscope covers the start of a scan. It also skips a scan that has fewer than 100 usable points or arrives out of order.
+
+### `/odometry/global`
+
+- One message goes out for each `/lidar/odom`, with the same stamp and `twist`.
+- It's silent until the front camera has given 3 good sightings of the tag, and again after `lidar_odometry_node` restarts.
+- Its covariance grows when recent sightings disagree. It doesn't grow while the tag is out of view, and it can't show a wrong `tag_position`. If you need a recent sighting, watch `/oak_front/apriltag/detections` too.
+
+Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance of `1e6` to mark them as not measured.
+
+## Topics it reads
+
+| Topic | Type | Publisher | QoS | Rate |
+| --- | --- | --- | --- | --- |
+| `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` or Gazebo | `RELIABLE`, depth 10 | 50 Hz |
+| `/ouster/imu` | `sensor_msgs/msg/Imu` | `ouster_ros` or Gazebo | `BEST_EFFORT`, depth 5 | 100 Hz |
+| `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `ouster_ros` or Gazebo | `BEST_EFFORT`, depth 5 | 10 Hz |
+| `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `apriltag_ros` | `RELIABLE`, depth 10 | 5 Hz (15 Hz in Gazebo) |
+
+- One LiDAR scan is about 3 MB. Run `source scripts/env.sh` before you start its publisher, or Fast DDS drops scans without an error. Never send this topic to Foxglove.
+- A tag sighting counts when its ID matches, no bits were corrected, its decision margin is at least 40 and it's 0.4 m to 6 m from the camera.
+
+`apriltag_ros` runs once for each camera. It reads `rgb/image_raw` and `rgb/camera_info` under `/oak_front` or `/oak_rear`, both `RELIABLE` with depth 1. The images are 2.76 MB each, and a `BEST_EFFORT` topic can lose them.
+
+## Transforms
+
+Each transform has one publisher. A second publisher makes the rover's position flicker between two values.
+
+| Transform | Publisher | Behaviour |
+| --- | --- | --- |
+| `odom` to `base_link` | `lidar_odometry_node` | Smooth. Drifts, never jumps to a tag correction |
+| `map` to `odom` | `arena_pose_node` | Moves when tag sightings correct the drift |
+| Front camera to `beacon_tag_front` | `apriltag_ros` in `/oak_front` | Sent when the tag is in view |
+| Rear camera to `beacon_tag_rear` | `apriltag_ros` in `/oak_rear` | Sent when the tag is in view. `arena_pose_node` doesn't use it |
+
+The two cameras need different names for the same tag, because a frame can have only one parent.
+
+Gazebo also publishes `odom` to `base_link`, from the wheels. Pass `publish_sim_odom_tf:=false` to `moon_yard.launch.xml` when you run localisation with it.
+
+## Settings to match the arena
+
+| Setting | File | Meaning |
+| --- | --- | --- |
+| `size` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | Width of the black square in metres, without the white border |
+| `tag.ids` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | ID of the tag, for each camera |
+| `tag_id` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | The same ID |
+| `tag_position` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Centre of the tag in the arena, in metres |
+| `tag_facing` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Direction the tag faces, in degrees |
+
+Warning: the values in both files match the simulator. Measure the real tag and change them before you trust `/odometry/global` on the rover.
+
+If a camera publishes `BEST_EFFORT` images, set `qos_profile: sensor_data` in `apriltag.yaml`. The default never connects to such a camera.
+
+## Limits
+
+- A camera or LiDAR that's tilted a few degrees from its place in the URDF puts the same error on every measurement. Averaging can't remove it.
+- Dust, or a mound close to the LiDAR, can hide enough of the walls to make matching worse until the view clears.
+- The matching parameters are at the top of [`lidar_odometry.py`](../../src/innex_localisation/innex_localisation/lidar_odometry.py). Follow [Change the matching safely](../../src/innex_localisation/README.md#change-the-matching-safely) before you edit one.

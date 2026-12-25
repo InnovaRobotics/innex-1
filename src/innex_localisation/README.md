@@ -1,8 +1,6 @@
 # innex_localisation
 
-Owned by Pod 2, implementing [Chunk 2: Localisation](../../docs/interfaces.md#chunk-2-localisation).
-
-Works out where the rover is. [Localisation](../../docs/system/localisation.md) explains how, and [Software interfaces](../../docs/interfaces.md#chunk-2-localisation) lists the topics and what is still missing.
+Works out where the rover is. [Localisation](../../docs/system/localisation.md) explains how, and [Localisation interfaces](../../docs/interfaces/localisation.md) lists the topics, transforms and settings.
 
 | File | Job |
 | --- | --- |
