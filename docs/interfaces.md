@@ -119,7 +119,7 @@ flowchart LR
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move, including no reply from the Teensy, no motor power and press Start. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and every field is false or zero after 250 ms without a status frame |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate opening, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and after 250 ms without a status frame every field is false or zero, except `gate_percent`, which is 255 (not known) |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder and gate joint positions |
 
@@ -140,10 +140,7 @@ bool rearm              # a fresh press of Start: clears the stop that follows a
 
 ```text
 # MechanismState.msg
-uint8 GATE_UNKNOWN=0
-uint8 GATE_CLOSED=1
-uint8 GATE_PART_OPEN=2
-uint8 GATE_OPEN=3
+uint8 GATE_UNKNOWN=255
 
 std_msgs/Header header
 bool armed
@@ -153,7 +150,7 @@ bool chain_stalled
 bool chain_alarm
 bool vibration_on
 bool ladder_at_up
-uint8 gate_state        # one of the GATE_ values
+uint8 gate_percent 255  # 0 closed, 100 open, or GATE_UNKNOWN
 uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
 uint16 battery_mv       # 0 if not measured
 ```
@@ -232,14 +229,14 @@ Teensy to Jetson (`ST` v2, 32 bytes):
 | 12 | 4 | `right_ticks` | Signed `int32` running total of right wheel encoder counts |
 | 16 | 4 | `belt_pulses` | `uint32`, forward only |
 | 20 | 2 | Reserved | `0` |
-| 22 | 1 | `gate_state` | One of the `GATE_` values in `MechanismState` |
+| 22 | 1 | `gate_percent` | `0` closed to `100` open, or `255` when the Teensy does not know |
 | 23 | 1 | Reserved | `0` |
 | 24 | 2 | `battery_mv` | `uint16`, `0` means not measured |
 | 26 | 2 | `fault_code` | `uint16`. Bit 0: left encoder fault; bit 1: right encoder fault. `0` means no fault |
 | 28 | 2 | Reserved | `0` |
 | 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
 
-The firmware drives the wheels, the digging belt, the ladder lift, the gate and the two vibration motors. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). `gate_state` comes from the gate actuator's Hall counts and is for display only ([gate and vibration rules](../firmware/teensy_drive/README.md#gate-and-vibration)). A field with no source reads as not known: `battery_mv` is `0` and status flag 7 is clear.
+The firmware drives the wheels, the digging belt, the ladder lift, the gate and the two vibration motors. `belt_pulses` counts the belt driver's speed pulses while the belt's direction is forward, six to a motor turn, and `chain_stalled` and `chain_alarm` report the belt ([rules](../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift)). `gate_percent` comes from the gate actuator's Hall counts and is for display only ([gate and vibration rules](../firmware/teensy_drive/README.md#gate-and-vibration)). A field with no source reads as not known: `battery_mv` is `0` and status flag 7 is clear.
 
 Each wheel turn is `1440` counts, positive forward. A side's total follows its front encoder, or its rear encoder once the front is faulty, and the total does not jump at the change. A fault bit stays set until the Teensy restarts. `/drive/status` names the side with a fault when nothing more urgent stops the rover. No ROS topic carries the totals.
 

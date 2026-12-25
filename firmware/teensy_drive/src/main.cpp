@@ -160,7 +160,7 @@ void loop() {
     if (belt.stalled()) report.flags |= drive::kChainStalled;
     if (digitalRead(kBeltAlarmPin) == LOW) report.flags |= drive::kChainAlarm;
     if (vibration.on()) report.flags |= drive::kVibrationOn;
-    report.gate_state = uint8_t(gate.state());
+    report.gate_percent = gate.percent();
     uint8_t status[drive::kStatusSize];
     drive::encode(report, status);
     // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so

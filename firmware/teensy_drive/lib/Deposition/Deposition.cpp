@@ -35,11 +35,12 @@ void Gate::watch(uint32_t now_ms, int32_t count) {
     }
 }
 
-GateState Gate::state() const {
-    if (!known_) return GateState::Unknown;
-    if (count_ > open_count_ - near()) return GateState::Open;
-    if (count_ < open_count_ - stroke_ + near()) return GateState::Closed;
-    return GateState::PartOpen;
+uint8_t Gate::percent() const {
+    if (!known_) return kGateUnknown;
+    const int32_t opened = count_ - (open_count_ - stroke_);
+    if (opened < near()) return 0;
+    if (opened > stroke_ - near()) return 100;
+    return uint8_t(opened * 100 / stroke_);
 }
 
 void Vibration::tick(uint32_t now_ms, bool command, bool wheels_still) {

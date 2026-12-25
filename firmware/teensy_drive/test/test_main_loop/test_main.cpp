@@ -202,21 +202,21 @@ void assertDumpOff() {
     TEST_ASSERT_EQUAL_HEX8(0, status()[3] & drive::kVibrationOn);
 }
 
-void test_gate_pins_and_state() {
+void test_gate_pins_and_percent() {
     dump(-1000, false, 4000);  // closed, from wherever it was
     dump(0, false, 20);
     TEST_ASSERT_EQUAL_INT32(0, encoder_count[14]);
     dump(1000, false, 4000);
     assertDump(255, LOW, LOW);  // low opens
-    TEST_ASSERT_EQUAL_UINT8(3, status()[22]);  // open
+    TEST_ASSERT_EQUAL_UINT8(100, status()[22]);  // open
     dump(0, false, 20);
     assertDump(0, LOW, LOW);
     dump(-1000, false, 4000);
     assertDump(255, HIGH, LOW);
-    TEST_ASSERT_EQUAL_UINT8(1, status()[22]);  // closed
+    TEST_ASSERT_EQUAL_UINT8(0, status()[22]);  // closed
     dump(1000, false, 1000);                   // no gap from close to open
     assertDump(255, LOW, LOW);
-    TEST_ASSERT_EQUAL_UINT8(2, status()[22]);  // part open
+    TEST_ASSERT_EQUAL_INT32(encoder_count[14] * 100 / 1400, status()[22]);  // part open
 }
 
 void test_vibration_pin_and_flag() {
@@ -559,7 +559,7 @@ int main() {
     RUN_TEST(test_estop_while_digging_stops_belt_and_lift);
     RUN_TEST(test_lost_commands_stop_belt_and_lift);
     RUN_TEST(test_gate_and_vibration_pins_start_off);
-    RUN_TEST(test_gate_pins_and_state);
+    RUN_TEST(test_gate_pins_and_percent);
     RUN_TEST(test_vibration_pin_and_flag);
     RUN_TEST(test_wheel_command_stops_vibration_until_a_fresh_press);
     RUN_TEST(test_estop_while_dumping_stops_gate_and_vibration);

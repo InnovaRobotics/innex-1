@@ -206,7 +206,7 @@ class DriveBridge(Node):
         self.status_publisher.publish(array)
 
     def publish_mechanism_state(self):
-        """Publish what the Teensy reports. All false and zero while it is quiet."""
+        """Publish what the Teensy reports. While it is quiet, nothing is on or known."""
         state = MechanismState()
         state.header.stamp = self.get_clock().now().to_msg()
         teensy = self.teensy_status()
@@ -218,7 +218,7 @@ class DriveBridge(Node):
             state.chain_alarm = bool(teensy.flags & CHAIN_ALARM)
             state.vibration_on = bool(teensy.flags & VIBRATION_ON)
             state.ladder_at_up = bool(teensy.flags & LADDER_AT_UP)
-            state.gate_state = teensy.gate_state
+            state.gate_percent = teensy.gate_percent
             state.belt_pulses = teensy.belt_pulses
             state.battery_mv = teensy.battery_mv
         self.mechanism_state_publisher.publish(state)

@@ -61,7 +61,7 @@ Keep the lift's running time below 180 s in a 20 minute run, because the actuato
 The rear camera cannot see the gate or the sand under it, so you dump by time and then drive forward to look. Keep LB held throughout.
 
 1. Reverse until the back of the rover is over the berm, then centre both sticks.
-2. Hold X for 5 s to open the gate fully. The Teensy stops the actuator by then.
+2. Hold X until the **Gate** panel says `Open`, or for 5 s if it says `Unknown: hold X`. The Teensy stops the actuator by then.
 3. Hold RB for 25 s. The motors stop if you move a stick: centre it, let go of RB and press again.
 4. Let go of RB, wait 2 s, then hold B for 5 s to close the gate.
 5. Drive forward about 1 m and look at the berm through the rear camera. If less sand landed than you expected, dump again with 5 s of shaking.

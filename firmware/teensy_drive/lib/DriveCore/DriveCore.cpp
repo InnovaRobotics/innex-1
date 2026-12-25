@@ -67,7 +67,7 @@ void encode(const Status& status, uint8_t* frame) {
     write32(frame + 8, uint32_t(status.left_ticks));
     write32(frame + 12, uint32_t(status.right_ticks));
     write32(frame + 16, status.belt_pulses);
-    frame[22] = status.gate_state;
+    frame[22] = status.gate_percent;
     write16(frame + 24, status.battery_mv);
     write16(frame + 26, status.fault_code);
     write16(frame + 30, crc16(frame, 30));

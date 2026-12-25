@@ -674,13 +674,14 @@ def test_reports_what_the_teensy_says_and_nothing_old():
             assert [n for n in names if getattr(state, n)] == [name]
 
         state, _ = run(status_frame(
-            live | TIMEOUT_FAULT, belt_pulses=36, gate_state=1, battery_mv=25600))
-        assert (state.belt_pulses, state.gate_state, state.battery_mv) == (36, 1, 25600)
+            live | TIMEOUT_FAULT, belt_pulses=36, gate_percent=40, battery_mv=25600))
+        assert (state.belt_pulses, state.gate_percent, state.battery_mv) == (36, 40, 25600)
         assert state.armed
 
         state, sentence = run(b'')
         assert sentence == quiet
         assert not (state.armed or state.motor_power_ok or state.belt_pulses or state.battery_mv)
+        assert state.gate_percent == MechanismState.GATE_UNKNOWN
     finally:
         node.close()
         node.destroy_node()

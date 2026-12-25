@@ -9,19 +9,18 @@ constexpr uint32_t kGateLimitMs = 5000;        // in one press
 constexpr uint32_t kGateStillMs = 400;         // driven without progress: an end, or a jam
 constexpr uint32_t kVibrationLimitMs = 60000;  // in one press
 
-// The gate_state values of the status frame.
-enum class GateState : uint8_t { Unknown, Closed, PartOpen, Open };
+constexpr uint8_t kGateUnknown = 255;  // percent() before one press has counted a whole stroke
 
 // A positive command opens. A direct change of direction needs no pause, unlike the lift:
 // the MDD10A takes a direction change under PWM, and the ramp starts again from zero.
 class Gate {
 public:
     explicit Gate(int32_t stroke_counts) : stroke_(stroke_counts) {}
-    // Call once per tick. count rises as the gate opens. It changes state() and nothing else.
+    // Call once per tick. count rises as the gate opens. It changes percent() and nothing else.
     void tick(uint32_t now_ms, int16_t command, int32_t count);
     bool closing() const { return direction_ < 0; }
     uint32_t level() const { return level_; }  // 0 to 1000 of full power
-    GateState state() const;
+    uint8_t percent() const;  // 0 closed, 100 open, or kGateUnknown
 private:
     int32_t near() const { return stroke_ / 16; }  // about 3 mm
     void watch(uint32_t now_ms, int32_t count);

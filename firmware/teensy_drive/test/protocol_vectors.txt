@@ -28,5 +28,5 @@ command 2 500 -500 0 1000 0 0 0 4452020002000000f40100000cfeffff0000e8030000e42e
 command 3 0 0 0 0 0 1 0 44520201030000000000000000000000000000000000d276
 
 # Version 2 status frame (32 bytes), Teensy to Jetson.
-#   status <flags> <ack_seq> <left_ticks> <right_ticks> <belt_pulses> <gate_state> <battery_mv> <fault_code> <hex>
+#   status <flags> <ack_seq> <left_ticks> <right_ticks> <belt_pulses> <gate_percent> <battery_mv> <fault_code> <hex>
 status 3 2 -120 144 36 0 25600 0 535402030200000088ffffff90000000240000000000000000640000000098a4

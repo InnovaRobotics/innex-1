@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <unity.h>
 
-using deposition::GateState;
+using deposition::kGateUnknown;
 
 constexpr uint32_t kTick = 20;
 constexpr int32_t kStroke = 800;  // counts from one end switch to the other
@@ -99,41 +99,42 @@ void test_a_held_button_does_not_restart_the_gate() {
     TEST_ASSERT_EQUAL_UINT32(1000, r.gate.level());
 }
 
-void test_gate_state_is_unknown_until_one_press_counts_a_whole_stroke() {
+void test_gate_percent_is_unknown_until_one_press_counts_a_whole_stroke() {
     GateRig r;
-    TEST_ASSERT_EQUAL(GateState::Unknown, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(kGateUnknown, r.gate.percent());
     r.run(1500, 1000);  // part way
     r.run(100, 0);
     r.run(4500, 1000);  // to the open end, but from part way
     TEST_ASSERT_EQUAL_INT32(kStroke, r.at);
-    TEST_ASSERT_EQUAL(GateState::Unknown, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(kGateUnknown, r.gate.percent());
     r.run(100, 0);
     r.run(4500, -1000);
-    TEST_ASSERT_EQUAL(GateState::Closed, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(0, r.gate.percent());
     r.run(100, 0);
     r.run(1500, 1000);
-    TEST_ASSERT_EQUAL(GateState::PartOpen, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(r.at * 100 / kStroke, r.gate.percent());
+    TEST_ASSERT_UINT8_WITHIN(2, 44, r.gate.percent());  // 5 counts a tick for 1.5 s, less the ramp
     r.run(100, 0);
     r.run(4500, 1000);
-    TEST_ASSERT_EQUAL(GateState::Open, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(100, r.gate.percent());
 }
 
-void test_gate_state_is_known_when_the_button_is_let_go_at_the_end() {
+void test_gate_percent_is_known_when_the_button_is_let_go_at_the_end() {
     GateRig r;
     r.run(3300, 1000);
     TEST_ASSERT_EQUAL_INT32(kStroke, r.at);
     r.run(100, 0);
-    TEST_ASSERT_EQUAL(GateState::Open, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(100, r.gate.percent());
 }
 
-void test_holding_the_gate_against_its_end_keeps_the_state() {
+void test_holding_the_gate_against_its_end_keeps_the_percent() {
     GateRig r;
     r.cycle();
     r.run(2000, -1000);
-    TEST_ASSERT_EQUAL(GateState::Closed, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(0, r.gate.percent());
 }
 
-void test_a_dead_hall_wire_changes_the_state_and_not_the_output() {
+void test_a_dead_hall_wire_changes_the_percent_and_not_the_output() {
     GateRig good, broken;
     broken.breakHall();
     for (int i = 0; i < 300; ++i) {
@@ -141,25 +142,25 @@ void test_a_dead_hall_wire_changes_the_state_and_not_the_output() {
         broken.run(kTick, 1000);
         TEST_ASSERT_EQUAL_UINT32(good.gate.level(), broken.gate.level());
     }
-    TEST_ASSERT_EQUAL(GateState::Open, good.gate.state());
-    TEST_ASSERT_EQUAL(GateState::Unknown, broken.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(100, good.gate.percent());
+    TEST_ASSERT_EQUAL_UINT8(kGateUnknown, broken.gate.percent());
 }
 
-void test_a_hall_wire_that_breaks_later_loses_the_state() {
+void test_a_hall_wire_that_breaks_later_loses_the_percent() {
     GateRig r;
     r.cycle();
     r.breakHall();  // at the closed end
     r.run(4500, 1000);
-    TEST_ASSERT_EQUAL(GateState::Unknown, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(kGateUnknown, r.gate.percent());
 }
 
-void test_a_jam_loses_the_state_and_keeps_the_limit() {
+void test_a_jam_loses_the_percent_and_keeps_the_limit() {
     GateRig r;
     r.cycle();
     r.jam = 300;
     r.run(4500, 1000);
     TEST_ASSERT_EQUAL_UINT32(1000, r.gate.level());
-    TEST_ASSERT_EQUAL(GateState::Unknown, r.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(kGateUnknown, r.gate.percent());
     r.run(1000, 1000);
     TEST_ASSERT_EQUAL_UINT32(0, r.gate.level());
 }
@@ -213,7 +214,7 @@ void test_clock_wrap() {
     GateRig gate(0xFFFFFFFFU - 2000);
     gate.run(5000, 1000);
     TEST_ASSERT_EQUAL_UINT32(1000, gate.gate.level());
-    TEST_ASSERT_EQUAL(GateState::Open, gate.gate.state());
+    TEST_ASSERT_EQUAL_UINT8(100, gate.gate.percent());
     gate.run(kTick, 1000);
     TEST_ASSERT_EQUAL_UINT32(0, gate.gate.level());
 
@@ -231,12 +232,12 @@ int main() {
     RUN_TEST(test_gate_reverses_with_no_gap_and_ramps_again);
     RUN_TEST(test_gate_turns_off_after_5_s_in_one_press);
     RUN_TEST(test_a_held_button_does_not_restart_the_gate);
-    RUN_TEST(test_gate_state_is_unknown_until_one_press_counts_a_whole_stroke);
-    RUN_TEST(test_gate_state_is_known_when_the_button_is_let_go_at_the_end);
-    RUN_TEST(test_holding_the_gate_against_its_end_keeps_the_state);
-    RUN_TEST(test_a_dead_hall_wire_changes_the_state_and_not_the_output);
-    RUN_TEST(test_a_hall_wire_that_breaks_later_loses_the_state);
-    RUN_TEST(test_a_jam_loses_the_state_and_keeps_the_limit);
+    RUN_TEST(test_gate_percent_is_unknown_until_one_press_counts_a_whole_stroke);
+    RUN_TEST(test_gate_percent_is_known_when_the_button_is_let_go_at_the_end);
+    RUN_TEST(test_holding_the_gate_against_its_end_keeps_the_percent);
+    RUN_TEST(test_a_dead_hall_wire_changes_the_percent_and_not_the_output);
+    RUN_TEST(test_a_hall_wire_that_breaks_later_loses_the_percent);
+    RUN_TEST(test_a_jam_loses_the_percent_and_keeps_the_limit);
     RUN_TEST(test_vibration_needs_a_fresh_press);
     RUN_TEST(test_vibration_stops_when_the_wheels_turn_and_waits_for_a_fresh_press);
     RUN_TEST(test_a_release_while_the_wheels_turn_does_not_count);

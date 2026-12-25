@@ -31,7 +31,7 @@ Targets are absolute setpoints, and positive wheel values mean forward on both s
 | 12 | 4 | Signed 32-bit right wheel encoder total, as for the left |
 | 16 | 4 | Unsigned 32-bit belt pulses |
 | 20 | 2 | Reserved (`0`) |
-| 22 | 1 | Gate: 0 unknown, 1 closed, 2 part open, 3 open |
+| 22 | 1 | How far open the gate is: 0 closed, 100 open, 255 not known |
 | 23 | 1 | Reserved (`0`) |
 | 24 | 2 | Battery in millivolts, 0 if not measured |
 | 26 | 2 | Fault code: bit 0 left encoder fault, bit 1 right encoder fault. Other bits are 0 |
@@ -40,7 +40,7 @@ Targets are absolute setpoints, and positive wheel values mean forward on both s
 
 Each side's total follows its front encoder, or its rear encoder once the front is faulty, without a jump. A fault bit stays set until the Teensy restarts; [Wheel speed](README.md#wheel-speed) says when it is set.
 
-The chain is the digging belt. Its pulse count rises with the belt driver's speed pulses while the direction is forward, six to a motor turn, and returns to 0 when the Teensy restarts. Flag 4 is set from a stall until the trigger has rested, and flag 5 while the driver raises its alarm; [Digging belt and ladder lift](README.md#digging-belt-and-ladder-lift) gives the rules. Flag 6 is set while the vibration motors are on. The gate state comes from the gate actuator's Hall counts and is for display only; [Gate and vibration](README.md#gate-and-vibration) gives the rules. The firmware has no source for the battery or flag 7, so they are 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
+The chain is the digging belt. Its pulse count rises with the belt driver's speed pulses while the direction is forward, six to a motor turn, and returns to 0 when the Teensy restarts. Flag 4 is set from a stall until the trigger has rested, and flag 5 while the driver raises its alarm; [Digging belt and ladder lift](README.md#digging-belt-and-ladder-lift) gives the rules. Flag 6 is set while the vibration motors are on. The gate opening comes from the gate actuator's Hall counts and is for display only; [Gate and vibration](README.md#gate-and-vibration) gives the rules. The firmware has no source for the battery or flag 7, so they are 0. The Teensy writes a status frame only while the Jetson has the port open and the frame fits in the USB buffer, so it never waits.
 
 CRC-16 parameters: polynomial `0x1021`, initial value `0xffff`, no reflection, no final XOR (`123456789` gives `0x29b1`). `test/protocol_vectors.txt` holds example frames that the Python and C++ tests share. It also keeps the version 1 frames, which this firmware rejects.
 
