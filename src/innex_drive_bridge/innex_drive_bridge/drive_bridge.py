@@ -1,6 +1,7 @@
 """Bridge /cmd_vel and /mechanism_cmd to the Teensy 4.1 over USB serial."""
 
 import math
+import os
 import signal
 import termios
 import time
@@ -28,7 +29,6 @@ REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
 STATE_RATE_HZ = 10.0
 STATUS_RATE_HZ = 5.0
-WRITE_TIMEOUT_S = 0.01
 
 
 class DriveBridge(Node):
@@ -316,7 +316,7 @@ class DriveBridge(Node):
             self.last_report = report
 
     def close(self):
-        """Send one final zero frame and let it drain for up to 50 ms before closing."""
+        """Send one final zero frame, and close the port once it has gone."""
         self.timer.cancel()
         self.status_timer.cancel()
         self.mechanism_state_timer.cancel()
@@ -324,11 +324,9 @@ class DriveBridge(Node):
 
         try:
             if self.fault is None:
+                self._drain()  # the last frame can still be on its way out
                 self._write_frame(0, 0)
-                if self.port is not None and self.port.is_open:
-                    deadline = time.monotonic() + SHUTDOWN_DRAIN_S
-                    while time.monotonic() < deadline and self.port.out_waiting:
-                        time.sleep(0.002)
+                self._drain()
         except (OSError, termios.error, serial.SerialException, ValueError):
             pass
         finally:
@@ -337,6 +335,12 @@ class DriveBridge(Node):
                     self.port.close()
                 except OSError:
                     pass
+
+    def _drain(self):
+        """Wait up to 50 ms for the port to send what it holds."""
+        deadline = time.monotonic() + SHUTDOWN_DRAIN_S
+        while self.port is not None and self.port.out_waiting and time.monotonic() < deadline:
+            time.sleep(0.002)
 
     def _stop(self, reason):
         self.watchdog.command = STOP
@@ -347,7 +351,6 @@ class DriveBridge(Node):
             self.port = serial.Serial(
                 port=self.serial_port,
                 timeout=0,
-                write_timeout=WRITE_TIMEOUT_S,
                 exclusive=True,
             )
             self.port.reset_output_buffer()
@@ -381,7 +384,9 @@ class DriveBridge(Node):
         if self.port is not None:
             if self.port.out_waiting:
                 raise serial.SerialTimeoutException('Previous frame is still queued')
-            if self.port.write(frame) != len(frame):
+            # port.write() can report a timeout for a frame that has gone, if Linux pauses this
+            # program at the wrong moment. os.write() never waits, as the port is non-blocking.
+            if os.write(self.port.fileno(), frame) != len(frame):
                 raise serial.SerialTimeoutException('Partial frame write')
 
         self.last_seq = seq
