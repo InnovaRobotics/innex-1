@@ -40,7 +40,7 @@ Read the documentation for these exact versions, and cite it. Do not use answers
 - Handle faults that can happen in a real run. Do not add options, layers or fallbacks that nobody needs yet.
 - Write a comment only for a reason, unit or hardware fact that the code cannot show.
 - Write launch files in XML (`*.launch.xml`), unless a launch needs the Python API. Keep them flat. Do not add code that waits for nodes to be ready.
-- Use `on_exit="shutdown"` only for the nodes that stop the drive (`cmd_vel_watchdog` and `innex_drive_bridge`).
+- Use `on_exit="shutdown"` only for the nodes that stop the drive (`cmd_vel_watchdog` and `drive_bridge`), and for Gazebo and its main bridge in `innex_sim`.
 - If you change a topic, frame, parameter or protocol, update [docs/interfaces.md](docs/interfaces.md) or [docs/system-design.md](docs/system-design.md) in the same pull request.
 
 ## Test
@@ -54,7 +54,6 @@ Read the documentation for these exact versions, and cite it. Do not use answers
 
 - If the person asked a question, answer it before you edit files. If you think they are wrong, say so and show the evidence.
 - Write in plain British English. Start with the result.
-- When you explain code, cover one file at a time and wait for questions.
 - When you review, report only problems that [REVIEW.md](REVIEW.md) calls Blocking or Warning.
 
 ## Jetson
@@ -64,9 +63,11 @@ Read [docs/jetson.md](docs/jetson.md) before you connect.
 - Deploy a known commit. Do not edit code or install packages on the Jetson.
 - Keep it in 25 W mode. Do not select MAXN SUPER (`nvpmodel -m 2`).
 - Do not upgrade or unhold `nvidia-l4t-*` packages. Do not install firmware capsules.
-- Flash the Jetson or the Teensy only when a person asks and is present.
+- Flash the Jetson or the Teensy only when a person asks and is present. Follow the flashing rules in [docs/safety.md](docs/safety.md) first.
 
 ## Motors and actuators
+
+Read [docs/safety.md](docs/safety.md) before you move a motor or actuator.
 
 You can send velocity commands to the real rover only when all of these are true:
 
@@ -80,5 +81,5 @@ During a run, resend commands faster than the rover-side timeout. Never send one
 
 - Open a pull request that follows [CONTRIBUTING.md](CONTRIBUTING.md). Do not push to `main`. Merge only when a person asks.
 - Ask before destructive actions: wiping storage, force pushing, deleting branches or files.
-- This repository is public. Do not commit credentials, personal details or private network addresses. Do not put credentials in Discord or in prompts.
+- This repository is public. Do not commit credentials, personal details, or home, campus or VPN addresses. Do not put credentials in Discord or in prompts.
 - Do not break the competition limits in [docs/rules.md](docs/rules.md), such as the ban on compass data.
