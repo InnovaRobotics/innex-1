@@ -1,5 +1,5 @@
 game_controller_node:
   ros__parameters:
-    deadzone: 0.1
+    deadzone: 0.0  # above 0, /joy stops while a stick trembles inside it (joystick_drivers#312)
     autorepeat_rate: 20.0
     coalesce_interval_ms: 20

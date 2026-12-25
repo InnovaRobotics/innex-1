@@ -17,6 +17,7 @@ from std_msgs.msg import String
 A, B, X, Y, START, LB, RB = 0, 1, 2, 3, 6, 9, 10
 DRIVE, TURN, LT, RT = 1, 2, 4, 5
 TRIGGER = -0.2     # a trigger rests at 0 and reads -1 fully pulled
+DEADZONE = 0.1     # of stick travel; the driver's own deadzone is 0, see config/joy.yaml
 MAX_SPEED = 0.15   # m/s at full stick
 MAX_TURN = 0.45    # rad/s at full stick
 JOY_TIMEOUT = 0.5  # s
@@ -46,7 +47,7 @@ class Teleop(Node):
         self.last_joy = time.monotonic()
 
         axis, button = joy.axes, joy.buttons
-        speed, turn = axis[DRIVE], axis[TURN]
+        speed, turn = (v if abs(v) >= DEADZONE else 0.0 for v in (axis[DRIVE], axis[TURN]))
         dig, back = axis[RT] < TRIGGER, axis[LT] < TRIGGER
         at_rest = not any((speed, turn, dig, back, button[A], button[B],
                            button[X], button[Y], button[RB]))

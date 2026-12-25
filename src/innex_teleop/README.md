@@ -58,13 +58,13 @@ It describes the laptop only. `/drive/status` says why the rover is not moving.
 
 Full stick is 0.15 m/s and 0.45 rad/s. These are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels a little under the 1 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
 
-The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. Rebuild the workspace after you change them.
+The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less than 10% from its centre counts as zero (`DEADZONE` in the same file). Keep the driver's `deadzone` in `config/joy.yaml` at 0: with a driver deadzone, `/joy` stops while a resting stick trembles inside it ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). Rebuild the workspace after you change these values.
 
 ## Topics
 
 | ROS topic | Type | Description |
 |---|---|---|
-| `/joy` | `sensor_msgs/msg/Joy` | The controller state. The driver sends it on changes, and at 20 Hz while nothing changes. |
+| `/joy` | `sensor_msgs/msg/Joy` | The controller state. The driver sends it on changes, and at about 20 Hz while nothing changes. |
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | The velocity command in `base_link`. One for every `/joy` message, zero while LB is up. |
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | Ladder, belt, gate, vibration and re-arm. One for every `/joy` message. |
 | `/teleop/status` | `std_msgs/msg/String` | The status sentence. |
@@ -82,8 +82,6 @@ The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. Rebuild the wo
 In other cases no zero command reaches the rover: the node crashes, the laptop loses its link to the rover, or the network drops the messages. The rover side must then stop on its own. The Jetson bridge sends zero when no `/cmd_vel` arrives on time for 500 ms (INX-140). To drive again, centre the sticks first.
 
 The simulation does the same. Its `cmd_vel_watchdog` node sends zero when no `/cmd_vel` arrives for 500 ms. See [When commands stop](../innex_sim/README.md#when-commands-stop) in the `innex_sim` README.
-
-`game_controller_node` 3.3.0 can stop sending while a resting stick trembles inside the deadzone ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). The rover then stops, and the status says "Gamepad missing". Let go of everything, then hold LB again.
 
 Use a wired controller. If a wireless controller loses its connection, the driver keeps repeating the last stick position until the laptop notices that the controller has gone.
 

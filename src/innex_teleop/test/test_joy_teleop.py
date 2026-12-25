@@ -183,7 +183,7 @@ def test_releasing_enable_button_sends_zero(controller):
 
 
 @pytest.mark.parametrize('buttons, axes', [
-    ((), {'drive': 0.5}), ((), {'turn': -0.5}), ((), {'rt': -1.0}), ((), {'lt': -1.0}),
+    ((), {'drive': 0.11}), ((), {'turn': -0.11}), ((), {'rt': -1.0}), ((), {'lt': -1.0}),
     ((Y,), {}), ((A,), {}), ((X,), {}), ((B,), {}), ((RB,), {}),
 ])
 def test_enable_counts_only_from_rest(controller, buttons, axes):
@@ -191,6 +191,13 @@ def test_enable_counts_only_from_rest(controller, buttons, axes):
     assert is_zero(*controller.hold(pad(LB, *buttons, **axes)))
     controller.hold(pad(LB))
     assert not is_zero(*controller.hold(pad(LB, *buttons, **axes)))
+
+
+def test_sticks_resting_off_centre_count_as_rest_and_give_zero(controller):
+    controller.hold(pad())
+    assert is_zero(*controller.hold(pad(LB, drive=0.09, turn=-0.09)))
+    # LB counted, so a push moves the rover.
+    assert not is_zero(*controller.hold(pad(LB, drive=1.0)))
 
 
 @pytest.mark.parametrize('axes, chain', [
