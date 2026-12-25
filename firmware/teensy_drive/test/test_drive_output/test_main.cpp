@@ -1,7 +1,6 @@
 #include <initializer_list>
 #include <unity.h>
 #include <DriveOutput.h>
-#include <Sabertooth.h>
 
 using namespace drive_output;
 
