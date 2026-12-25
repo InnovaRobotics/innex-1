@@ -13,7 +13,6 @@ import {
   renderSerialPacketDiagram,
   renderSkidSteerMathBlock,
   renderOusterMathBlock,
-  renderInteractiveOusterFigure,
   renderAiWorkspaceDiagram,
   renderInterfacesSystemDiagram,
   renderInterfacesMuxDiagram,
@@ -28,6 +27,8 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(__dirname, "dist");
 const FONTS_DIR = path.join(__dirname, "fonts");
 const IMAGES_DIR = path.join(__dirname, "images");
+const DOC_IMAGES_DIR = path.join(REPO_ROOT, "docs", "images");
+const FIGURES_DIR = path.join(__dirname, "figures");
 
 const imageDimCache = new Map();
 function getImageDimensions(imgRel) {
@@ -555,6 +556,22 @@ function parseListBlock(lines, startIdx, ordered, currentPage, pageMap, glossary
   return { html: `<${tag}>\n${items.join("\n")}\n</${tag}>`, nextIdx: i };
 }
 
+// Figures live in docs/images so GitHub and the site show the same file.
+// If site/figures/<name>.js exists, the site puts the SVG in the page and the script adds controls.
+function renderDocFigure(src, alt, caption, currentPage) {
+  const repoPath = path.posix.join(path.posix.dirname(currentPage.repoRel), src);
+  const name = path.posix.basename(src, ".svg");
+  const scriptPath = path.join(FIGURES_DIR, `${name}.js`);
+  const captionHtml = caption ? `<figcaption class="figure-caption">${caption}</figcaption>` : "";
+  if (src.endsWith(".svg") && fs.existsSync(scriptPath)) {
+    const svg = fs.readFileSync(path.join(REPO_ROOT, repoPath), "utf8");
+    const scriptHref = relativeHref(currentPage.outRel, `figures/${name}.js`);
+    return `<figure class="tech-figure" data-figure="${name}"><div class="figure-frame">${svg}</div>${captionHtml}</figure><script src="${scriptHref}" defer></script>`;
+  }
+  const href = relativeHref(currentPage.outRel, repoPath);
+  return `<figure class="tech-figure"><div class="figure-frame"><img src="${href}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"/></div>${captionHtml}</figure>`;
+}
+
 function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
   const cleaned = md.replace(/<!--[\s\S]*?-->/g, "").replace(/\r\n/g, "\n");
   const lines = cleaned.split("\n");
@@ -642,6 +659,18 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       } else {
         htmlParts.push(renderCodeBlock(content));
       }
+      continue;
+    }
+
+    // An image on its own line is a figure. A following line in *italics* is its caption.
+    const imageLine = line.trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (imageLine) {
+      i++;
+      while (i < lines.length && !lines[i].trim()) i++;
+      const captionLine = (lines[i] ?? "").trim().match(/^\*([^*].*)\*$/);
+      if (captionLine) i++;
+      const caption = captionLine ? formatInline(captionLine[1], currentPage, pageMap, null) : "";
+      htmlParts.push(renderDocFigure(imageLine[2], imageLine[1], caption, currentPage));
       continue;
     }
 
@@ -791,15 +820,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
           "Ouster OS1-128 Rev 7 LiDAR sensor",
           "Ouster OS1-128 3D spinning LiDAR sensor. Its 128 vertical laser beams sweep 360 degrees horizontally across a 42.4-degree vertical field of view. Image: Ouster."
         )
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/system/sensors.md" &&
-      currentH2Section?.id === "lidar-field-of-view" &&
-      paraText.includes("0.75 m")
-    ) {
-      htmlParts.push(
-        renderInteractiveOusterFigure((rel) => relativeHref(currentPage.outRel, rel), getImageDimensions)
       );
     }
     if (
@@ -1418,6 +1438,8 @@ function copyStaticAssets() {
       fs.copyFileSync(path.join(IMAGES_DIR, f), path.join(distImages, f));
     }
   }
+  fs.cpSync(DOC_IMAGES_DIR, path.join(DIST_DIR, "docs", "images"), { recursive: true });
+  fs.cpSync(FIGURES_DIR, path.join(DIST_DIR, "figures"), { recursive: true });
 }
 
 function buildAllPages() {

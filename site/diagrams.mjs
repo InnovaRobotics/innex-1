@@ -88,15 +88,6 @@ export function renderIcpWallDiagram(resolveImg, getDims) {
   );
 }
 
-export function renderInteractiveOusterFigure(resolveImg, getDims) {
-  return renderImageFigure(
-    resolveImg("images/diagram-ouster-fov.jpg"),
-    "Side-profile optical geometry of the Ouster OS1-128 with a 42.4-degree vertical field of view and near ground blind zone covered by OAK-D stereo.",
-    "At the fixed front-left corner bracket height (0.66 m base, 0.70 m optical origin), the lowest Ouster OS1-128 beam (-21.2 degrees) first strikes level ground 1.80 m ahead of the rover, leaving the near dead zone to the front OAK-D Pro stereo camera.",
-    getDims?.("images/diagram-ouster-fov.jpg")
-  );
-}
-
 export function renderPositiveNegativeObstaclesDiagram(resolveImg, getDims) {
   return renderImageFigure(
     resolveImg("images/diagram-obstacles.jpg"),
