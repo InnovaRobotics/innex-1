@@ -16,25 +16,46 @@ Competition inspection enforces a stowed envelope of `1.50 m x 0.75 m x 0.75 m` 
 
 ## 2. Electrical and Teensy 4.1 pinout (Electrical sign-off, INX-170)
 
-The firmware uses these pins in this section: pin `1` drives the three Sabertooths, pin `9` senses motor power, and eight pins read four wheel encoders. The limit-switch and actuator interfaces are **planned**.
+The firmware uses these pins in this section: pin `1` drives the three Sabertooths, pin `9` senses motor power, eight pins read four wheel encoders, five run the digging belt driver and two run the ladder lift. The limit-switch, gate and vibration interfaces are **planned**.
 
 From the Gimson Robotics `GR-WM4-V3` datasheet (`60:1` bronze worm gearbox, `3.8 A` rated load, `13 A` max gearbox torque, `22.6 A` stall at `24 V`), each motor fits a dual Honeywell `SS460S` Hall quadrature encoder (`V3 ENC1`, `3.3` to `24 V` DC, `< 11 mA`; Red `+VCC`, Black `GND`, White Ch A, Yellow Ch B). Output resolution is `6` pulses per channel per motor revolution (`12 PPR` combined), giving **`360 PPR` per channel at the output shaft** (`720` pulses combined, or **`1,440` counts per wheel revolution** when every edge of both channels is counted).
 
-Teensy 4.1 pins are strictly **`3.3 V` maximum** (not `5 V` tolerant), so the encoders run from `3.3 V` only. The firmware counts them on pin interrupts with PJRC's `Encoder` library, which turns on the Teensy's pull-up resistors. The Electrical SDR assumes 6 encoded motors (12 lines). The firmware reads **4 encoded wheels**, the front and rear on each side, on the pin map in the table. The Electrical SDR also lists **zero limit switches**, while Software requires **6 limit switches** (`ladder_up`, `ladder_down`, `bed_down`, `bed_up`, `door_closed`, `door_open`) for planned `DR`/`ST` v2 firmware to verify `ladder_at_up` and stop `/excavate` and `/dump` safely at travel ends.
+Teensy 4.1 pins are strictly **`3.3 V` maximum** (not `5 V` tolerant), so the encoders run from `3.3 V` only. The firmware counts them on pin interrupts with PJRC's `Encoder` library, which turns on the Teensy's pull-up resistors. The Electrical SDR assumes 6 encoded motors (12 lines). The firmware reads **4 encoded wheels**, the front and rear on each side, on the pin map in the table. The Electrical SDR also lists **zero limit switches**. `ladder_at_up` needs two ladder-up switches in series on pin `19`. They are not fitted, so it reads false. The planned `/dump` needs `bed_down`, `bed_up`, `door_closed` and `door_open` switches to stop safely at travel ends.
 
-Per the PJRC Teensy 4.1 PWM reference, pins `20`, `21`, `26`, and `27` do not support hardware PWM. The proposed pinout assigns hardware PWM signals strictly to PWM-capable pins (`22`, `23`, `24`, `25`, `28`) and reserves non-PWM pins (`20`, `21`, `26`, `27`, `32`, `34`) for plain digital `EN` and `DIR` control.
+Per the [PJRC Teensy 4.1 PWM reference](https://www.pjrc.com/teensy/td_pulse.html), pins `20`, `21`, `26`, and `27` do not support hardware PWM. PWM signals go only to PWM-capable pins (`22`, `23`, `28`, `29`). Pins `22` and `23` are on separate timers, so they run at different frequencies. Leave pins `24` and `25` empty.
 
-**BLD-510S enable-polarity warning:** StepperOnline `BLD-510S` board revision `V2.0` enables the motor when `EN` is pulled to `GND`, whereas revision `V2.4` enables the motor when `EN` is floating or disconnected (a broken `EN` wire turns the excavation chain on instead of stopping it). Electrical must confirm the exact physical `BLD-510S` board revision before choosing pull-up or pull-down resistors and failsafe wiring.
+**BLD-510S board revision.** The [belt driver](https://files.omc-stepperonline.com/BLD-510S_user_manual.pdf) comes as `V2.0` or `V2.4`, and the two read `EN` in opposite ways: `V2.0` runs the motor while `EN` is joined to `GND`, and `V2.4` runs it while `EN` is open. Look for `V2.0` or `V2.4` on the driver's label or circuit board (the manual does not say where it is printed), build the matching `EN` circuit, and prove it with step 6 of the [belt and lift check](../firmware/teensy_drive/README.md#belt-and-lift-check). Choose `V2.0` if you can. On `V2.4`, a broken wire at the driver's `EN` terminal lets the motor run, and only `SV` at zero holds it still.
 
 | Function | Proposed Teensy 4.1 pin(s) | Signal and electrical rule | Sign-off required |
 | --- | --- | --- | --- |
 | Sabertooth UART TX (`S1`) | Pin `1` (`Serial1` TX) + `GND` | `3.3 V` UART `115200` 8N1 daisy-chained to all three Sabertooth `S1` terminals (`S1` high threshold is `2.7` to `5 V`), through `330 Ω` in series at each board. The resistor limits the current into a board that has no power. Leave `S2` and the Sabertooth `5V` terminal unconnected. | Baseline for the first build is the direct `3.3 V` connection with a shared `0 V` return. Confirm this, or Electrical's proposed galvanic isolation on `S1` (verifying `115200` baud propagation delay), before EasyEDA layout [TBC] |
 | Wheel encoders (`ENC1` to `ENC4`) | Channels A, B. `ENC1` left front: `2, 3`; `ENC2` left rear: `4, 33`; `ENC3` right front: `7, 8`; `ENC4` right rear: `30, 31` | Red `+VCC` to `3.3 V` only, Black to `GND`, White (A) to the first pin, Yellow (B) to the second. | Lock **4 wheels (2 left + 2 right)** instead of Electrical SDR's 6-motor / 12-line assumption, and confirm `1,440` counts per wheel turn and the sign of each side on the bench [TBC] |
 | Switched E-stop sense (`motor_power_ok`) | Pin `9` (digital input, read by the firmware on `main`) | Tapped downstream of the red E-stop on the `24 V` motor bus via opto-isolator or clamped divider (`<= 3.3 V`), active-HIGH with an external `10 kΩ` pull-down (open wire reads `LOW`). The rover does not drive until this wire is fitted. | Confirm SDR Decision `D5` (Teensy latch via pin `9` vs hardware latching relay with start button) [TBC] |
-| Limit switches (6 inputs, planned) | Pins `14, 15, 16, 17, 18, 19` (proposed) | `ladder_up`, `ladder_down`, `bed_down`, `bed_up`, `door_closed`, `door_open` (`3.3 V` max; prefer normally-closed fail-safe wiring so an open wire triggers a stop; move pins `18`/`19` if `Wire` I2C is needed for `INA226`). | Add all **6 limit switches** to the Electrical schematic (SDR lists zero), and confirm final pins, polarity, and pull-ups [TBC] |
-| Excavation chain driver (`BLD-510S`, planned) | PWM/SV: pin `22` (`FlexPWM4.0`); `EN`: pin `20` (GPIO); `DIR`: pin `21` (GPIO) | `24 V` BLDC driver rated `8.3 A` continuous / `13 A` peak at `24 V`. Expects `5 V` level-shifted `1` to `2 kHz` PWM on `SV` (pin `22` sits on its own timer; pins `20`/`21` lack hardware PWM and serve digital `EN`/`DIR` only). Sense chain stall from `BLD-510S` fault/current output or external `INA226` shunt (`<= 3.3 V` or I2C), not Sabertooth `S2`. | Confirm `BLD-510S` hardware revision (`V2.0` GND-enable vs `V2.4` floating-enable broken-wire hazard), `5 V` level shifting on `SV`/`EN`/`DIR`, pull resistors, and stall-sensing channel [TBC] |
-| Actuator drivers (two Cytron `MDD10A`, planned) | PWM: pins `23, 24, 25, 28` (hardware PWM); `DIR`: pins `26, 27, 32, 34` (GPIO) | Two dual-channel `MDD10A` brushed DC drivers for ladder lift, dump bed, and dump door linear actuators (plus optional vibration motor MOSFET or spare channel). Pins `26` and `27` lack hardware PWM on Teensy 4.1 and carry `DIR` only. | Confirm `MDD10A` `3.3 V` logic compatibility, final PWM vs `DIR` pin map, and whether a vibration motor MOSFET is fitted [TBC] |
+| Limit switches (planned, none fitted) | Pins `14` to `19` (proposed) | Ladder up: two switches in series on pin `19`. Dump: `bed_down`, `bed_up`, `door_closed`, `door_open` (`3.3 V` max; prefer normally-closed fail-safe wiring so an open wire triggers a stop; move pin `18` if `Wire` I2C is needed for `INA226`). | Add the switches to the Electrical schematic (SDR lists zero), and confirm final pins, polarity, and pull-ups [TBC] |
+| Digging belt driver (`BLD-510S`) | `SV`: pin `22` (`1 kHz` PWM); `EN`: pin `20`; `F/R`: pin `21`; `PG`: pin `5`; `ALM`: pin `27` | `24 V` BLDC driver rated `8.3 A` continuous / `13 A` peak at `24 V`. Set its `R-CS` pot for `6 A` to protect the gearbox. High on `SV`, `EN` and `F/R` means speed, run and reverse. `PG` gives 6 pulses a motor turn, and `ALM` is low during an alarm. All five signals cross the isolating board | Confirm the board revision, build the isolating board and run the belt and lift check [TBC] |
+| Ladder lift (one channel of a Cytron `MDD10A`) | PWM: pin `23` (`18 kHz`); `DIR`: pin `26` | Both lift actuators in parallel on one channel, with one `10 A` fuse for the pair: with a fuse each, one side can stop alone and twist the ladder. Fit `10 kΩ` from `PWM` and `DIR` to ground at the driver. Wire the actuators so that `DIR` low raises. The [MDD10A](https://www.cytron.io/p-10amp-5v-30v-dc-motor-driver-2-channels) takes `3.3 V` logic | Confirm the actuator model, stroke and current [TBC] |
+| Actuator drivers (Cytron `MDD10A`, planned) | PWM: pins `28`, `29` (hardware PWM); `DIR`: pins `32`, `34` (GPIO) | Brushed DC drivers for the dump bed and dump door linear actuators, plus optional vibration motor MOSFET on pin `6` | Confirm the final PWM and `DIR` pin map, and whether a vibration motor MOSFET is fitted [TBC] |
 | Teensy logic power | `VIN` (`5 V` buck) or USB | Cut the `VUSB-to-VIN` pad if powering from a dedicated `5 V` buck; maintain common ground across Teensy, drivers, and encoders unless isolated by design. | Confirm `VUSB-to-VIN` trace state [TBC] |
+
+### Belt driver isolating board
+
+The Teensy and the belt driver share no ground. A small board within `10 cm` of the driver passes every signal through an optocoupler, with long wires to the Teensy and short ones to the driver. Without it, motor current can return through the Teensy if the driver's power negative comes loose. Low at a Teensy pin means off, so a dead or restarting Teensy stops the belt.
+
+```text
+Teensy side                        Driver side (+5V and GND are the driver's own)
+SV   pin 22 --560R--LED--GND       +5V --C opto E--+-- SV
+                                                   2k2 to GND
+EN   pin 20 --560R--LED--GND       V2.0: opto C -- EN, E -- GND
+                                   V2.4: 2N3904 C -- EN, E -- GND,
+                                         base --10k-- +5V, opto pulls the base to GND
+F/R  pin 21 --560R--LED--GND       opto C -- F/R, E -- GND
+PG   pin 5  --opto C, 10k to 3.3V  +5V --2k2--LED-- PG
+ALM  pin 27 --opto C, 10k to 3.3V  +5V --2k2--LED-- ALM
+     (the E of both optos to Teensy GND)
+BK   not connected
+```
+
+Use a `PC817C` or another optocoupler with a current transfer ratio of at least 200%. Fit `10 kΩ` from pins `20`, `21` and `22` to Teensy ground, so that each stays low while the Teensy boots, resets or is unplugged. Solder the `2.2 kΩ` resistor across the driver's own `SV` and `GND` terminals, so that a broken `SV` wire reads as zero speed.
 
 ## 3. Sabertooth 2x32 EEPROM and DIP checklist (Electrical + Firmware)
 
@@ -51,11 +72,11 @@ Configure all three Sabertooth 2x32 boards in Dimension Engineering **DEScribe**
 9. Set ramping to custom `0 s` and deadband to custom `0`, and turn the exponential map off. The Teensy does the only ramp.
 10. Remove USB and battery power until the LED goes off. Reconnect, download the settings, and compare them with this list.
 
-Electrical and Software must also reconcile Electrical's `100 A` main-fuse load-sequencing rule against slow `/excavate` forward creep (`0.02` to `0.05 m/s` while the `BLD-510S` excavation chain draws `8.3 A` continuous / up to `13 A` peak at `24 V`) and lock the final teleop linear speed cap (`0.25 m/s` vs `0.4 m/s`, plus `kPrototypeLimitMrad` from the block test) [TBC]. Until then the joystick is limited to `0.25 m/s`.
+The rover digs standing still, with the ladder lowering in place. Electrical and Software must also confirm Electrical's `100 A` main-fuse load-sequencing rule with the belt driver limited to `6 A`, and lock the final teleop linear speed cap (`0.25 m/s` vs `0.4 m/s`, plus `kPrototypeLimitMrad` from the block test) [TBC]. Until then the joystick is limited to `0.25 m/s`.
 
 ## 4. Jetson to Teensy serial frames (`DR` v2 / `ST` v2, 50 Hz USB)
 
-The bridge and the firmware exchange `DR` v2 and `ST` v2 frames. The firmware drives only the wheels and reads their encoders: the mechanism drivers and limit-switch telemetry are **planned**, and their status fields read as not known. Both directions use fixed little-endian frames with `CRC-16/CCITT-FALSE` (polynomial `0x1021`, init `0xFFFF`). Full byte tables live in [Software interfaces](interfaces.md#teensy-serial-protocol-v2-50-hz-bidirectional).
+The bridge and the firmware exchange `DR` v2 and `ST` v2 frames. The firmware drives the wheels, the digging belt and the ladder lift. The gate, vibration and limit-switch hardware is **planned**, and its status fields read as not known. Both directions use fixed little-endian frames with `CRC-16/CCITT-FALSE` (polynomial `0x1021`, init `0xFFFF`). Full byte tables live in [Software interfaces](interfaces.md#teensy-serial-protocol-v2-50-hz-bidirectional).
 
 | Direction | Frame | Bytes | Payload summary | Safety rule |
 | --- | --- | --- | --- | --- |

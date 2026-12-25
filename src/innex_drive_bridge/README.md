@@ -24,7 +24,7 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
    ```
 3. Set `dry_run: false` and `serial_port` in `config/drive_bridge.yaml` (or pass `config:=/path/to/bridge.yaml` to `ros2 launch`).
 
-Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels. It needs motor power on its sense pin for one second, a press of Start and a zero command before it moves.
+Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels, the digging belt and the ladder lift. It needs motor power on its sense pin for one second, a press of Start and a zero command before it moves.
 
 ## Parameters
 
@@ -48,7 +48,7 @@ The wheel speed cap (`LIMIT_MRAD_S = 1650`, or `1.65` rad/s, which is `0.25` m/s
 | `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Body velocity command in `base_link`, subscribed with best-effort QoS and depth 1 |
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | Ladder, belt, gate, vibration and re-arm, subscribed with best-effort QoS and depth 1 |
 | `/mechanism_state` | `innex_interfaces/msg/MechanismState` | At 10 Hz, what the Teensy reports. Every field is false or zero after 250 ms without a status frame |
-| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, and when the state changes, one sentence that says why the rover can or cannot move, or names a side with an [encoder fault](../../firmware/teensy_drive/README.md#wheel-speed) |
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | At 5 Hz, and when the state changes, one sentence that says why the rover can or cannot move, or reports a stalled belt, a belt driver alarm or a side with an [encoder fault](../../firmware/teensy_drive/README.md#wheel-speed) |
 
 Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi-Fi stalls, so the bridge acts only on the most recent command.
 

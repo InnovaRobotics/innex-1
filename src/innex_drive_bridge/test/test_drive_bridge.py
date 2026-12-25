@@ -602,6 +602,15 @@ def test_reports_what_the_teensy_says_and_nothing_old():
         assert run(status_frame(live), ladder_chain=1.0)[1] == (
             ok, 'Belt limit: slow and straight until you centre the sticks')
 
+        # A stalled belt comes first, because letting go also clears the driver's alarm.
+        stalled = (warn, 'Belt stalled: let go of the trigger, then try again')
+        alarm = (warn, 'Belt driver alarm: let go of the trigger. If it stays, check the belt')
+        for flags, expected in ((CHAIN_STALLED, stalled), (CHAIN_STALLED | CHAIN_ALARM, stalled),
+                                (CHAIN_ALARM, alarm)):
+            assert run(status_frame(live | flags), ladder_chain=1.0)[1] == expected
+        assert run(status_frame(MOTOR_POWER_OK | ESTOP_LATCHED | CHAIN_STALLED))[1] == (
+            warn, 'Press Start with LB up and everything let go')
+
         # The link drops with the sticks centred and the belt trigger held.
         spin_until(node, lambda: node.mechanisms.needs_zero)
         assert run(status_frame(live), ladder_chain=1.0)[1] == (

@@ -4,7 +4,7 @@ Every command that turns a wheel, lowers the bucket ladder or tips the dump bed 
 
 [`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop and says on `/teleop/status` whether it is sending movement, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
 
-**Status:** `innex_teleop`, `innex_drive_bridge`, and `teensy_drive` are built in `src/` and `firmware/`, and the firmware drives only the wheels; `command_mux`, `mechanism_actions`, and the mechanism outputs are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
+**Status:** `innex_teleop`, `innex_drive_bridge`, and `teensy_drive` are built in `src/` and `firmware/`, and the firmware drives the wheels, the digging belt and the ladder lift; `command_mux`, `mechanism_actions`, and the gate and vibration outputs are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
 
 ## Command path
 
@@ -69,7 +69,13 @@ The counts also hold the wheel speed. A fixed motor power slows as the load rise
 
 ## Excavation and dump actuators
 
-The bucket ladder lowers into the sand, runs its 24 V BLDC chain drive to collect regolith, and raises clear of the surface. Dumping at the berm follows five steps:
+The bucket ladder lowers into the sand, runs its 24 V BLDC belt drive to collect regolith, and raises clear of the surface.
+
+You dig with the rover standing still. How far a short push of the stick moves it depends on the load, and a few centimetres with the ladder down offers the buckets more sand than they can carry. So you start the belt and then lower the ladder in place, in short taps, because dry sand slides into the hole the buckets leave. While the belt is commanded, the bridge holds the rover straight and at most 0.05 m/s, which limits the harm from a bumped stick.
+
+The Teensy runs the belt at one speed, or at half that speed in reverse to clear a jam, and watches the driver's speed pulses. A jammed belt stops and stays stopped until you let go of the trigger, so nothing drives the gearbox into the jam again on its own. The [firmware README](../../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift) gives the limits, and the [teleop README](../../src/innex_teleop/README.md#digging) the order of work.
+
+Dumping at the berm follows five steps:
 
 1. Open the dump door.
 2. Raise the dump bed.
@@ -77,7 +83,7 @@ The bucket ladder lowers into the sand, runs its 24 V BLDC chain drive to collec
 4. Lower the dump bed.
 5. Close the dump door.
 
-All watchdog timeouts and single-source rules apply equally to the bucket ladder and dump actuators: if commands stop arriving, every actuator halts immediately. The Teensy enforces hardware limit switches and actuator travel bounds while the mission node on the Jetson coordinates the five-step sequence.
+All watchdog timeouts and single-source rules apply equally to the bucket ladder and dump actuators: if commands stop arriving, every actuator halts immediately. The lift actuators stop at their own end switches. For the dump, the Teensy enforces hardware limit switches and travel bounds while the mission node on the Jetson coordinates the five-step sequence.
 
 ## Hardware E-stop
 
