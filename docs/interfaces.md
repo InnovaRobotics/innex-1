@@ -324,6 +324,7 @@ The covariance of `/odometry/global` holds the spread of the last 30 sightings p
 
 - Whitelist `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
+- The operator imports the layout [`config/foxglove_operator.json`](../config/foxglove_operator.json). A test fails if it names a topic that `foxglove_bridge` does not send.
 
 ### Required sim and driver updates
 
@@ -480,7 +481,7 @@ Each pod package launches independently behind a plain boolean argument in `inne
 | Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels and latches `timed_out` until an explicit zero `/cmd_vel` re-arms motion; the mechanisms stop the same way on their own 500 ms timer; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
 | Teensy USB unplugged or missing at start | USB serial `DR` frames | Teensy disarms. `innex_drive_bridge` stays running, tries the port every `0.5 s`, and needs a zero `/cmd_vel` and a neutral `/mechanism_cmd` after it reconnects. A Teensy powered by USB restarts and also needs Start |
 | Wi-Fi drops during hands-free autonomy | Laptop Foxglove and launcher | Autonomy continues onboard the Jetson because Foxglove is read-only and no laptop heartbeat is required during hands-free execution |
-| Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout |
+| Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout. If the bridge exits, the launch stops and the [`innex-rover` service](jetson.md#start-the-rover-at-boot) starts every program again. The rover then needs a zero command before it moves |
 | Teensy firmware stops responding | Teensy `loop()` | WDOG3 resets the Teensy after 250 ms. It starts latched, so nothing moves until Start |
 | Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until motor power has been steady for 1 s and a fresh press of Start arrives with every target zero |
 | Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | `/perception/clearing` raytraces temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |

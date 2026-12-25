@@ -95,7 +95,15 @@ Wire the boards and enter their settings from [sections 2 and 3 of the interface
 
 One person stays at the E-stop, the wheels are off the ground, and each run lasts 5 seconds. Stop at the first step that fails.
 
-Start the [drive bridge](../../src/innex_drive_bridge/README.md) with `dry_run: false`. The Teensy needs Start after it powers up and after each E-stop. Run [`innex_teleop`](../../src/innex_teleop/README.md), press Start with LB up and everything else let go, and then close it. `scripts/bench_drive.py` sends one second of zeros, five seconds of motion, then zeros again. Ctrl+C stops it early.
+Start the [drive bridge](../../src/innex_drive_bridge/README.md) with `dry_run: false`. On the Jetson, [stop the rover service](../../docs/jetson.md#start-the-rover-at-boot) first. Then, from `~/innex-1`, run:
+
+```bash
+source scripts/env.sh jetson
+ros2 run innex_drive_bridge drive_bridge --ros-args \
+  --params-file "$(ros2 pkg prefix --share innex_drive_bridge)/config/drive_bridge.yaml" -p dry_run:=false
+```
+
+The Teensy needs Start after it powers up and after each E-stop. Run [`innex_teleop`](../../src/innex_teleop/README.md), press Start with LB up and everything else let go, and then close it. `scripts/bench_drive.py` sends one second of zeros, five seconds of motion, then zeros again. Ctrl+C stops it early.
 
 ```bash
 python3 scripts/bench_drive.py 0.153 0.0
@@ -121,12 +129,12 @@ The two numbers are the forward speed in m/s and the turn to the left in rad/s:
 
 The same rules apply: a person stays at the E-stop, the wheels are off the ground, and each run lasts 5 seconds (step 5 is the exception). Unplug and plug encoders with motor power off. Restart the Teensy (unplug its USB) to clear a fault.
 
-No ROS topic carries the encoder totals. To read them, stop the drive bridge, source the workspace and run this with the path of your Teensy:
+No ROS topic carries the encoder totals. To read them, stop the drive bridge (on the Jetson, the rover service too), source the workspace and run this:
 
 ```bash
 python3 -c 'import serial
 from innex_drive_bridge.protocol import take_state
-s = take_state(bytearray(serial.Serial("/dev/serial/by-id/YOUR_TEENSY", timeout=1).read(320)))
+s = take_state(bytearray(serial.Serial("/dev/innex_teensy", timeout=1).read(320)))
 print("left", s.left_ticks, "right", s.right_ticks, "fault", s.fault_code)'
 ```
 

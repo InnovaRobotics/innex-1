@@ -4,6 +4,8 @@ Bridges `/cmd_vel` and `/mechanism_cmd` on the Jetson to the Teensy 4.1 over USB
 
 ## Launch
 
+On the Jetson, [stop the rover service](../../docs/jetson.md#start-the-rover-at-boot) first, because it already runs the bridge.
+
 Build and source the workspace, then start the bridge:
 
 ```bash

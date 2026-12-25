@@ -18,6 +18,8 @@ See the [Luxonis USB deployment guide](https://docs.luxonis.com/hardware/platfor
 
 ## Launch
 
+On the Jetson, [stop the rover service](../../docs/jetson.md#start-the-rover-at-boot) first, because it already holds the cameras.
+
 ```bash
 ros2 launch innex_video video.launch.xml
 ```
