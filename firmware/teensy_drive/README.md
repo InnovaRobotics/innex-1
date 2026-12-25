@@ -77,4 +77,4 @@ The two numbers are the forward speed in m/s and the turn to the left in rad/s:
 3. Fit all the fuses and send 1000 mrad/s to both sides. Measure the wheel speed. The target is 9.5 rpm. `kPowerPerMrad` in `DriveOutput.h` is an estimate, so correct it from this measurement.
 4. While the wheels turn, pull S1 from one board. Its wheels stop within 0.3 s and the others keep turning. Repeat for each board. A board that keeps turning has no stored timeout.
 5. While the wheels turn, unplug the Teensy's USB. All the wheels stop at once.
-6. Remove the pin 9 link and connect the real sense wire. Press the E-stop while the wheels turn, then release it with the stick held. Nothing moves until the stick returns to the centre.
+6. Remove the pin 9 link and connect the real sense wire. Start the joystick node and turn the wheels. Press the E-stop, then release it with the stick held. Nothing moves until the stick returns to the centre.

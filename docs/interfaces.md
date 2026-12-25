@@ -112,7 +112,7 @@ flowchart LR
 | `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `RELIABLE`, depth 10; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; silent when LB is released |
 | `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
 | `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; low-speed forward dig creep only, keeping Chunk 1 testable without Nav2 |
-| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores commands that arrive over 250 ms later than the quickest one |
+| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero |
 | `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | Manual mechanism teleop | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while enable button is held |
 | `/mechanism_cmd/auto` | `innex_interfaces/msg/MechanismCommand` | `mechanism_actions` | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while an Action runs |
 | `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits |
@@ -237,7 +237,7 @@ Teensy to Jetson (`ST` v2, 26 bytes):
 
 Firmware hardware rules:
 
-- Drive all three Sabertooth 2x32 boards from Teensy pin 1 in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). The v1 firmware on `main` already does this:
+- Drive all three Sabertooth 2x32 boards from Teensy pin 1 in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). The v1 firmware does this:
   - Every 20 ms it sends six 10-byte packets, one per motor, at 115200 baud. Motor 1 is the left wheel and motor 2 the right wheel on every board. The packets use the CRC form of the [USB Sabertooth Packet Serial protocol](https://www.dimensionengineering.com/datasheets/USBSabertoothPacketSerialReference.pdf), command `40`, with power from `-2047` to `2047`.
   - It sends zeros while stopped. A Sabertooth that hears nothing for `200 ms` stops its own motors.
   - Store that `200 ms` serial timeout on every board with DEScribe. A new board has no timeout, and the firmware does not set one. The stored value survives a power cut.

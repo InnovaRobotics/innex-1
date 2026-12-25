@@ -14,15 +14,11 @@ def wheel_targets(
     angular_z: float,
     radius: float = 0.153,
     track: float = 0.675,
-    max_wheel_rad_s: float = MAX_WHEEL_RAD_S,
 ) -> tuple[int, int]:
     """Return integer (left, right) mrad/s, scaling both wheels together at the cap."""
-    for value in (radius, track, max_wheel_rad_s):
+    for value in (radius, track):
         if not math.isfinite(value) or value <= 0:
-            raise ValueError('Geometry and wheel limit must be finite and positive')
-
-    if max_wheel_rad_s > MAX_WHEEL_RAD_S:
-        raise ValueError(f'Wheel limit exceeds firmware cap ({MAX_WHEEL_RAD_S} rad/s)')
+            raise ValueError('Geometry must be finite and positive')
 
     if not math.isfinite(linear_x) or not math.isfinite(angular_z):
         raise ValueError('Body velocities must be finite')
@@ -33,7 +29,7 @@ def wheel_targets(
     if not math.isfinite(left) or not math.isfinite(right):
         raise ValueError('Wheel conversion overflowed')
 
-    scale = max(1.0, abs(left) / max_wheel_rad_s, abs(right) / max_wheel_rad_s)
+    scale = max(1.0, abs(left) / MAX_WHEEL_RAD_S, abs(right) / MAX_WHEEL_RAD_S)
     return round(left / scale * 1000), round(right / scale * 1000)
 
 

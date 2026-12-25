@@ -11,8 +11,8 @@ class CommandWatchdog:
     """
     Hold the newest command, and stop when commands go quiet or arrive late.
 
-    After any stop, and at the start, motion needs a zero command first. A stick that is
-    still held therefore cannot move the rover when the link comes back.
+    At the start, and after a timeout or a backwards timestamp, motion needs a zero command
+    first. A stick that is still held therefore cannot move the rover when the link comes back.
     """
 
     def __init__(self):

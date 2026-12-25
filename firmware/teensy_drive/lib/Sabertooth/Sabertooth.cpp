@@ -18,13 +18,13 @@ uint16_t crc(const uint8_t* data, size_t size, uint16_t all_ones, uint16_t polyn
 
 void encodeMotor(uint8_t address, uint8_t motor, int power, uint8_t* packet) {
     power = std::clamp(power, -kFullPower, kFullPower);
-    const unsigned size = unsigned(std::abs(power));
+    const unsigned magnitude = unsigned(std::abs(power));
     packet[0] = uint8_t(address + 112);      // adding 112 marks a CRC packet
     packet[1] = 40;                          // command 40: set a value
     packet[2] = power < 0 ? 1 : 0;           // the sign travels here
     packet[3] = uint8_t(crc(packet, 3, 0x7F, 0x76));
-    packet[4] = uint8_t(size & 0x7F);        // only the address may use a byte's top bit,
-    packet[5] = uint8_t(size >> 7);          // so the size is sent 7 bits at a time
+    packet[4] = uint8_t(magnitude & 0x7F);   // only the address may use a byte's top bit,
+    packet[5] = uint8_t(magnitude >> 7);     // so the magnitude is sent 7 bits at a time
     packet[6] = 'M';
     packet[7] = motor;                       // the number 1 or 2, not the character
     const uint16_t tail = crc(packet + 4, 4, 0x3FFF, 0x22F0);

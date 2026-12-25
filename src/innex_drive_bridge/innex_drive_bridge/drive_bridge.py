@@ -8,7 +8,7 @@ import time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
-from innex_drive_bridge.protocol import encode, MAX_WHEEL_RAD_S, wheel_targets
+from innex_drive_bridge.protocol import encode, wheel_targets
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
 from rclpy.clock import Clock, ClockType
@@ -37,8 +37,6 @@ class DriveBridge(Node):
         rate = self.declare_parameter('send_rate_hz', 50.0, read_only).value
         self.radius = self.declare_parameter('wheel_radius_m', 0.153, read_only).value
         self.track = self.declare_parameter('track_width_m', 0.675, read_only).value
-        self.max_wheel_rad_s = self.declare_parameter(
-            'max_wheel_rad_s', MAX_WHEEL_RAD_S, read_only).value
         self.command_frame = self.declare_parameter(
             'command_frame', 'base_link', read_only).value
 
@@ -48,7 +46,7 @@ class DriveBridge(Node):
         if not self.command_frame:
             raise ValueError('command_frame must not be empty')
 
-        wheel_targets(0.0, 0.0, self.radius, self.track, self.max_wheel_rad_s)
+        wheel_targets(0.0, 0.0, self.radius, self.track)
 
         if not self.dry_run:
             if self.get_parameter('use_sim_time').value:
@@ -88,28 +86,13 @@ class DriveBridge(Node):
         self.publish_status()
         self.get_logger().info(f'Drive bridge started; dry_run={self.dry_run}; watchdog=500 ms')
 
-    @property
-    def target(self):
-        """Return the (left, right) wheel target in mrad/s."""
-        return self.watchdog.command
-
-    @property
-    def timed_out(self):
-        """Return whether motion is off until a zero command arrives."""
-        return self.watchdog.needs_zero
-
-    @property
-    def last_command_ns(self):
-        """Return when the newest command arrived, or None."""
-        return self.watchdog.received_ns
-
     def watchdog_state(self):
         """Return the compact watchdog health state for /drive/status."""
         if self.fault is not None:
             return 'serial_fault'
         if not self.armed:
             return 'startup_zero'
-        if self.timed_out:
+        if self.watchdog.needs_zero:
             return 'timed_out'
         return 'armed'
 
@@ -121,11 +104,11 @@ class DriveBridge(Node):
             return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
         if self.state == 'invalid_velocity':
             return DiagnosticStatus.WARN, 'Commands contain an invalid speed'
-        if not self.timed_out:
-            moving = self.target != STOP
+        if not self.watchdog.needs_zero:
+            moving = self.watchdog.command != STOP
             return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 
-        received_ns = self.last_command_ns
+        received_ns = self.watchdog.received_ns
         if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
             return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
         if self.watchdog.late_ns > LATE_NS:
@@ -145,10 +128,10 @@ class DriveBridge(Node):
         if self.dry_run:
             status.message = f'Dry run, no Teensy: {status.message}'
 
-        if self.last_command_ns is None:
+        if self.watchdog.received_ns is None:
             command_age_s = 'none'
         else:
-            age_s = max(0.0, (time.monotonic_ns() - self.last_command_ns) / 1_000_000_000)
+            age_s = max(0.0, (time.monotonic_ns() - self.watchdog.received_ns) / 1_000_000_000)
             command_age_s = f'{age_s:.3f}'
 
         last_seq = 'none' if self.last_seq is None else str(self.last_seq)
@@ -180,10 +163,7 @@ class DriveBridge(Node):
 
         twist = message.twist
         try:
-            target = wheel_targets(
-                twist.linear.x, twist.angular.z,
-                self.radius, self.track, self.max_wheel_rad_s,
-            )
+            target = wheel_targets(twist.linear.x, twist.angular.z, self.radius, self.track)
         except ValueError:
             self._stop('invalid_velocity')
             return
@@ -191,7 +171,7 @@ class DriveBridge(Node):
         stamp = message.header.stamp
         self.watchdog.receive(
             target, stamp.sec * 1_000_000_000 + stamp.nanosec, time.monotonic_ns())
-        if not self.timed_out:
+        if not self.watchdog.needs_zero:
             self.state = 'active'
         self._publish_status_if_changed()
 
@@ -202,15 +182,15 @@ class DriveBridge(Node):
             if now_ns < self.next_open_ns or not self._open_port():
                 return
 
-        moving = self.target != STOP
+        moving = self.watchdog.command != STOP
         self.watchdog.expire(now_ns)
-        if moving and self.target == STOP:
+        if moving and self.watchdog.command == STOP:
             self.state = 'command_timeout'
             self.get_logger().warning(
                 'No /cmd_vel on time for 0.5 s. Stopped until a zero command arrives.')
 
         try:
-            self._write_frame(*self.target)
+            self._write_frame(*self.watchdog.command)
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
             self._serial_fault(str(exc))
             return
@@ -221,9 +201,9 @@ class DriveBridge(Node):
 
         self._publish_status_if_changed()
 
-        report = (self.target, self.state)
+        report = (self.watchdog.command, self.state)
         if report != self.last_report:
-            self.get_logger().info(f'Targets mrad/s={self.target}; state={self.state}')
+            self.get_logger().info(f'Targets mrad/s={self.watchdog.command}; state={self.state}')
             self.last_report = report
 
     def close(self):
@@ -253,7 +233,6 @@ class DriveBridge(Node):
         self.state = reason
 
     def _open_port(self):
-        """Try to open the port. Return whether it is open."""
         try:
             self.port = serial.Serial(
                 port=self.serial_port,
@@ -272,7 +251,6 @@ class DriveBridge(Node):
         return True
 
     def _serial_fault(self, reason):
-        """Stop, close the port and try again in 0.5 s. Motion then needs a zero command."""
         if reason != self.fault:
             self.get_logger().error(f'Cannot reach the Teensy, trying every 0.5 s: {reason}')
         self.fault = reason
