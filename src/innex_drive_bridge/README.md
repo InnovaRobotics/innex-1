@@ -67,7 +67,7 @@ A mechanism command outside -1 to 1 is clamped. One that is not a number stops e
 
 The laptop and Jetson clocks do not have to agree, because the bridge only compares each delay with the best one. Every command needs the current time in `header.stamp`. If the link is already slow when the first command arrives, the bridge takes that delay as normal, so check the link before a run.
 
-On startup, the bridge sends a zero frame before accepting motion so `DriveCore` on the Teensy arms cleanly. While the rover is stopped, it sends zero frames at 50 Hz. On `SIGINT` or `SIGTERM`, it finishes the active callback, writes one final zero frame, and waits up to 50 ms for the output buffer to drain before closing the port.
+On startup, the bridge sends a zero frame before accepting motion so `DriveCore` on the Teensy arms cleanly. While the rover is stopped, it sends zero frames at 50 Hz. On `SIGINT` or `SIGTERM`, it finishes the active callback, writes one final zero frame, and closes the port once the frame has gone. It waits at most 50 ms for the frame before it, and 50 ms for the zero frame.
 
 If the Teensy stops taking data or the USB cable disconnects, the bridge stops, closes the port, and tries to open it again every 0.5 s. It does the same if the Teensy is missing when it starts. The Teensy stops on its own side. Sequence numbers start from Jetson monotonic uptime in milliseconds, so restarting `drive_bridge` on a running Jetson stays ahead of a USB-powered Teensy's counter. If the Jetson reboots while the Teensy stays powered, the Teensy accepts the new numbers after one second of silence (see [PROTOCOL.md](../../firmware/teensy_drive/PROTOCOL.md)).
 

@@ -18,6 +18,7 @@ from innex_drive_bridge.protocol import (
 from innex_interfaces.msg import MechanismCommand, MechanismState
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+import serial
 
 
 def spin_until(node, predicate, timeout_s=3.0):
@@ -149,7 +150,7 @@ def test_paused_sim_clock_still_sends_zeros():
         rclpy.shutdown()
 
 
-def test_virtual_serial_shutdown_zero_and_unplug():
+def test_virtual_serial_shutdown_zero_and_unplug(monkeypatch):
     """Deliver startup zero, motion, and shutdown zero over /dev/pts, and latch unplug."""
     master, slave = pty.openpty()
     port = os.ttyname(slave)
@@ -185,7 +186,10 @@ def test_virtual_serial_shutdown_zero_and_unplug():
         publisher.publish(make_cmd(linear_x=0.0765))
         spin_until(node, lambda: read_frames()[-1][1:] == (500, 500))
 
-        # Shut down while moving and verify the final (0, 0) frame reaches /dev/pts.
+        # Shut down while moving and verify the final (0, 0) frame reaches /dev/pts. The frame
+        # before it is still leaving the port, as it can be over USB.
+        queued = iter([COMMAND_SIZE])
+        monkeypatch.setattr(serial.Serial, 'out_waiting', property(lambda _: next(queued, 0)))
         node.close()
         read_frames()
         assert frames[-1][1:] == (0, 0)

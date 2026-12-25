@@ -316,7 +316,7 @@ class DriveBridge(Node):
             self.last_report = report
 
     def close(self):
-        """Send one final zero frame and let it drain for up to 50 ms before closing."""
+        """Send one final zero frame, and close the port once it has gone."""
         self.timer.cancel()
         self.status_timer.cancel()
         self.mechanism_state_timer.cancel()
@@ -324,11 +324,9 @@ class DriveBridge(Node):
 
         try:
             if self.fault is None:
+                self._drain()  # the last frame can still be on its way out
                 self._write_frame(0, 0)
-                if self.port is not None and self.port.is_open:
-                    deadline = time.monotonic() + SHUTDOWN_DRAIN_S
-                    while time.monotonic() < deadline and self.port.out_waiting:
-                        time.sleep(0.002)
+                self._drain()
         except (OSError, termios.error, serial.SerialException, ValueError):
             pass
         finally:
@@ -337,6 +335,12 @@ class DriveBridge(Node):
                     self.port.close()
                 except OSError:
                     pass
+
+    def _drain(self):
+        """Wait up to 50 ms for the port to send what it holds."""
+        deadline = time.monotonic() + SHUTDOWN_DRAIN_S
+        while self.port is not None and self.port.out_waiting and time.monotonic() < deadline:
+            time.sleep(0.002)
 
     def _stop(self, reason):
         self.watchdog.command = STOP
