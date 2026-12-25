@@ -119,7 +119,7 @@ flowchart LR
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
 | `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Limit switches, `teensy_armed`, `estop_latched`, optional ladder position and chain stall flag |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
 
@@ -131,26 +131,31 @@ Keep `innex_interfaces` to four small files for Chunk 1:
 # MechanismCommand.msg
 # Signed normalised commands in [-1.0, 1.0]; 0.0 stops the actuator.
 std_msgs/Header header
-float32 ladder_lift     # negative lowers, positive raises
-float32 ladder_chain    # positive digs, 0.0 stops
-float32 dump_bed        # positive raises, negative lowers
-float32 dump_door       # positive opens, negative closes
+float32 ladder_lift     # positive raises, negative lowers
+float32 ladder_chain    # positive digs, negative clears a jam
+float32 gate            # positive opens, negative closes
+bool vibration
+bool rearm              # a fresh press of Start: clears the stop that follows an E-stop
 ```
 
 ```text
 # MechanismState.msg
+uint8 GATE_UNKNOWN=0
+uint8 GATE_CLOSED=1
+uint8 GATE_PART_OPEN=2
+uint8 GATE_OPEN=3
+
 std_msgs/Header header
-bool teensy_armed
+bool armed
 bool motor_power_ok
 bool estop_latched
-bool ladder_at_up
-bool ladder_at_down
 bool chain_stalled
-bool bed_at_down
-bool bed_at_up
-bool door_at_closed
-bool door_at_open
-float32 ladder_position   # 0.0 stowed to 1.0 lowered; NaN if limit switches only
+bool chain_alarm
+bool vibration_on
+bool ladder_at_up
+uint8 gate_state        # one of the GATE_ values
+uint32 belt_pulses      # forward only; returns to 0 when the Teensy restarts
+uint16 battery_mv       # 0 if not measured
 ```
 
 ```text
@@ -194,7 +199,7 @@ float32 elapsed_s
 Action invariants:
 
 - One node (`mechanism_actions`) serves both `/excavate` and `/dump`, watches `/autonomy_mode`, and aborts cleanly if `autonomy_mode` flips to `false` or `estop_latched` becomes `true`.
-- `/excavate` runs the chain only when `ladder_at_down` is true and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
+- `/excavate` starts the chain before it lowers the ladder, and returns `success = true` only after `ladder_at_up` is true (required by UK Lunabotics hands-free excavation rules).
 - `/dump` follows the five-step sequence (open door, raise bed, hold, lower bed, close door) with per-stage timeouts.
 - Both Actions accept cancellation immediately (`CancelResponse.ACCEPT`) and zero all mechanism outputs within one 20 Hz tick.
 
