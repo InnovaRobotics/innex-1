@@ -102,7 +102,7 @@ float32 elapsed_s
 
 Every layer zeros its outputs when commands stop. Never disable or lengthen a watchdog timeout (see [Rover safety](../safety.md#during-a-run)).
 
-| Parameter or limit | Value | Where it lives | Notes |
+| Parameter or limit | Value | Where it is set | Notes |
 | --- | --- | --- | --- |
 | Teleop max linear speed | `0.25 m/s` | `scripts/teleop.py` | Estimate until checked on blocks |
 | Teleop max turn rate | `0.70 rad/s` | `scripts/teleop.py` | Estimate until checked on blocks |

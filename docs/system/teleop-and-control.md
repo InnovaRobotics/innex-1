@@ -11,7 +11,7 @@ For exact topic names, message types, QoS settings and limits, see [Control inte
 Hold the LB button on the gamepad and push a stick. `innex_teleop` reads the stick position and sends two ROS messages over Wi-Fi: a drive command on `/cmd_vel` (forward speed in m/s and turn rate in rad/s) and a mechanism command on `/mechanism_cmd` (belt, lift, gate, vibration and Start). Only `innex_teleop` publishes these two topics.
 
 ![Five boxes in a row from left to right. The Gamepad connects by USB to innex_teleop on the Laptop, which sends commands over Wi-Fi to innex_drive_bridge on the Jetson. The Jetson connects by USB to teensy_drive on the Teensy, which sends serial commands to the Motor controllers for the six wheels.](../images/command-path.svg)
-*Each arrow shows one link in the forward path from the gamepad to the six wheels. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
+*Each arrow shows one link in the path from the gamepad to the six wheels. Belt, lift, gate and vibration commands take the same path as far as the Teensy. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
 
 On the Jetson, `innex_drive_bridge` turns the requested forward speed and turn rate into one target speed for the left wheels and one for the right wheels, in milliradians per second.
 
@@ -31,7 +31,7 @@ To prevent that, every command goes in a fixed 24-byte frame (`DR` version 2). H
 
 Two fields catch bad frames. The `seq` counter climbs by one on every frame, so the Teensy ignores duplicates and frames that arrive out of order. The final two bytes are a **CRC-16** checksum worked out from bytes 0 to 21. If noise flips a bit anywhere in the frame, the checksum won't match and the Teensy disarms at once.
 
-The Teensy replies at 50 Hz with a 32-byte status frame (`ST` version 2), which `innex_drive_bridge` publishes as `/mechanism_state`. [`PROTOCOL.md`](../../firmware/teensy_drive/PROTOCOL.md) holds the full byte tables and rules.
+The Teensy replies at 50 Hz with a 32-byte status frame (`ST` version 2). `innex_drive_bridge` publishes the newest values on `/mechanism_state` at 10 Hz. [`PROTOCOL.md`](../../firmware/teensy_drive/PROTOCOL.md) holds the full byte tables and rules.
 
 ## Stop at three layers
 
@@ -42,9 +42,9 @@ Three parts check for silence on their own clocks. First, the operator holds LB/
 ![Three rows on one time axis starting at a dashed vertical line labelled Last message. Row 1: Wi-Fi drops, no commands arrive, the drive bridge stops the rover at 500 ms. Row 2: Jetson stops, no serial frames arrive, the Teensy stops the rover at 250 ms. Row 3: Teensy stops, no motor commands arrive, the motor controllers stop the wheels at 200 ms.](../images/lost-connection.svg)
 *Each row is a separate failure, measured from the last message that part received. The lower bars are shorter because those links run faster.*
 
-Say Wi-Fi drops while you're driving forward. No `/cmd_vel` or `/mechanism_cmd` messages reach the Jetson. `innex_drive_bridge` notices the silence on its own clock (one that only counts forward and never jumps when the system time changes). After 500 ms, it stops the rover by sending zero wheel speeds and zero mechanism commands to the Teensy at 50 Hz.
+Say Wi-Fi drops while you're driving forward. No `/cmd_vel` or `/mechanism_cmd` messages reach the Jetson. `innex_drive_bridge` times the silence on its own clock (one that only counts forward and never jumps when the system time changes). After 500 ms, it stops the rover by sending zero wheel speeds and zero mechanism commands to the Teensy at 50 Hz.
 
-Now say the Jetson itself freezes or `innex_drive_bridge` crashes. No serial frames travel down the USB cable. The Teensy notices that 250 ms have passed without a valid, advancing frame, sets every target to zero and disarms. A separate hardware timer on the Teensy also resets the chip if its own loop stops for 250 ms.
+Now say the Jetson itself freezes or `innex_drive_bridge` crashes. No serial frames travel down the USB cable. After 250 ms without a valid, advancing frame, the Teensy sets every target to zero and disarms. A separate hardware timer on the Teensy also resets the chip if its own loop stops for 250 ms.
 
 Last, say the Teensy stops sending motor commands over the wire to the three Sabertooth motor controllers. Those controllers expect a packet every 20 ms, even when the rover is stopped. Each controller has its own 200 ms timeout saved in its memory, so silence on the wire stops the wheels anyway.
 
@@ -52,13 +52,13 @@ A timer that expects regular input and turns outputs off when input stops is cal
 
 After any timeout, fault or restart, the rover doesn't start moving again just because messages return. The drive bridge waits until you let go of the sticks and buttons and send an all-zero command. After power-up or an E-stop, the Teensy also waits for motor power to stay steady for 1 s and for a fresh press of Start with everything released.
 
-In simulation, `cmd_vel_watchdog` models the 500 ms silence timer ahead of Gazebo's `DiffDrive` plugin. Exact timers and exceptions live in [Control interfaces](../interfaces/control.md#timeouts-and-limits).
+In simulation, `cmd_vel_watchdog` models the 500 ms silence timer ahead of Gazebo's `DiffDrive` plugin. Exact timers and exceptions are in [Control interfaces](../interfaces/control.md#timeouts-and-limits).
 
 ## Command freshness
 
 Say Wi-Fi stalls for two seconds while you steer past a boulder. If twenty old drive commands queued up and then arrived all at once, the rover would replay two-second-old turns straight into the rock.
 
-First, `/cmd_vel` and `/mechanism_cmd` tell ROS not to resend lost messages and to keep only the newest one waiting. That discards older queued commands before `innex_drive_bridge` sees them.
+First, ROS is set not to resend lost messages on `/cmd_vel` and `/mechanism_cmd`, and to keep only the newest one waiting. Older queued commands are thrown away before they reach `innex_drive_bridge`.
 
 Even if packets keep arriving, a slow link is still dangerous. The bridge checks how long each command took, without needing the laptop and Jetson clocks to match.
 
@@ -66,13 +66,13 @@ Suppose the laptop clock runs 3 seconds ahead of the Jetson clock. When the lapt
 
 Next, Wi-Fi stalls and a command stamped `10.050 s` takes `400 ms` to arrive, landing at `7.450 s`. Now the difference is `-2.600 s`. Compare that with the best offset: `-2.600 - (-2.995)` is `0.395 s`, or `395 ms` late. The 3-second clock gap cancels out completely.
 
-Any movement command more than `250 ms` late is ignored and doesn't reset the `500 ms` stop timer. A late stop command still counts, so the bridge obeys it right away.
+Any movement command more than `250 ms` late is ignored and doesn't reset the `500 ms` stop timer. A late stop command still counts, so the bridge applies it right away.
 
 ## Skid-steer kinematics
 
 INNEX-1 has six fixed paddle wheels and no steering joints. A **skid-steer** rover turns by driving its left three wheels and right three wheels at different speeds. Equal speeds go straight; equal and opposite speeds turn on the spot.
 
-For forward velocity `v`, yaw rate `omega` (positive turning left under REP 103) and track width `track` between the left and right wheel centres:
+For forward velocity `v`, yaw rate `omega` (positive when turning left, the ROS standard) and track width `track` between the left and right wheel centres:
 
 ```text
 left wheel speed  = v - (track / 2) * omega

@@ -6,7 +6,7 @@ This reference records the physical, electrical and serial interfaces between Me
 
 Competition inspection enforces a stowed envelope of `1.50 m x 0.75 m x 0.75 m` (`R1`), after which deployable parts can extend up to `2.50 m`.
 
-The Ouster OS1-128 mounts on a fixed front-left corner bracket. That mount places the `os_sensor` base at `(+0.600, +0.285, +0.660) m` in `base_link`, giving a `0.70 m` optical origin (`0.698 m` on OS1 Rev 7), a `0.718 m` bare top and a `0.734 m` top with the Rev 7 thermal cap (`<= 0.750 m` stowed limit), with an outer lateral edge of `+0.328 m` (`<= 0.375 m` half-width limit). It keeps no moving parts and no intrusion into the bed, opens an unobstructed `278 deg` horizontal field of view, and pulls the nearest level-ground LiDAR hit in to `1.80 m` (at `-21.2 deg` vertical FOV). `lidar_odometry_node` and `hazard_detector` strip rear-right chassis self-hits with a `base_link` body crop box.
+The Ouster OS1-128 mounts on a fixed front-left corner bracket. That mount places the `os_sensor` base at `(+0.600, +0.285, +0.660) m` in `base_link`, giving a `0.70 m` optical origin (`0.698 m` on OS1 Rev 7), a `0.718 m` bare top and a `0.734 m` top with the Rev 7 thermal cap (`<= 0.750 m` stowed limit), with an outer lateral edge of `+0.328 m` (`<= 0.375 m` half-width limit). It has no moving parts, stays out of the bed and gives an unobstructed `278 deg` horizontal field of view. The nearest level-ground LiDAR hit is at `1.80 m` (at `-21.2 deg` vertical FOV). `lidar_odometry_node` and `hazard_detector` strip rear-right chassis self-hits with a `base_link` body crop box.
 
 | Item | Value in URDF / docs | Engineering constraint | Status |
 | --- | --- | --- | --- |

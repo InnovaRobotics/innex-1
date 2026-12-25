@@ -20,7 +20,7 @@ The bytes that cross the USB cable to the Teensy are in [`PROTOCOL.md`](../firmw
 
 ## What happens when a part fails
 
-Each subsystem launches behind a boolean argument in `innex_bringup`. Only the drive stop nodes (`cmd_vel_watchdog` and `innex_drive_bridge`) carry `on_exit="shutdown"`, so a fault in a camera, video relay, teleop node or autonomy node never stops the drive stack.
+Each subsystem launches behind a boolean argument in `innex_bringup`. A launch file can mark a node with `on_exit="shutdown"`, which stops everything else in the launch when that node exits. On the rover, only `innex_drive_bridge` has that mark. In simulation, `cmd_vel_watchdog`, Gazebo and its main bridge have it. A fault in a camera, video relay, teleop node or autonomy node never stops the drive nodes.
 
 | Fault | Affected path | Behaviour |
 | --- | --- | --- |

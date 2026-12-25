@@ -23,7 +23,7 @@ Measure average throughput across a full 20-minute rehearsal instead of scaling 
 
 When the Wi-Fi drops below the video rate, unsent pictures pile up on the Jetson and you end up steering from an old view. Two queues hold those unsent pictures: one in `foxglove_bridge` and one in Linux.
 
-We limit both queues. `foxglove_bridge` keeps at most 8 messages, and a [Jetson network setting](../jetson.md#keep-the-video-live) limits the Linux send queue to 64 KB. In a simulation with two cameras on a link cut to 1,000 kbps for 8 seconds, those limits cut the worst lag from between 5 and 7 seconds to between 1.3 and 2 seconds. In exchange, the picture breaks up until the next keyframe arrives, up to a second later.
+We limit both queues. `foxglove_bridge` keeps at most 8 messages waiting to be sent, and a [Jetson network setting](../jetson.md#keep-the-video-live) limits the Linux send queue to 64 KB. In a simulation with two cameras on a link cut to 1,000 kbps for 8 seconds, those limits cut the worst lag from between 5 and 7 seconds to between 1.3 and 2 seconds. In exchange, the picture breaks up until the next keyframe arrives, up to a second later.
 
 ## Which band we use
 
