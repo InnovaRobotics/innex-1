@@ -1,6 +1,6 @@
 # Set up a coding agent
 
-Complete [Onboarding](../../ONBOARDING.md) first so your Ubuntu 24.04 workspace builds and passes `colcon test`. Then pick one agent, connect it to Ubuntu, and run the four checks at the end of this page.
+[Set up the project](../../ONBOARDING.md) first so your Ubuntu 24.04 workspace builds and passes `colcon test`. Then pick one agent, connect it to Ubuntu, and run the four checks at the end of this page.
 
 ## Pick an agent
 

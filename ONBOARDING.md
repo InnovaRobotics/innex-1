@@ -1,37 +1,6 @@
-# Onboarding
+# Set up the project
 
-## Choose your path
-
-| Path | You work on | Sections to read |
-|---|---|---|
-| Software | ROS 2 code, teleop, simulation and perception | All sections |
-| Firmware | Teensy code for the motors and actuators | Get access, Learn the basics, [firmware/teensy_drive](firmware/teensy_drive/README.md), Read the safety rules, Pick a task, Open your first pull request, and Get help. To use the simulation, also read the setup sections. |
-| Rover access | Code that runs on the Jetson or the rover | All sections, then [Jetson](docs/jetson.md) |
-
-The software path needs no hardware.
-
-## Get access
-
-Ask a lead for each of these before you start.
-
-- Membership of the InnovaRobotics GitHub organisation. You need it to push a branch.
-- An invitation to the INNEX1 Rover team in Linear.
-- An invitation to the team Discord. This repo doesn't contain the invite link.
-- For rover access only: a Tailscale account, and a lead who shares the Jetson with you.
-
-## Learn the basics
-
-Learn what your first task needs. Leave the rest until later.
-
-| Skill | Start with |
-|---|---|
-| Git and GitHub | [GitHub's Git guide](https://docs.github.com/en/get-started/getting-started-with-git) |
-| The Linux command line | [Ubuntu's command line tutorial](https://ubuntu.com/tutorials/command-line-for-beginners) |
-| Python | [The Python tutorial](https://docs.python.org/3.12/tutorial/) |
-| ROS 2 | [ROS 2 Jazzy tutorials](https://docs.ros.org/en/jazzy/Tutorials.html). Start with the beginner command line tools. |
-| Gazebo | [Gazebo Harmonic tutorials](https://gazebosim.org/docs/harmonic/tutorials) |
-
-Use only ROS 2 Jazzy and Gazebo Harmonic material. Material for ROS 2 Humble or Gazebo Fortress often doesn't work with this project.
+This page sets up your computer, builds our code and starts the simulated rover. It's stage 2 of the [learning roadmap](docs/roadmap.md). You need [access to our GitHub organisation](docs/roadmap.md#1-get-access) first, and you don't need any hardware.
 
 ## Set up your computer
 
@@ -96,8 +65,9 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    ```
    Run `colcon build` from `~/innex_ws` each time you change code. Don't run it from inside `src`.
 
-6. Run the tests.
+6. Download the recorded sensor data that some tests use, then run the tests.
    ```bash
+   ./src/innex-1/scripts/fetch_fixtures.sh
    colcon test
    colcon test-result --verbose
    ```
@@ -111,37 +81,18 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
 
    From an SSH session, add `gui:=false`. An SSH session has no display. In a second terminal, run `ros2 topic list`. If the list shows only `/parameter_events` and `/rosout`, wait a few seconds and run the command again.
 
-8. Stream simulated camera video to Foxglove (optional). Stop the simulation with Ctrl+C, then relaunch with `video:=true` (add `lidar:=false` on a Mac VM without GPU raycasting to keep frame rates smooth):
+Your computer is ready. Next, write a script that [drives the simulated rover one metre](docs/drive-one-metre.md). If you plan to use a coding agent with this repository, read [AI coding agents](docs/ai/overview.md).
+
+## Stream the simulated cameras
+
+This step is optional. It shows the simulated camera video in Foxglove.
+
+1. Stop the simulation with Ctrl+C, then start it again with `video:=true`. On a Mac VM without GPU raycasting, `lidar:=false` keeps the frame rate smooth.
    ```bash
    ros2 launch innex_sim moon_yard.launch.xml video:=true lidar:=false
    ```
-   Connect Foxglove to `ws://localhost:8765` (or `ws://IP_ADDRESS:8765` from macOS) to view `/oak_front/video` and `/oak_rear/video`. With a wired game controller plugged in, run `ros2 launch innex_teleop joy.launch.xml` in a second terminal and hold LB/L1 to drive (see [`innex_teleop`](src/innex_teleop/README.md)).
-
-When the simulation runs, read [System design](docs/system-design.md) to see how the parts fit together. If you plan to use a coding agent with this repository, read [AI coding agents](docs/ai/overview.md).
-
-## Read the safety rules
-
-Read [Rover safety](docs/safety.md) before you work near the rover.
-
-## Pick a task
-
-Tasks are in Linear. [Start here](https://linear.app/kjdotio/document/start-here-workstreams-and-how-we-work-92932ab7323b) explains the workstreams, milestones and sprints. Ask a lead which workstream to join. Then ask its owner for a first issue.
-
-## Open your first pull request
-
-1. Change to the repo:
-   ```bash
-   cd ~/innex_ws/src/innex-1
-   ```
-2. Create a branch:
-   ```bash
-   git switch -c short-description
-   ```
-3. Make your change. Commit it.
-4. Push the branch.
-5. Open a pull request on GitHub. Fill in both headings of the template.
-
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how to write the description, how review works, and how to use AI tools.
+2. Connect Foxglove to `ws://localhost:8765` (or `ws://IP_ADDRESS:8765` from macOS) to view `/oak_front/video` and `/oak_rear/video`.
+3. To drive with a wired game controller, plug it in and run `ros2 launch innex_teleop joy.launch.xml` in a second terminal. Hold LB/L1 to drive (see [`innex_teleop`](src/innex_teleop/README.md)).
 
 ## Get help
 

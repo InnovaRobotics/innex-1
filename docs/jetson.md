@@ -13,7 +13,7 @@ The Jetson is the rover's computer. It's a Jetson Orin Nano Super Developer Kit 
 
 ## Get access
 
-You need an SSH key on GitHub (see [Onboarding](../ONBOARDING.md#build-the-workspace-and-run-the-simulation)) and a Tailscale account.
+You need an SSH key on GitHub (see [Set up the project](../ONBOARDING.md#build-the-workspace-and-run-the-simulation)) and a Tailscale account.
 
 1. Send your GitHub username and Tailscale email address to a lead so they can add your key and share the Jetson.
 2. Add all three routes to `~/.ssh/config`:
