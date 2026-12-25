@@ -372,7 +372,7 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 | `ssh innex-1-usb` times out while a UTM VM runs | UTM has taken the USB device. In the VM's USB menu, clear **Linux for Tegra**. Or run `utmctl usb disconnect 0955:7020`. |
 | `/link/kbps` shows nothing in Foxglove | Run `iw dev` on the Jetson. If the interface is not `wlP1p1s0`, change `DEFAULT_INTERFACE` in `src/innex_linkmeter/innex_linkmeter/meter.py` and deploy again. |
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
-| A camera picture is missing after the Jetson starts | Run `sudo systemctl restart innex-rover`. A camera program that cannot open its camera at start gives up, and the log says why. The rear camera also needs its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). |
+| A camera picture is missing | The camera's program tries again every 5 seconds, and the log says why it stopped. Check the camera's USB cable, and its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). The rear camera never starts without its ID. |
 | The log says `Waiting for address` | The Jetson does not have `192.168.8.10`. Check the router and the Jetson's Wi-Fi. The programs start when the address appears. |
 | The pictures freeze and the other panels stop changing | The link is down. The panels keep their last message, so do not trust them. Check the Wi-Fi. |
 | Tailscale shows the Jetson as offline | If the Jetson is on the rover router, this is normal. Connect with `innex-1-lan` or `innex-1-usb`. Otherwise, connect over USB-C and check the Wi-Fi with `nmcli device status`. |

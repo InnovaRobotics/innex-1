@@ -27,3 +27,5 @@ ros2 launch innex_video video.launch.xml
 The launch file also starts `foxglove_bridge`. It keeps at most 8 unsent messages for each viewer (`message_backlog_size`) and drops the oldest when the link is slow, so the operator sees the present instead of a recording. It needs the matching [Jetson network setting](../../docs/jetson.md#keep-the-video-live).
 
 With one camera connected and `config/camera_ids.yaml` left blank, `front_video_relay` claims that camera and publishes `/oak_front/video`. When two cameras are mounted on the rover, put both OAK `deviceId` strings in `config/camera_ids.yaml` so front and rear feeds stay fixed to their physical mounts.
+
+A relay exits if it cannot find or open its camera. The launch file starts it again after 5 seconds, so a camera that is slow to start at boot still appears.

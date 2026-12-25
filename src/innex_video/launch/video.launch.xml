@@ -7,7 +7,9 @@
        default="8765"
        description="WebSocket port for Foxglove Bridge." />
 
-  <node pkg="innex_video" exec="video_relay" name="front_video_relay" output="screen">
+  <!-- A relay exits when its camera is missing, so try again: at boot, or after a USB fault. -->
+  <node pkg="innex_video" exec="video_relay" name="front_video_relay" output="screen"
+        respawn="true" respawn_delay="5.0">
     <param from="$(var camera_config)" />
     <param name="output_topic" value="/oak_front/video" />
     <param name="rgb_topic" value="/oak_front/rgb/image_raw" />
@@ -16,7 +18,8 @@
     <param name="allow_auto_device" value="true" />
   </node>
 
-  <node pkg="innex_video" exec="video_relay" name="rear_video_relay" output="screen">
+  <node pkg="innex_video" exec="video_relay" name="rear_video_relay" output="screen"
+        respawn="true" respawn_delay="5.0">
     <param from="$(var camera_config)" />
     <param name="output_topic" value="/oak_rear/video" />
     <param name="rgb_topic" value="/oak_rear/rgb/image_raw" />

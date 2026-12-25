@@ -29,7 +29,7 @@ To connect a Teensy 4.1 on Ubuntu 24.04:
 3. Plug in one Teensy, and check that `ls -l /dev/innex_teensy` shows a link to a `ttyACM` port.
 4. Set `dry_run: false` in `config/drive_bridge.yaml`, or pass `config:=/path/to/bridge.yaml` to `ros2 launch`.
 
-Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels, the digging belt and the ladder lift. It needs motor power on its sense pin for one second, a press of Start and a zero command before it moves.
+Follow [Rover safety](../../docs/safety.md) before commanding real motors. With `dry_run: false`, a Teensy running [firmware/teensy_drive](../../firmware/teensy_drive/README.md) turns the wheels and runs the belt, ladder, gate and vibration motors. It needs motor power on its sense pin for one second, a press of Start and a zero command before it moves.
 
 ## Parameters
 
