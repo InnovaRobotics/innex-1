@@ -3,12 +3,13 @@
 <package format="3">
   <name>innex_drive_bridge</name>
   <version>0.1.0</version>
-  <description>Bridge /cmd_vel commands to the Teensy 4.1 over USB serial.</description>
+  <description>Bridge drive and mechanism commands to the Teensy 4.1 over USB serial.</description>
   <maintainer email="344364293+Leo-P-1109@users.noreply.github.com">Leo-P-1109</maintainer>
   <license>Apache-2.0</license>
 
   <depend>diagnostic_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>innex_interfaces</depend>
   <depend>python3-serial</depend>
   <depend>rcl_interfaces</depend>
   <depend>rclpy</depend>

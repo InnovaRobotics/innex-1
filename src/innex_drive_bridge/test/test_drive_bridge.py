@@ -9,10 +9,11 @@ import subprocess
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from frames import decode
+from frames import decode, fields
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.drive_bridge import DriveBridge
 from innex_drive_bridge.protocol import COMMAND_SIZE
+from innex_interfaces.msg import MechanismCommand
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -37,6 +38,15 @@ def make_cmd(frame_id='base_link', linear_x=0.0765, angular_z=0.0, sec=None, nan
     msg.header.stamp.nanosec = nanosec
     msg.twist.linear.x = linear_x
     msg.twist.angular.z = angular_z
+    return msg
+
+
+def make_mechanisms(**values):
+    """Build a MechanismCommand, stamped now."""
+    msg = MechanismCommand(**values)
+    sec, nanosec = divmod(time.time_ns(), 1_000_000_000)
+    msg.header.stamp.sec = sec
+    msg.header.stamp.nanosec = nanosec
     return msg
 
 
@@ -225,11 +235,12 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
             os.close(descriptor)
         teensy.clear()
 
-    def hold(linear_x, seconds):
-        """Publish at 20 Hz. Return the wheel targets that reach the Teensy."""
+    def hold(linear_x, seconds, start=False):
+        """Publish both at 20 Hz. Return the wheel targets and the Start bits sent."""
         received = b''
         for _ in range(round(seconds * 20)):
             publisher.publish(make_cmd(linear_x=linear_x))
+            mechanisms.publish(make_mechanisms(rearm=start))
             end = time.monotonic() + 0.05
             while time.monotonic() < end:
                 rclpy.spin_once(node, timeout_sec=0.01)
@@ -238,34 +249,109 @@ def test_reconnects_and_needs_a_centred_stick(tmp_path):
                     received += os.read(teensy[0], 4096)
                 except BlockingIOError:
                     pass
-        return [decode(received[i:i + COMMAND_SIZE])[1:]
-                for i in range(0, len(received) - COMMAND_SIZE + 1, COMMAND_SIZE)]
+        frames = [fields(received[i:i + COMMAND_SIZE])
+                  for i in range(0, len(received) - COMMAND_SIZE + 1, COMMAND_SIZE)]
+        return [frame[2:4] for frame in frames], {frame[0] & 1 for frame in frames}
 
     try:
         publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
         spin_until(node, lambda: node.fault is not None)
-        spin_until(node, lambda: publisher.get_subscription_count() > 0)
+        spin_until(node, lambda: publisher.get_subscription_count()
+                   and mechanisms.get_subscription_count())
 
         for _ in range(2):
             plug_in()
             spin_until(node, lambda: node.armed)
-            held = hold(0.0765, 0.7)
-            assert held and set(held) == {(0, 0)}
-            assert set(hold(0.0, 0.2)) == {(0, 0)}
-            assert hold(0.0765, 0.3)[-1] == (500, 500)
+            held, starts = hold(0.0765, 0.7, start=True)
+            assert held and set(held) == {(0, 0)} and starts == {0}
+            targets, starts = hold(0.0, 0.2)
+            assert set(targets) == {(0, 0)} and starts == {0}
+            targets, starts = hold(0.0765, 0.3, start=True)  # a fresh press
+            assert targets[-1] == (500, 500) and 1 in starts
 
             unplug()
             spin_until(node, lambda: node.fault is not None)
             assert node.watchdog.command == (0, 0)
             assert node.watchdog.needs_zero
+            assert node.mechanisms.command == (0, 0, 0, False, False)
+            assert node.mechanisms.needs_zero
             hold(0.0, 0.2)  # centring the stick now does not count
-            hold(0.0765, 0.2)
+            hold(0.0765, 0.2, start=True)
     finally:
         node.close()
         node.destroy_node()
         rclpy.shutdown()
         for descriptor in teensy:
             os.close(descriptor)
+
+
+def test_belt_limits_speed_and_silent_mechanisms_stop():
+    """Send straight and at most 0.05 m/s with the belt on, until it is off and sticks centred."""
+    rclpy.init()
+    node = DriveBridge()
+    try:
+        drive = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
+        spin_until(node, lambda: node.armed and drive.get_subscription_count()
+                   and mechanisms.get_subscription_count())
+
+        def hold(linear_x, angular_z=0.0, seconds=0.2, silent=False, **values):
+            """Publish both at 20 Hz, unless mechanisms are silent. Return the last frame."""
+            for _ in range(round(seconds * 20)):
+                drive.publish(make_cmd(linear_x=linear_x, angular_z=angular_z))
+                if not silent:
+                    mechanisms.publish(make_mechanisms(**values))
+                end = time.monotonic() + 0.05
+                while time.monotonic() < end:
+                    rclpy.spin_once(node, timeout_sec=0.01)
+            flags, _, left, right, lift, chain, gate = fields(node.last_frame)
+            return (left, right), (lift, chain, gate, flags)
+
+        hold(0.0)
+        wheels, sent = hold(
+            0.0, ladder_lift=1.0, ladder_chain=-0.5, gate=-2.0, vibration=True)
+        assert sent == (1000, -500, -1000, 2)
+
+        slow = 326  # 0.05 m/s at a 0.153 m wheel radius
+        for chain in (1.0, -1.0):
+            for speed, limited in ((0.15, slow), (-0.15, -slow)):
+                hold(0.0)
+                wheels, sent = hold(speed, 0.45, ladder_chain=chain)
+                assert wheels == (limited, limited) and sent[1] == chain * 1000
+                # Belt off with the stick still held: nothing speeds up.
+                wheels, sent = hold(speed, 0.45)
+                assert wheels == (limited, limited) and sent[1] == 0
+                hold(0.0)
+                wheels, _ = hold(speed, 0.45)
+                assert wheels[0] != wheels[1] and max(map(abs, wheels)) > 900
+
+        # The mechanism topic goes quiet with the belt on. Its outputs stop, and the wheels
+        # stay slow.
+        hold(0.0)
+        hold(0.15, ladder_lift=1.0, ladder_chain=1.0)
+        wheels, sent = hold(0.15, seconds=0.7, silent=True)
+        assert wheels == (slow, slow) and sent == (0, 0, 0, 0)
+
+        # A command the bridge refuses stops the wheels. That is not the sticks being centred.
+        hold(0.0)
+        hold(0.15, ladder_chain=1.0)
+        hold(0.15)  # belt off, stick still held
+        drive.publish(make_cmd(frame_id='map', linear_x=0.15))
+        spin_until(node, lambda: node.state == 'invalid_frame'
+                   and decode(node.last_frame)[1:] == (0, 0))
+        wheels, _ = hold(0.15)
+        assert wheels == (slow, slow)
+
+        # A number that is not finite stops every mechanism at once.
+        hold(0.0)
+        hold(0.0, ladder_chain=1.0, gate=1.0)
+        _, sent = hold(0.0, ladder_chain=math.nan, gate=1.0)
+        assert sent == (0, 0, 0, 0)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
 
 
 def test_restart_sequence_stays_ahead():

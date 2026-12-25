@@ -1,4 +1,4 @@
-"""Bridge /cmd_vel commands to the Teensy 4.1 over USB serial."""
+"""Bridge /cmd_vel and /mechanism_cmd to the Teensy 4.1 over USB serial."""
 
 import math
 import signal
@@ -8,7 +8,8 @@ import time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
-from innex_drive_bridge.protocol import encode, wheel_targets
+from innex_drive_bridge.protocol import encode, MECHANISM_LIMIT, wheel_targets
+from innex_interfaces.msg import MechanismCommand
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
 from rclpy.clock import Clock, ClockType
@@ -18,6 +19,8 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.signals import SignalHandlerOptions
 import serial
 
+BELT_SPEED_M_S = 0.05  # the fastest the rover moves while the belt is digging or clearing
+NEUTRAL = (0, 0, 0, False, False)  # lift, belt, gate, vibration, rearm
 REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
 STATUS_RATE_HZ = 5.0
@@ -25,7 +28,7 @@ WRITE_TIMEOUT_S = 0.01
 
 
 class DriveBridge(Node):
-    """Convert fresh /cmd_vel commands into 18-byte Teensy frames at a steady rate."""
+    """Convert fresh drive and mechanism commands into Teensy frames at a steady rate."""
 
     def __init__(self):
         """Validate parameters. The first timer tick opens the serial port."""
@@ -59,7 +62,10 @@ class DriveBridge(Node):
         self.next_open_ns = 0
         self.sequence = (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
         self.last_seq = None
-        self.watchdog = CommandWatchdog()
+        self.watchdog = CommandWatchdog()  # wheels
+        self.mechanisms = CommandWatchdog(NEUTRAL)
+        self.belt_limit = False
+        self.belt_mrad_s = int(BELT_SPEED_M_S / self.radius * 1000)
         self.armed = False
         self.fault = None
         self.last_frame = None
@@ -76,6 +82,8 @@ class DriveBridge(Node):
         steady_clock = Clock(clock_type=ClockType.STEADY_TIME)
         self.subscription = self.create_subscription(
             TwistStamped, '/cmd_vel', self.on_command, qos)
+        self.mechanism_subscription = self.create_subscription(
+            MechanismCommand, '/mechanism_cmd', self.on_mechanism, qos)
         self.status_publisher = self.create_publisher(
             DiagnosticArray, '/drive/status', 10)
         self.timer = self.create_timer(
@@ -171,12 +179,31 @@ class DriveBridge(Node):
         stamp = message.header.stamp
         self.watchdog.receive(
             target, stamp.sec * 1_000_000_000 + stamp.nanosec, time.monotonic_ns())
+        if target == STOP and not self.mechanisms.command[1]:
+            self.belt_limit = False  # the belt is off and the sticks are centred
         if not self.watchdog.needs_zero:
             self.state = 'active'
         self._publish_status_if_changed()
 
+    def on_mechanism(self, message):
+        """Convert a mechanism command to Teensy values and pass it to its watchdog."""
+        if not self.armed or self.fault is not None:
+            return
+
+        levers = (message.ladder_lift, message.ladder_chain, message.gate)
+        if not all(math.isfinite(value) for value in levers):
+            self.mechanisms.command = NEUTRAL
+            return
+
+        lift, belt, gate = (round(max(-1.0, min(1.0, value)) * MECHANISM_LIMIT)
+                            for value in levers)
+        stamp = message.header.stamp
+        self.mechanisms.receive(
+            (lift, belt, gate, message.vibration, message.rearm),
+            stamp.sec * 1_000_000_000 + stamp.nanosec, time.monotonic_ns())
+
     def on_timer(self):
-        """Send the wheel target, which is zero whenever the watchdog has stopped the wheels."""
+        """Send both commands, each neutral whenever its watchdog has stopped it."""
         now_ns = time.monotonic_ns()
         if not self.dry_run and self.port is None:
             if now_ns < self.next_open_ns or not self._open_port():
@@ -184,13 +211,23 @@ class DriveBridge(Node):
 
         moving = self.watchdog.command != STOP
         self.watchdog.expire(now_ns)
+        self.mechanisms.expire(now_ns)
         if moving and self.watchdog.command == STOP:
             self.state = 'command_timeout'
             self.get_logger().warning(
                 'No /cmd_vel on time for 0.5 s. Stopped until a zero command arrives.')
 
+        # While the belt is commanded, drive straight and slowly. Only centred sticks end the
+        # limit, in on_command, so that letting go of the belt trigger never speeds the rover up.
+        left, right = self.watchdog.command
+        if self.mechanisms.command[1]:
+            self.belt_limit = True
+        if self.belt_limit:
+            straight = int((left + right) / 2)
+            left = right = max(-self.belt_mrad_s, min(self.belt_mrad_s, straight))
+
         try:
-            self._write_frame(*self.watchdog.command)
+            self._write_frame(left, right, *self.mechanisms.command)
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
             self._serial_fault(str(exc))
             return
@@ -201,9 +238,9 @@ class DriveBridge(Node):
 
         self._publish_status_if_changed()
 
-        report = (self.watchdog.command, self.state)
+        report = ((left, right), self.state)
         if report != self.last_report:
-            self.get_logger().info(f'Targets mrad/s={self.watchdog.command}; state={self.state}')
+            self.get_logger().info(f'Targets mrad/s={(left, right)}; state={self.state}')
             self.last_report = report
 
     def close(self):
@@ -257,13 +294,15 @@ class DriveBridge(Node):
         self.armed = False
         self._stop('serial_fault')
         self.watchdog.needs_zero = True
+        self.mechanisms.command = NEUTRAL
+        self.mechanisms.needs_zero = True
         self._discard_and_close_port()
         self.next_open_ns = time.monotonic_ns() + REOPEN_NS
         self._publish_status_if_changed()
 
-    def _write_frame(self, left_mrad_s, right_mrad_s):
+    def _write_frame(self, left_mrad_s, right_mrad_s, *mechanisms):
         seq = self.sequence
-        frame = encode(seq, left_mrad_s, right_mrad_s)
+        frame = encode(seq, left_mrad_s, right_mrad_s, *mechanisms)
         self.sequence = (seq + 1) & 0xFFFFFFFF
 
         if self.port is not None:
