@@ -1,14 +1,14 @@
 # innex_perception
 
-Owned by Pod 3, implementing positive obstacle (boulder and wall) and negative obstacle (crater) detection from [Chunk 3: Perception](../../docs/interfaces.md#chunk-3-perception-to-costmap) (`hazard_detector`).
+Detects positive obstacles (boulders and live arena walls) and negative obstacles (craters) with `hazard_detector`. For full topic names, frames and thresholds, see [Perception and sensor interfaces](../../docs/interfaces/perception.md). For how the method works, see [Perception](../../docs/system/perception.md).
 
 ## What `hazard_detector` does
 
-`hazard_detector` transforms incoming Ouster OS1-128 scans and front/rear OAK-D Pro depth images into `base_link`, removes points on the rover chassis and bucket ladder (tracking `ladder_lift_joint` from `/joint_states`), fits a 2-step iteratively reweighted least-squares (IRLS) ground plane across the 360-degree Ouster sand ring (falling back to a slow 6-axis gyroscope and accelerometer complementary filter if the Ouster plane goes stale), and publishes five `sensor_msgs/msg/PointCloud2` streams for Nav2:
+`hazard_detector` transforms Ouster OS1-128 scans and front/rear OAK-D Pro depth images into `base_link`, removes points on the rover chassis and bucket ladder (tracking `ladder_lift_joint` from `/joint_states`), and fits a 2-step iteratively reweighted least-squares (IRLS) ground plane across the 360-degree Ouster sand ring. If that plane goes stale, it falls back to a slow 6-axis gyroscope and accelerometer tilt estimate. It publishes five `sensor_msgs/msg/PointCloud2` topics:
 
-- `/perception/boulders` (`base_link`): positive obstacles standing `0.08` to `1.10 m` above the local ground plane, with a single `allow_wall_obstacles` toggle for live arena walls.
-- `/perception/craters` (`base_link`, Z-inverted to `+0.20 m`): negative obstacles detected by density-gated below-ground points (Rule A, OAK-D and Ouster) and a vectorised JPL/CMU bottom-to-top column-gap scan with a flat near-rim check that rejects boulder shadows (Rule B, OAK-D).
-- `/perception/clearing/ouster`, `/perception/clearing/oak_front`, and `/perception/clearing/oak_rear` (native sensor frames): downsampled ground-band returns for `voxel_layer` raytrace clearing. `crater_layer` remains mark-only.
+- `/perception/boulders` (`base_link`): obstacles `0.08 m` to `1.10 m` above the local ground plane, including live walls when `allow_wall_obstacles` is `true`.
+- `/perception/craters` (`base_link`, Z-inverted to `+0.20 m`): craters from density-gated below-ground points (Rule A, OAK-D and Ouster) and a column-gap scan with a flat near-rim check that rejects boulder shadows (Rule B, OAK-D).
+- `/perception/clearing/ouster`, `/perception/clearing/oak_front` and `/perception/clearing/oak_rear` (native sensor frames): downsampled ground-band returns for clearing temporary dust on a positive-obstacle costmap layer.
 
 ## Launch
 

@@ -1,6 +1,6 @@
 # innex_video
 
-Streams H.264 video from the front and rear OAK-D Pro cameras as `foxglove_msgs/msg/CompressedVideo` messages for Foxglove. Encoding runs on each camera's Myriad X processor so the Jetson spends no CPU time on compression.
+Streams H.264 video and 5 Hz undistorted RGB images from the front and rear OAK-D Pro cameras. H.264 encoding runs on each camera's Myriad X processor so the Jetson spends no CPU time on compression. For exact topic names, rates and QoS settings, see [Perception and sensor interfaces](../../docs/interfaces/perception.md#camera-topics-innex_video).
 
 ## Setup on Ubuntu 24.04
 

@@ -1,22 +1,27 @@
 # Teleop and rover control
 
-Every command that turns a wheel, lowers the bucket ladder, opens the gate or shakes the bed passes through this subsystem. Teleop and rover control translate velocity and mechanism commands from either the operator's gamepad or the autonomy stack into physical motor signals, count wheel encoder pulses for [Localisation](localisation.md), and bring the rover to a stop whenever any link, computer or cable fails.
+When you push the left stick forward on the gamepad, the rover drives forward across the pit. When Wi-Fi drops halfway round a boulder, the rover stops on its own. Every command that turns a wheel or moves a mechanism passes through this subsystem.
 
-[`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop and says on `/teleop/status` whether it is sending movement, [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) converts `/cmd_vel` into USB serial wheel frames on the Jetson, and [`teensy_drive`](../../firmware/teensy_drive/README.md) parses those frames on the Teensy 4.1.
+Three packages do the work. [`innex_teleop`](../../src/innex_teleop/README.md) reads the wired gamepad on the laptop and reports on `/teleop/status` whether it's sending movement. [`innex_drive_bridge`](../../src/innex_drive_bridge/README.md) runs on the Jetson and passes those commands to the Teensy 4.1 microcontroller over USB. [`teensy_drive`](../../firmware/teensy_drive/README.md) runs on the Teensy, drives the motor controllers, reads the wheel encoders and enforces the hardware stops.
 
-**Status:** `innex_teleop`, `innex_drive_bridge`, and `teensy_drive` are built in `src/` and `firmware/`, and the firmware drives the wheels, the digging belt, the ladder lift, the gate and the vibration motors; `command_mux` and `mechanism_actions` are specified in [Chunk 1 of Software interfaces](../interfaces.md#chunk-1-platform-control-and-mechanisms).
+For exact topic names, message types, QoS settings and limits, see [Control interfaces](../interfaces/control.md).
 
 ## Command path
 
-A motion command starts either at the operator's gamepad on the mission control laptop or inside the autonomy software on the Jetson. Both publish the same message type: `geometry_msgs/msg/TwistStamped` on `/cmd_vel` in the `base_link` frame, specifying forward linear speed (in m/s) and yaw turn rate (in rad/s).
+Hold the LB button on the gamepad and push a stick. `innex_teleop` reads the stick position and sends two ROS messages over Wi-Fi: a drive command on `/cmd_vel` (forward speed in m/s and turn rate in rad/s) and a mechanism command on `/mechanism_cmd` (belt, lift, gate, vibration and Start). Only `innex_teleop` publishes these two topics.
 
-An onboard **command multiplexer (mux)** sits ahead of the drive bridge so each motor or actuator accepts input from one source at a time, with dedicated single-publisher input topics (`/cmd_vel/teleop` from the gamepad, `/cmd_vel/nav` from Nav2, and `/cmd_vel/excavate` from the excavation Action). If two producers published straight to the drive bridge or shared one velocity topic simultaneously, the wheels would alternate rapidly between whichever message arrived last. A single selector prevents conflicting commands, lets an operator stop command override autonomy immediately, and blocks stray gamepad packets during a hands-free attempt.
+![Five boxes in a row from left to right. The Gamepad connects by USB to innex_teleop on the Laptop, which sends commands over Wi-Fi to innex_drive_bridge on the Jetson. The Jetson connects by USB to teensy_drive on the Teensy, which sends serial commands to the Motor controllers for the six wheels.](../images/command-path.svg)
+*Each arrow shows one link in the forward path from the gamepad to the six wheels. The Teensy also sends status frames back up the USB cable at 50 Hz (not drawn).*
 
-From the selector, `innex_drive_bridge` converts body velocity into left and right wheel angular speed **setpoints** (in milliradians per second) and sends them at 50 Hz over USB serial to the Teensy 4.1. A setpoint specifies an absolute target (`500 mrad/s`) instead of a relative change (`+50 mrad/s`). Absolute targets keep wheel speeds predictable across dropped packets, because the next message states the exact target speed without accumulating missed steps.
+On the Jetson, `innex_drive_bridge` turns the requested forward speed and turn rate into one target speed for the left wheels and one for the right wheels, in milliradians per second.
+
+Each message gives the exact target speed, such as `500 mrad/s`, instead of a change like `+50 mrad/s`. If one message is lost on Wi-Fi or USB, the next message still states the right speed, so missed updates don't add up into an error.
 
 ## Serial packet format
 
-A raw USB byte stream has no built-in message boundaries, and electrical noise from motor power cables can corrupt bits in transit. If the Teensy misinterpreted shifted bytes as a high-speed wheel target, the rover could move unexpectedly. [`PROTOCOL.md`](../../firmware/teensy_drive/PROTOCOL.md) prevents this by packing every command into a fixed 24-byte little-endian frame (`DR` version 2). Below is one command frame (`seq = 2`, left wheel `500`, right wheel `-500`, belt `1000`) split into its fields:
+A USB cable carries a plain stream of bytes with no built-in markers to show where one command ends and the next begins. Electrical noise from the motor wires can also flip a bit on the way. If the Teensy misread shifted or corrupted bytes as a fast wheel target, the rover could lurch on its own.
+
+To prevent that, every command goes in a fixed 24-byte frame (`DR` version 2). Here's one frame (`seq = 2`, left wheel `500`, right wheel `-500`, belt `1000`):
 
 ```text
 44 52   02   00   02 00 00 00   f4 01 00 00   0c fe ff ff   00 00   e8 03   00 00   e4 2e
@@ -24,73 +29,89 @@ A raw USB byte stream has no built-in message boundaries, and electrical noise f
  "DR"   v2  flags     seq       left mrad/s   right mrad/s  lift    belt    gate    CRC-16
 ```
 
-Reading from left to right: `44 52` (ASCII `DR`) and version `02` mark the frame header; the flags byte carries Start and vibration; `seq` is an unsigned 32-bit counter that increments with every packet; two signed 32-bit integers hold the wheel targets and three signed 16-bit integers the mechanisms; and `e4 2e` is a **CRC-16** checksum computed across bytes 0 to 21. If line noise flips a bit, the checksum fails and `DriveCore` on the Teensy disarms immediately. After any timeout, `DriveCore` rejects non-zero targets until it receives a valid all-zero frame, preventing sudden motion if a cable connects while a sender is active. The Teensy answers with a 32-byte status frame, which the bridge publishes as `/mechanism_state`.
+Two fields catch bad frames. The `seq` counter climbs by one on every frame, so the Teensy ignores duplicates and frames that arrive out of order. The final two bytes are a **CRC-16** checksum worked out from bytes 0 to 21. If noise flips a bit anywhere in the frame, the checksum won't match and the Teensy disarms at once.
+
+The Teensy replies at 50 Hz with a 32-byte status frame (`ST` version 2), which `innex_drive_bridge` publishes as `/mechanism_state`. [`PROTOCOL.md`](../../firmware/teensy_drive/PROTOCOL.md) holds the full byte tables and rules.
 
 ## Stop at three layers
 
-No single computer can detect its own freeze. If Linux hangs on the Jetson, a software timer inside the Jetson stops alongside it; if Wi-Fi drops in the arena, releasing a button on the laptop never reaches the rover. INNEX-1 therefore enforces stopping across three independent layers, where each layer catches failures in everything upstream of it:
+No single computer can detect its own freeze. If the Jetson hangs, a timer running on the Jetson stops with it. If Wi-Fi drops, letting go of LB on the laptop never reaches the rover.
 
-1. Enable button on the laptop (`innex_teleop`): holding LB/L1 is the only thing that lets the rover move. One node publishes `/cmd_vel` and `/mechanism_cmd` with every gamepad message, and both are zero while LB is up. It counts LB only after it has seen the sticks, triggers and buttons at rest, so a stick that is already pushed moves nothing. The [`innex_teleop` README](../../src/innex_teleop/README.md#controls) lists every control.
-2. Drive bridge on the Jetson (`innex_drive_bridge`, 500 ms watchdog): if no `/cmd_vel` arrives within 500 ms on the Jetson's monotonic clock, the bridge sends `(0, 0)` frames at 50 Hz. This catches a disconnected laptop, a dropped Wi-Fi link or a crashed teleop node. After a timeout, a serial fault, a backwards timestamp or a bridge restart, it waits for a centred stick before it moves the wheels again.
-3. Firmware on the Teensy 4.1 (`teensy_drive`, 250 ms watchdog): if 250 ms pass on `millis()` (the Teensy's monotonic millisecond counter) without a valid, advancing serial frame, `DriveCore` sets every target to zero and disarms. A hardware watchdog resets the Teensy if the program itself stops for 250 ms. Each Sabertooth 2x32 also enforces its own hardware serial timeout (`200 ms`, stored on each board with DEScribe) on the UART line from the Teensy. The Teensy sends packets every 20 ms, zeros included, so silence always means a fault. Together, this layer catches a frozen Jetson, a crashed bridge, a loose USB cable or corrupted serial data.
+Three parts check for silence on their own clocks. First, the operator holds LB/L1 on the gamepad to send movement at all; letting go of LB makes `innex_teleop` send zeros. Beyond that, the three rows of the diagram show what happens when something breaks downstream.
 
-The E-stop works separately from all three, by cutting motor power. The Teensy reads whether that power is on from pin 9. After power-up or an E-stop, it waits for one second of motor power and then a fresh press of Start with everything let go, so a stick or button held during the release does not move the rover.
+![Three rows on one time axis starting at a dashed vertical line labelled Last message. Row 1: Wi-Fi drops, no commands arrive, the drive bridge stops the rover at 500 ms. Row 2: Jetson stops, no serial frames arrive, the Teensy stops the rover at 250 ms. Row 3: Teensy stops, no motor commands arrive, the motor controllers stop the wheels at 200 ms.](../images/lost-connection.svg)
+*Each row is a separate failure, measured from the last message that part received. The lower bars are shorter because those links run faster.*
 
-A timer that requires regular input and disables outputs when input stops is called a **watchdog**. On any fault or timeout, every layer sets outputs to zero instead of holding the previous value. Never disable or lengthen a watchdog timeout (see [Rover safety](../safety.md#during-a-run)). Accounting for the 500 ms bridge timeout, serial transmission and motor deceleration, stopping from the last valid command takes roughly 600 ms (about 24 cm at INNEX-1's 0.4 m/s top speed).
+Say Wi-Fi drops while you're driving forward. No `/cmd_vel` or `/mechanism_cmd` messages reach the Jetson. `innex_drive_bridge` notices the silence on its own clock (one that only counts forward and never jumps when the system time changes). After 500 ms, it stops the rover by sending zero wheel speeds and zero mechanism commands to the Teensy at 50 Hz.
 
-Simulation models Layer 2 with `cmd_vel_watchdog`, which sits ahead of Gazebo's `DiffDrive` plugin and sends zero after 500 ms of silence. See [Simulation](simulation.md#the-gazebo-drive-plugin).
+Now say the Jetson itself freezes or `innex_drive_bridge` crashes. No serial frames travel down the USB cable. The Teensy notices that 250 ms have passed without a valid, advancing frame, sets every target to zero and disarms. A separate hardware timer on the Teensy also resets the chip if its own loop stops for 250 ms.
+
+Last, say the Teensy stops sending motor commands over the wire to the three Sabertooth motor controllers. Those controllers expect a packet every 20 ms, even when the rover is stopped. Each controller has its own 200 ms timeout saved in its memory, so silence on the wire stops the wheels anyway.
+
+A timer that expects regular input and turns outputs off when input stops is called a **watchdog**. Never disable or lengthen one (see [Rover safety](../safety.md#during-a-run)).
+
+After any timeout, fault or restart, the rover doesn't start moving again just because messages return. The drive bridge waits until you let go of the sticks and buttons and send an all-zero command. After power-up or an E-stop, the Teensy also waits for motor power to stay steady for 1 s and for a fresh press of Start with everything released.
+
+In simulation, `cmd_vel_watchdog` models the 500 ms silence timer ahead of Gazebo's `DiffDrive` plugin. Exact timers and exceptions live in [Control interfaces](../interfaces/control.md#timeouts-and-limits).
 
 ## Command freshness
 
-Suppose Wi-Fi stalls for two seconds while the operator steers clear of a boulder, queuing twenty velocity messages in a buffer. Replaying that two-second backlog once the link recovers would drive the rover along outdated commands into the obstacle.
+Say Wi-Fi stalls for two seconds while you steer past a boulder. If twenty old drive commands queued up and then arrived all at once, the rover would replay two-second-old turns straight into the rock.
 
-Three mechanisms prevent delayed replay. First, `innex_drive_bridge` (and `cmd_vel_watchdog` in simulation) subscribes to `/cmd_vel` with best-effort QoS and a queue depth of 1, discarding older buffered packets so only the most recent command is processed. Second, the bridge times silence on the Jetson's own monotonic clock. Third, it spots a link that slows down without going silent. The difference between a command's time stamp and its arrival is the delay plus the fixed difference between the two computers' clocks. The bridge remembers the smallest difference it has seen, and treats a command more than 250 ms worse than that as late. Late commands do not keep the rover moving, but a late stop still counts. The two clocks never have to agree. On the USB link, `DriveCore` checks the 32-bit sequence number and ignores duplicate or out-of-order frames without resetting its 250 ms watchdog. After one second with no accepted frame it forgets the last number, so a rebooted Jetson can drive again without a Teensy power cycle, starting with a zero command.
+First, `/cmd_vel` and `/mechanism_cmd` tell ROS not to resend lost messages and to keep only the newest one waiting. That discards older queued commands before `innex_drive_bridge` sees them.
+
+Even if packets keep arriving, a slow link is still dangerous. The bridge checks how long each command took, without needing the laptop and Jetson clocks to match.
+
+Suppose the laptop clock runs 3 seconds ahead of the Jetson clock. When the laptop stamps a command at `10.000 s` and it takes `5 ms` to arrive, the Jetson receives it at `7.005 s`. The difference (`arrival - stamp`) is `-2.995 s`. Because that's the first message, the bridge stores `-2.995 s` as its best offset.
+
+Next, Wi-Fi stalls and a command stamped `10.050 s` takes `400 ms` to arrive, landing at `7.450 s`. Now the difference is `-2.600 s`. Compare that with the best offset: `-2.600 - (-2.995)` is `0.395 s`, or `395 ms` late. The 3-second clock gap cancels out completely.
+
+Any movement command more than `250 ms` late is ignored and doesn't reset the `500 ms` stop timer. A late stop command still counts, so the bridge obeys it right away.
 
 ## Skid-steer kinematics
 
-INNEX-1 has six fixed paddle wheels and no steering linkages. Like a tracked vehicle, a **skid-steer** rover turns by driving its left three wheels and right three wheels at different speeds. Equal speeds drive straight; equal and opposite speeds turn on the spot.
+INNEX-1 has six fixed paddle wheels and no steering joints. A **skid-steer** rover turns by driving its left three wheels and right three wheels at different speeds. Equal speeds go straight; equal and opposite speeds turn on the spot.
 
-Given forward velocity `v`, yaw rate `omega` (positive turning left under REP 103) and track width `track` between left and right wheel centres, each side's linear wheel speed is:
+For forward velocity `v`, yaw rate `omega` (positive turning left under REP 103) and track width `track` between the left and right wheel centres:
 
 ```text
 left wheel speed  = v - (track / 2) * omega
 right wheel speed = v + (track / 2) * omega
 ```
 
-Dividing linear speed by the wheel radius gives angular velocity in radians per second. Because the front and rear axles sit half a metre ahead of and behind the middle axle, turning a rigid six-wheel chassis drags the front and rear tyres sideways across the surface. That lateral resistance reduces the actual turn rate relative to the `0.675 m` geometric track (in simulation, Gazebo uses a calibrated `0.717 m` effective wheel separation to match true yaw; on loose sand, slip increases further). [Localisation](localisation.md) covers how the gyroscope and LiDAR compensate for wheel slip.
+Dividing each wheel's linear speed by the wheel radius gives its turn rate in radians per second. Because the front and rear axles sit half a metre from the middle axle, turning drags those tyres sideways across the sand. That sideways drag lowers the real turn rate compared with the `0.675 m` geometric track. [Localisation](localisation.md) covers how the gyroscope and LiDAR measure what the wheels miss.
 
 ## Quadrature encoders
 
-To measure wheel rotation, each Gimson drive motor carries a Hall-effect **quadrature encoder**. A single-channel pulse sensor can measure rotation speed, whereas determining whether the wheel rolled forwards or backwards requires a second channel.
+Each wheel motor carries a **quadrature encoder** that counts wheel rotation. A single pulse wire can measure speed, not direction. A quadrature encoder sends two square waves shifted by a quarter turn (90 degrees), so the Teensy can tell which way the wheel spins from which wave rises first.
 
-A quadrature encoder outputs two square-wave channels offset by a quarter cycle (90 degrees). When the wheel rotates forwards, channel A rises before channel B; in reverse, channel B rises before channel A. The Teensy counts every edge on the front and rear wheel of each side, 1440 counts a wheel turn, and keeps a running total for each side. Teensy 4.1 pins are damaged by 5 V, so the encoders run from 3.3 V only.
+The Teensy counts every edge on the front and rear wheels of each side (`1440` counts per wheel turn). The encoders run from `3.3 V` only, because `5 V` damages Teensy 4.1 pins.
 
-The counts also hold the wheel speed. A fixed motor power slows as the load rises and stalls in soft sand. When a side falls behind its commanded speed, the Teensy adds power until it catches up. The [firmware README](../../firmware/teensy_drive/README.md#wheel-speed) gives the limits and what happens when an encoder fails.
+Those counts also hold wheel speed. A fixed motor power slows down in soft sand, so when a side lags its target, the Teensy adds power until it catches up. The [firmware README](../../firmware/teensy_drive/README.md#wheel-speed) gives the limits and encoder-fault rules.
 
 ## Excavation and dump actuators
 
-The bucket ladder lowers into the sand, runs its 24 V BLDC belt drive to collect regolith, and raises clear of the surface.
+You dig with the rover standing still. Moving even a few centimetres with the ladder lowered feeds the buckets more sand than they can carry. You start the belt first and lower the ladder in short taps. While the belt runs, `innex_drive_bridge` holds the rover straight and at most `0.05 m/s` until the belt is off and the sticks are centred.
 
-You dig with the rover standing still. How far a short push of the stick moves it depends on the load, and a few centimetres with the ladder down offers the buckets more sand than they can carry. So you start the belt and then lower the ladder in place, in short taps, because dry sand slides into the hole the buckets leave. While the belt is commanded, the bridge holds the rover straight and at most 0.05 m/s, which limits the harm from a bumped stick.
+The Teensy runs the belt at one dig speed, or half speed in reverse to clear a jam, and watches speed pulses from the belt driver. If the belt jams, it stops and stays off until you let go of the trigger for `0.3 s`. Nothing retries into a jam.
 
-The Teensy runs the belt at one speed, or at half that speed in reverse to clear a jam, and watches the driver's speed pulses. A jammed belt stops and stays stopped until you let go of the trigger, so nothing drives the gearbox into the jam again on its own. The [firmware README](../../firmware/teensy_drive/README.md#digging-belt-and-ladder-lift) gives the limits, and the [teleop README](../../src/innex_teleop/README.md#digging) the order of work.
-
-The bed is fixed at a 10.6° slant, low at the rear, so dumping at the berm takes three steps:
+The bed is fixed at a `10.6°` slope, low at the rear, so dumping takes three steps:
 
 1. Open the gate at the low end of the bed.
-2. Shake the sand out with the two vibration motors.
+2. Run the two vibration motors to shake the sand out.
 3. Close the gate.
 
-All watchdog timeouts and single-source rules apply equally to the bucket ladder, the gate and the vibration motors: if commands stop arriving, every one of them stops at once. The lift actuators and the gate actuator stop at their own end switches, and the Teensy stops the gate after 5 s and the motors after 60 s of one command. The motors run only with the wheels at rest and after a fresh press, so shaking never starts again on its own. The [firmware README](../../firmware/teensy_drive/README.md#gate-and-vibration) gives the rules, and the [teleop README](../../src/innex_teleop/README.md#dumping) the order of work.
+Every watchdog applies to the ladder, gate and vibration motors too. The lift and gate actuators stop at their own end switches, and the Teensy cuts the gate after `5 s` and the vibration motors after `60 s` of one command. The vibration motors run only while both wheel targets are zero and after a fresh press of RB, so shaking never restarts on its own.
 
 ## Hardware E-stop
 
-The latching red E-stop button disconnects battery power physically from all motor controllers and active subsystems. Treat it as an emergency hardware cut-off, never as normal braking; a rover that needs the E-stop to halt cleanly has a defect in its software stop path. Because resetting the E-stop must never resume motion automatically, the Teensy must detect when motor power drops and remain disarmed until a separate start command arrives.
+The red latching E-stop disconnects battery power directly from every motor controller. Use it as an emergency cut-off, not normal braking.
+
+The Teensy checks pin `9` to see whether motor power is present. After power-up or an E-stop, it stays disarmed until motor power has been steady for `1 s` and you press Start with LB up and every stick, trigger and button let go. A button held through an E-stop release can't move the rover.
 
 ## Further reading
 
-- [Software interfaces: Chunk 1 (Platform, control and mechanisms)](../interfaces.md#chunk-1-platform-control-and-mechanisms) and [Competition rules](../rules.md#e-stop)
+- [Control interfaces](../interfaces/control.md) and [Competition rules](../rules.md#e-stop)
 - [`innex_teleop` README](../../src/innex_teleop/README.md), [`innex_drive_bridge` README](../../src/innex_drive_bridge/README.md) and [`teensy_drive` PROTOCOL.md](../../firmware/teensy_drive/PROTOCOL.md)
 - [Quality of service settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html)
-- [ros2_control diff_drive_controller](https://control.ros.org/jazzy/doc/ros2_controllers/diff_drive_controller/doc/userdoc.html)
 - [Teensy USB serial](https://www.pjrc.com/teensy/td_serial.html) and [PlatformIO unit testing](https://docs.platformio.org/en/latest/advanced/unit-testing/index.html)

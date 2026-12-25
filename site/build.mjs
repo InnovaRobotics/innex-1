@@ -3,19 +3,9 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  renderPositiveNegativeObstaclesDiagram,
-  renderMissionCycleDiagram,
-  renderHardwareConnectionsDiagram,
-  renderSubsystemLoopDiagram,
-  renderCostmapInflationDiagram,
   renderSerialPacketDiagram,
   renderSkidSteerMathBlock,
   renderOusterMathBlock,
-  renderAiWorkspaceDiagram,
-  renderInterfacesSystemDiagram,
-  renderInterfacesMuxDiagram,
-  renderInterfacesPerceptionDiagram,
-  renderInterfacesMissionFsmDiagram,
 } from "./diagrams.mjs";
 import { GLOSSARY_VISUALS } from "./glossary-visuals.mjs";
 
@@ -23,39 +13,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(__dirname, "dist");
 const FONTS_DIR = path.join(__dirname, "fonts");
-const IMAGES_DIR = path.join(__dirname, "images");
 const DOC_IMAGES_DIR = path.join(REPO_ROOT, "docs", "images");
 const FIGURES_DIR = path.join(__dirname, "figures");
-
-const imageDimCache = new Map();
-function getImageDimensions(imgRel) {
-  if (imageDimCache.has(imgRel)) return imageDimCache.get(imgRel);
-  const abs = path.join(__dirname, imgRel);
-  let dims = null;
-  try {
-    const buf = fs.readFileSync(abs);
-    // PNG: 8-byte signature + IHDR chunk (width at 16, height at 20)
-    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-      dims = { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
-    } else if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
-      // JPEG: walk markers until SOF0..SOF3
-      let off = 2;
-      while (off + 8 < buf.length) {
-        if (buf[off] !== 0xff) break;
-        const marker = buf[off + 1];
-        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2 || marker === 0xc3) {
-          dims = { width: buf.readUInt16BE(off + 7), height: buf.readUInt16BE(off + 5) };
-          break;
-        }
-        const segLen = buf.readUInt16BE(off + 2);
-        if (segLen < 2) break;
-        off += 2 + segLen;
-      }
-    }
-  } catch {}
-  imageDimCache.set(imgRel, dims);
-  return dims;
-}
 
 const EXCLUDED_DOCS = new Set(["docs/sdr.md", "docs/software-sdr.md"]);
 
@@ -70,7 +29,9 @@ const START_ORDER = [
 const ARCHITECTURE_ORDER = [
   "docs/system-design.md",
   "docs/interfaces.md",
+  "docs/interfaces/control.md",
   "docs/interfaces/localisation.md",
+  "docs/interfaces/perception.md",
   "docs/hardware-software-icd.md",
   "docs/system/simulation.md",
 ];
@@ -79,6 +40,7 @@ const TELEOP_ORDER = [
   "docs/system/teleop-and-control.md",
   "docs/safety.md",
   "docs/jetson.md",
+  "docs/router.md",
 ];
 
 const AUTONOMY_ORDER = [
@@ -385,7 +347,14 @@ function resolveDocHref(rawHref, currentPage, pageMap) {
     curDir === "." ? relPart : path.posix.join(curDir, relPart)
   );
   const targetPage = pageMap.get(resolvedRepoRel);
-  if (!targetPage) return rawHref;
+  if (!targetPage) {
+    // Source files aren't on the site, so link to them on GitHub.
+    const onDisk = path.join(REPO_ROOT, resolvedRepoRel);
+    if (!fs.existsSync(onDisk)) return rawHref;
+    const kind = fs.statSync(onDisk).isDirectory() ? "tree" : "blob";
+    const url = `https://github.com/InnovaRobotics/innex-1/${kind}/main/${resolvedRepoRel}`;
+    return hashPart ? `${url}#${hashPart}` : url;
+  }
   const href = relativeHref(currentPage.outRel, targetPage.outRel);
   return hashPart ? `${href}#${hashPart}` : href;
 }
@@ -420,7 +389,8 @@ function formatInline(raw, currentPage, pageMap, glossaryCtx = null) {
   // Protect links and bold inline definitions before auto-matching glossary terms
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
     const resolved = resolveDocHref(href, currentPage, pageMap);
-    return stash(`<a href="${resolved}">${label}</a>`);
+    const boldLabel = label.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    return stash(`<a href="${resolved}">${boldLabel}</a>`);
   });
   text = text.replace(/\*\*([^*]+)\*\*/g, (_, inner) => {
     // If a paragraph explicitly defines a term in bold ("is called **odometry**"), mark that concept as already seen on the page!
@@ -601,40 +571,7 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
       i++;
       const content = blockLines.join("\n");
 
-      const resolveImg = (imgRel) => relativeHref(currentPage.outRel, imgRel);
-
-      if (lang === "mermaid") {
-        if (currentPage.repoRel === "docs/system/navigation-and-mission.md") {
-          htmlParts.push(renderMissionCycleDiagram());
-        } else if (currentPage.repoRel === "docs/system-design.md" && content.includes("sabertooth")) {
-          htmlParts.push(renderHardwareConnectionsDiagram());
-        } else if (currentPage.repoRel === "docs/system-design.md") {
-          htmlParts.push(renderSubsystemLoopDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/ai/overview.md") {
-          htmlParts.push(renderAiWorkspaceDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("Mission control laptop")) {
-          htmlParts.push(renderInterfacesSystemDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("/cmd_vel/teleop")) {
-          htmlParts.push(renderInterfacesMuxDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("hazard_detector")) {
-          htmlParts.push(renderInterfacesPerceptionDiagram(resolveImg, getImageDimensions));
-        } else if (currentPage.repoRel === "docs/interfaces.md" && content.includes("CHECK_READINESS")) {
-          htmlParts.push(renderInterfacesMissionFsmDiagram(resolveImg, getImageDimensions));
-        } else {
-          htmlParts.push(renderCodeBlock(content));
-        }
-      } else if (
-        currentPage.repoRel === "docs/system/perception.md" &&
-        content.includes("Boulder") &&
-        content.includes("Crater")
-      ) {
-        htmlParts.push(renderPositiveNegativeObstaclesDiagram(resolveImg, getImageDimensions));
-      } else if (
-        currentPage.repoRel === "docs/system/navigation-and-mission.md" &&
-        content.includes("[XX]")
-      ) {
-        htmlParts.push(renderCostmapInflationDiagram(resolveImg, getImageDimensions));
-      } else if (
+      if (
         currentPage.repoRel === "docs/system/teleop-and-control.md" &&
         content.includes("44 52")
       ) {
@@ -752,83 +689,6 @@ function parseMarkdown(md, currentPage, pageMap, glossaryCatalogue) {
     }
     const paraText = paraLines.join(" ");
     htmlParts.push(`<p>${formatInline(paraText, currentPage, pageMap, glossaryCtx)}</p>`);
-
-    function renderPhotoFigure(imgRel, alt, caption, variant = "") {
-      const src = relativeHref(currentPage.outRel, imgRel);
-      const dims = getImageDimensions(imgRel);
-      const dimAttrs = dims ? ` width="${dims.width}" height="${dims.height}"` : "";
-      const cls = variant ? ` ${variant}` : "";
-      return `<figure class="photo-figure"><div class="photo-frame${cls}"><img src="${src}" alt="${escapeHtml(
-        alt
-      )}"${dimAttrs} loading="lazy" decoding="async"/></div><figcaption class="figure-caption">${caption}</figcaption></figure>`;
-    }
-
-    if (
-      currentPage.repoRel === "docs/system/sensors.md" &&
-      currentH2Section?.id === "stereo-depth-on-sand" &&
-      paraText.includes("active stereo")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/oak-d-pro.png",
-          "Luxonis OAK-D Pro active stereo camera",
-          "Luxonis OAK-D Pro front face: left and right monochrome stereo lenses on the outer edges, centre colour camera, and the infrared dot projector and flood LED between them. Image: Luxonis.",
-          "is-product"
-        )
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/system/sensors.md" &&
-      currentH2Section?.id === "lidar-field-of-view" &&
-      paraText.includes("Rev 7")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/ouster-os1.png",
-          "Ouster OS1-128 Rev 7 LiDAR sensor",
-          "Ouster OS1-128 3D spinning LiDAR sensor. Its 128 vertical laser beams sweep 360 degrees horizontally across a 42.4-degree vertical field of view. Image: Ouster."
-        )
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/system/perception.md" &&
-      !currentH2Section &&
-      paraText.includes("moving camera frame")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/point-cloud.jpg",
-          "3D LiDAR point cloud captured by an Ouster OS1",
-          "Example 3D point cloud captured by an Ouster OS1 LiDAR, coloured by surface reflectivity. <a href=\"https://commons.wikimedia.org/wiki/File:Ouster_OS1-64_lidar_point_cloud_of_intersection_of_Folsom_and_Dore_St,_San_Francisco.png\">Image</a>: Daniel L. Lu, <a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>."
-        )
-      );
-    }
-    if (
-      currentPage.repoRel === "docs/jetson.md" &&
-      !currentH2Section &&
-      paraText.includes("JetPack 7.2.1")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/jetson-orin-nano.jpg",
-          "NVIDIA Jetson Orin Nano Super Developer Kit",
-          "NVIDIA Jetson Orin Nano Super Developer Kit, the rover's main onboard compute module running ROS 2 Jazzy in 25 W mode. Image: NVIDIA."
-        )
-      );
-    }
-    if (
-      currentPage.repoRel === "firmware/teensy_drive/README.md" &&
-      !currentH2Section &&
-      paraText.includes("LED_BUILTIN")
-    ) {
-      htmlParts.push(
-        renderPhotoFigure(
-          "images/teensy41.jpg",
-          "PJRC Teensy 4.1 microcontroller board, top and bottom views",
-          "PJRC Teensy 4.1 board (top and bottom views), showing the USB micro-B host port, IMXRT1062 processor and 3.3 V I/O pins. <a href=\"https://commons.wikimedia.org/wiki/File:Teensy_4.1.jpg\">Photo</a>: SpencerWF, CC0."
-        )
-      );
-    }
   }
 
   return { bodyHtml: htmlParts.join("\n"), tocSections };
@@ -1404,11 +1264,6 @@ function copyStaticAssets() {
   }
   const distImages = path.join(DIST_DIR, "images");
   fs.mkdirSync(distImages, { recursive: true });
-  if (fs.existsSync(IMAGES_DIR)) {
-    for (const f of fs.readdirSync(IMAGES_DIR)) {
-      fs.copyFileSync(path.join(IMAGES_DIR, f), path.join(distImages, f));
-    }
-  }
   fs.cpSync(DOC_IMAGES_DIR, path.join(DIST_DIR, "docs", "images"), { recursive: true });
   fs.cpSync(FIGURES_DIR, path.join(DIST_DIR, "figures"), { recursive: true });
 }
@@ -1809,7 +1664,7 @@ function buildAllPages() {
         else setTimeout(finish, 160);
       };
 
-      document.querySelectorAll("#doc-article .figure-frame img, #doc-article .photo-frame img").forEach((img) => {
+      document.querySelectorAll("#doc-article .figure-frame img").forEach((img) => {
         img.setAttribute("tabindex", "0");
         img.setAttribute("role", "button");
         img.addEventListener("click", () => openLightbox(img));

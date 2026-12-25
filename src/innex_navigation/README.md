@@ -1,6 +1,6 @@
 # innex_navigation
 
-Owned by Pod 4, implementing [Chunk 4: Navigation and mission](../../docs/interfaces.md#chunk-4-navigation-and-mission) (Nav2 configuration and `mission_executive`).
+This package holds no nodes. Read [Navigation and mission](../../docs/system/navigation-and-mission.md) for the navigation and cycle concepts that a future stack must meet.
 
 ## Launch
 

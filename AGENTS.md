@@ -41,7 +41,7 @@ Read the documentation for these exact versions, and cite it. Do not use answers
 - Write a comment only for a reason, unit or hardware fact that the code cannot show.
 - Write launch files in XML (`*.launch.xml`), unless a launch needs the Python API. Keep them flat. Do not add code that waits for nodes to be ready.
 - Use `on_exit="shutdown"` only for the nodes that stop the drive (`cmd_vel_watchdog` and `drive_bridge`), and for Gazebo and its main bridge in `innex_sim`.
-- If you change a topic, frame, parameter or protocol, update [docs/interfaces.md](docs/interfaces.md) or [docs/system-design.md](docs/system-design.md) in the same pull request.
+- If you change a topic, frame, parameter or protocol, update its page in [docs/interfaces/](docs/interfaces/) or [docs/system-design.md](docs/system-design.md) in the same pull request.
 
 ## Test
 

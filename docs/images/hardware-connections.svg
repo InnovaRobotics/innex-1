@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 370" role="img" aria-labelledby="hardware-connections-title" font-family="'Plus Jakarta Sans Variable','Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif" font-size="17">
+  <title id="hardware-connections-title">The gamepad plugs into the laptop by USB. The laptop connects to the router by Ethernet, and the router to the Jetson by Wi-Fi. On the rover, the Jetson connects to the cameras by USB, the LiDAR by Ethernet and the Teensy by USB. The Teensy controls the belt driver, the actuator drivers and three Sabertooth motor controllers.</title>
+  <rect width="760" height="370" fill="#141414"/>
+  <rect x="20" y="24" width="110" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="75" y="52" fill="#f5f5f5" text-anchor="middle" font-size="16">Gamepad</text>
+  <rect x="20" y="118" width="110" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="75" y="146" fill="#f5f5f5" text-anchor="middle" font-size="16">Laptop</text>
+  <rect x="20" y="212" width="110" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="75" y="240" fill="#f5f5f5" text-anchor="middle" font-size="16">Router</text>
+  <rect x="240" y="212" width="120" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="300" y="240" fill="#f5f5f5" text-anchor="middle" font-size="16">Jetson</text>
+  <rect x="240" y="118" width="120" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="300" y="146" fill="#f5f5f5" text-anchor="middle" font-size="16">Teensy</text>
+  <rect x="240" y="306" width="120" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="300" y="334" fill="#f5f5f5" text-anchor="middle" font-size="16">Two cameras</text>
+  <rect x="420" y="306" width="120" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="480" y="334" fill="#f5f5f5" text-anchor="middle" font-size="16">LiDAR</text>
+  <rect x="440" y="24" width="140" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="510" y="52" fill="#f5f5f5" text-anchor="middle" font-size="16">Belt driver</text>
+  <rect x="440" y="84" width="140" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="510" y="112" fill="#f5f5f5" text-anchor="middle" font-size="16">Actuator drivers</text>
+  <rect x="440" y="152" width="140" height="44" rx="3" stroke="#f5f5f5" fill="none"/>
+  <text x="510" y="180" fill="#f5f5f5" text-anchor="middle" font-size="16">3 Sabertooths</text>
+  <path d="M583.0 46.0L607.0 46.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M600.4 41.5L607.0 46.0L600.4 50.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="614" y="52" fill="#c8c8c8" text-anchor="start" font-size="15">Bucket ladder</text>
+  <path d="M583.0 106.0L607.0 106.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M600.4 101.5L607.0 106.0L600.4 110.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="614" y="112" fill="#c8c8c8" text-anchor="start" font-size="15">Lift, gate, vibration</text>
+  <path d="M583.0 174.0L607.0 174.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M600.4 169.5L607.0 174.0L600.4 178.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="614" y="180" fill="#c8c8c8" text-anchor="start" font-size="15">Six wheels</text>
+  <path d="M75.0 71.0L75.0 115.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M79.5 108.4L75.0 115.0L70.5 108.4" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="84" y="98" fill="#c8c8c8" text-anchor="start" font-size="14">USB</text>
+  <path d="M75.0 165.0L75.0 209.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M79.5 202.4L75.0 209.0L70.5 202.4M70.5 171.6L75.0 165.0L79.5 171.6" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="84" y="192" fill="#c8c8c8" text-anchor="start" font-size="14">Ethernet</text>
+  <path d="M133.0 234.0L237.0 234.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M230.4 229.5L237.0 234.0L230.4 238.5M139.6 238.5L133.0 234.0L139.6 229.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="185" y="226" fill="#c8c8c8" text-anchor="middle" font-size="14">Wi-Fi</text>
+  <path d="M300.0 209.0L300.0 165.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M295.5 171.6L300.0 165.0L304.5 171.6M304.5 202.4L300.0 209.0L295.5 202.4" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="309" y="192" fill="#c8c8c8" text-anchor="start" font-size="14">USB</text>
+  <path d="M300.0 303.0L300.0 259.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M295.5 265.6L300.0 259.0L304.5 265.6M304.5 296.4L300.0 303.0L295.5 296.4" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="309" y="286" fill="#c8c8c8" text-anchor="start" font-size="14">USB</text>
+  <path d="M480.0 303.0L480.0 234.0L363.0 234.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M369.6 238.5L363.0 234.0L369.6 229.5M484.5 296.4L480.0 303.0L475.5 296.4" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <text x="489" y="276" fill="#c8c8c8" text-anchor="start" font-size="14">Ethernet</text>
+  <path d="M363.0 140.0L400.0 140.0L400.0 46.0L437.0 46.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M430.4 41.5L437.0 46.0L430.4 50.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M400.0 106.0L437.0 106.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M430.4 101.5L437.0 106.0L430.4 110.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M400.0 140.0L400.0 174.0L437.0 174.0" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+  <path d="M430.4 169.5L437.0 174.0L430.4 178.5" stroke="#c8c8c8" stroke-width="1.5" fill="none"/>
+</svg>

@@ -1,65 +1,54 @@
 # Navigation and mission
 
-Knowing where the rover sits and where obstacles lie does not move the wheels on its own. Navigation converts a target zone into a collision-free path around hazards and follows it with `/cmd_vel` commands, while the mission layer sequences the excavation cycle, coordinates automated digging and dumping, and stops cleanly when time runs short or a step fails.
+During an autonomous run, the rover has to cross a field of random boulders and craters, dig sand, drive back to the berm and dump. Navigation picks a clear path and steers along it with `/cmd_vel` commands. A mission loop decides which step comes next and when to stop.
 
-Keeping hazard detection in [Perception](perception.md), pose estimation in [Localisation](localisation.md) and motor watchdogs in [Teleop and rover control](teleop-and-control.md) allows route planning and mission logic to be tested independently in [`innex_sim`](../../src/innex_sim/README.md).
-
-**Status:** Agreed design (Nav2 configuration and `mission_executive` state machine are specified in [Chunk 4 of Software interfaces](../interfaces.md#chunk-4-navigation-and-mission-executive)).
+`src/innex_navigation` holds no nodes. This page explains the ideas and competition constraints that a navigation and mission stack for INNEX-1 must handle, not running code.
 
 ## Costmap inflation
 
-Judges place boulders and craters at random before every round, and the rules forbid pre-programmed "point and traverse" paths. Navigation therefore plans on a live **costmap**: a 2D grid over the arena floor where each cell stores the cost of placing `base_link` on that square.
+Judges place boulders and craters at random before each round, and competition rules forbid pre-programmed paths across the arena. A planner therefore builds a live **costmap**: a 2D grid over the floor where each square holds a cost for placing the rover's centre there.
 
-If a planner treated `base_link` as a zero-width point and routed 5 cm past a boulder cell, INNEX-1's 0.80 m width and 1.37 m length would drive all three side wheels straight over the rock for a 30-point penalty. Costmaps prevent body collisions through **inflation**, surrounding every lethal obstacle cell with outward rings of decreasing cost:
+If a planner treated the rover as a single point and routed 5 cm past a boulder, the tyres would clip the rock for a 30-point penalty. Costmaps avoid this through **inflation**, which wraps each boulder in two bands around its centre.
 
-```text
-   10  40  40  40  10
-   40  99  99  99  40
-   40  99 [XX] 99  40   <- lethal boulder (XX), inscribed ring (99), buffer (40, 10)
-   40  99  99  99  40
-   10  40  40  40  10
-```
+![Seen from above, a boulder with two rings round it. The rover is a rectangle on a path. Its centre stays outside the inner ring, which is half the rover wide, so its side clears the boulder.](../images/costmap-inflation.svg)
+*The hatched inner ring marks places where any heading hits the boulder. The dashed outer ring costs more to drive through, so the path of the rover's centre curves below it.*
 
-Any cell closer than the rover's inscribed half-width (~0.34 m) receives an impassable cost (`99`), preventing the chassis from touching the rock at any heading. Cells slightly farther out receive a gradually decreasing buffer cost (`40`, `10`) that guides routes through open lanes where space allows, while still permitting footprint-checked paths through narrow gaps. As the rover moves forward and uncovers a crater behind a boulder, perception updates the `[XX]` cells and the planner recalculates the lowest-cost route.
+INNEX-1 is `0.80 m` wide across the outside of the tyres (`0.675 m` between wheel centres) and `1.37 m` long from the rear tyres to the front of the bucket ladder. Half its width is `0.40 m`.
+
+If the rover's centre enters the hatched inner ring (closer than `0.40 m` to the boulder), some part of the rover hits the rock whichever way it faces. That band is always blocked.
+
+Further out, between half the width and half the length, whether the rover hits depends on the way it faces, because it's longer than it is wide. There the planner checks the rover's full rectangular outline against the boulder.
+
+The dashed outer ring gives those nearby squares a higher cost than open sand. That nudges routes into wide lanes when room allows, while still letting the rover slip through tighter gaps when it fits. As the rover drives and uncovers hidden craters, the costmap updates live and the planner picks a fresh route.
 
 ## Driving directions
 
-INNEX-1 is asymmetric front to back: the bucket ladder extends 15 cm ahead of the front chassis, while the dump chute empties from the lower rear. The rover therefore enters the excavation zone forwards to dig, and approaches the berm target area (1.5 m × 0.9 m) backwards to dump.
+INNEX-1 is asymmetric front to back. The bucket ladder extends `0.15 m` ahead of the chassis, and the dump chute empties from the rear. The rover must enter the excavation zone forwards to dig, and back up to the berm (`1.5 m × 0.9 m`) to dump.
 
-That layout creates a clear trajectory trade-off on the return crossing. Turning 180 degrees on the spot twice per cycle drags the outer tyres sideways across loose sand, burning energy and adding odometry slip (see [Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)).
+Turning 180 degrees on the spot twice per cycle drags the outer paddle tyres sideways across loose sand. That wastes energy and adds wheel slip to odometry ([Skid-steer kinematics](teleop-and-control.md#skid-steer-kinematics)). Driving forwards to dig and reversing back to the berm avoids both spot turns.
 
-Driving forwards to excavate and reversing across the obstacle zone to the berm eliminates both spot turns. Nav2's `SmacPlannerHybrid` supports this using **Reeds-Shepp curves** (shortest smooth forward-and-reverse paths for vehicles with a turning radius), paired with the rear OAK-D Pro camera for obstacle detection.
+A planner built for this layout uses the rover's rectangular outline and shortest smooth paths that mix forward and reverse driving. Those paths are called **Reeds-Shepp curves**. Reversing across obstacles also depends on the rear OAK-D Pro camera to detect boulders and craters behind the rover.
 
 ## Mission cycle
 
-The mission executive steps through the excavation cycle shown in the diagram, publishing its active stage and transition reason over read-only telemetry to Foxglove.
+One autonomous run repeats a loop between the excavation zone and the construction zone.
 
-```mermaid
-flowchart TD
-    localise["Localise in start zone"] --> travel1["Travel to excavation zone"]
-    travel1 --> dig["Dig sand"]
-    dig --> travel2["Return to construction zone"]
-    travel2 --> dump["Align and dump"]
-    dump --> decide{"Time and energy favour another cycle?"}
-    decide -->|yes| travel1
-    decide -->|no| stop["Stop safely"]
-```
+![The arena from above. The rover drives from the start zone, round boulders and craters, to the excavation zone at the far end. It digs, drives back to the construction zone and dumps on the berm. The next cycle starts from the berm.](../images/mission-cycle.svg)
+*The solid arrow shows the rover driving out around boulders and craters to dig. The dashed arrow shows it driving back to dump on the hatched berm.*
 
-Notice the decision step at the bottom of the loop. Under the provisional 4 November organiser clarification, the time `T` in both berm scoring formulas (`4.4 * V / (T * m)` and `1.5 * V / (T * E)`) is the actual run duration when the team ends the run, and full autonomy (600 points) requires at least two complete cycles with a scoring berm. Because total energy `E` only increases over time, stopping cleanly after two fast cycles can score higher than continuing into a slow third pass.
+Under the provisional 4 November organiser clarification, run time `T` in both berm scoring formulas (`4.4 * V / (T * m)` and `1.5 * V / (T * E)`) is the elapsed time when the team ends the run. Full autonomy (600 points) requires at least two complete cycles with a scoring berm. Because total energy `E` only rises with time, stopping cleanly after two fast cycles can score higher than starting a slow third pass.
 
-## Readiness and recovery
+Before moving in autonomy, a mission controller must confirm that odometry and arena poses are arriving at rate and that the `map -> odom -> base_link` transform chain is fresh. It also checks that the beacon tag was detected recently (because covariance doesn't grow while the tag is hidden) and that no E-stop is latched.
 
-Before starting an autonomous run, `mission_executive` verifies readiness once: `/lidar/odom`, `/odometry/global`, and `/ouster/imu` are arriving at rate, the `map -> odom -> base_link` transform chain is fresh, pose covariance sits within threshold, the tag was seen recently, and camera and LiDAR topics are active. The covariance does not show the age of the last sighting. Refusing to start when a check fails prevents missing transforms or silent sensors from masquerading as path-planning defects.
-
-During a run, loose sand or sensor shadows can still stall progress. A **recovery** is a short fallback action (clearing stale costmap cells locally around a blocked pose with Nav2's `ClearCostmapAroundPose` without wiping valid craters elsewhere, backing up 0.4 m, or pausing for a fresh scan) bounded by strict retry and time limits. Reaching those limits stops all motors and reports `FAILED` on `/mission/stage` so the operator can announce failure and resume manual control without draining the battery in a rut.
+During a run, loose sand or sensor shadows can stall progress. Any recovery (such as clearing stale marks around the rover, backing up briefly, or pausing for a fresh scan) needs strict retry and time limits. Once those limits run out, the rover stops and reports failure.
 
 ## Hands-free boundaries
 
-Competition rules define the exact physical boundary where manual control must stop for each autonomy tier (excavation, dump, travel, and full autonomy); see [Autonomy conditions](../rules.md#autonomy-conditions) and [Hands-free rules](../rules.md#hands-free-rules). Beyond that boundary, mission control sends zero commands, pose updates, or obstacle edits.
+Competition rules define the exact point where manual control must stop for each autonomy tier (excavation, dump, travel and full autonomy). See [Autonomy conditions](../rules.md#autonomy-conditions) and [Hands-free rules](../rules.md#hands-free-rules). Past that boundary, the operator laptop must send zero commands, pose updates or obstacle edits.
 
 ## Further reading
 
-- [Software interfaces: Chunk 4 (Navigation and mission)](../interfaces.md#chunk-4-navigation-and-mission-executive) and [Competition rules](../rules.md#autonomy-penalties)
+- [Perception and sensor interfaces](../interfaces/perception.md#limits-and-gaps) and [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
 - [Nav2 Jazzy documentation](https://docs.nav2.org/)
 - [Nav2 Smac Planner](https://docs.nav2.org/configuration/packages/configuring-smac-planner.html) and [Regulated Pure Pursuit](https://docs.nav2.org/configuration/packages/configuring-regulated-pure-pursuit.html)
 

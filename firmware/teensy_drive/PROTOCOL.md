@@ -17,7 +17,7 @@
 | 20 | 2 | Signed 16-bit gate (`-1000` to `1000`) |
 | 22 | 2 | CRC-16/CCITT-FALSE over bytes 0 to 21 |
 
-Targets are absolute setpoints, and positive wheel values mean forward on both sides. `1650` mrad/s is the prototype cap until the block test (`INX-142`).
+Targets are absolute setpoints, and positive wheel values mean forward on both sides. `1650` mrad/s is the prototype cap (estimate, to be confirmed on blocks).
 
 ## Status frame
 

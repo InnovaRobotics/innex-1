@@ -8,7 +8,7 @@ A ROS 2 interface for a long-running task, such as a dump sequence. A client sen
 ## Active stereo
 <!-- subtitle: Infrared-projected depth sensing -->
 
-A stereo camera pair aided by an onboard infrared dot projector so depth matching still works on featureless sand. See [Sensors](system/sensors.md#stereo-depth-on-sand).
+A pair of cameras that measures distance by matching the same scene from two slightly different spots, helped by an infrared dot pattern projected onto the ground. Plain sand looks the same everywhere, so those dots give the cameras features to match. INNEX-1 uses OAK-D Pro cameras for depth sensing. See [Sensors](system/sensors.md#stereo-depth-on-sand).
 
 ## AprilTag
 <!-- subtitle: Square visual fiducial marker | aliases: AprilTags -->
@@ -28,7 +28,7 @@ A brushless direct current motor. Because an electronic controller must energise
 ## Bridge
 <!-- subtitle: Protocol and format translator -->
 
-Software that translates messages between two systems with different protocols or formats. In simulation, `ros_gz_bridge` connects Gazebo Harmonic and ROS 2; on the rover, [`innex_drive_bridge`](../src/innex_drive_bridge/README.md) translates `/cmd_vel` and `/mechanism_cmd` into 24-byte USB serial frames for the Teensy, and `foxglove_bridge` streams allow-listed ROS 2 topics (such as `/oak_front/video` and `/oak_rear/video` from [`innex_video`](../src/innex_video/README.md)) to Foxglove over a WebSocket. See [`ros_gz_bridge`](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md) and [`foxglove_bridge`](https://index.ros.org/p/foxglove_bridge/).
+Software that translates messages between two systems with different protocols or formats. In simulation, `ros_gz_bridge` connects Gazebo Harmonic and ROS 2; on the rover, [`innex_drive_bridge`](../src/innex_drive_bridge/README.md) converts `/cmd_vel` and `/mechanism_cmd` into 24-byte USB serial frames for the Teensy, and `foxglove_bridge` streams allow-listed topics to Foxglove over a WebSocket. See [`ros_gz_bridge`](https://github.com/gazebosim/ros_gz/blob/jazzy/ros_gz_bridge/README.md) and [`foxglove_bridge`](https://index.ros.org/p/foxglove_bridge/).
 
 ## Costmap
 <!-- subtitle: 2D traversability penalty grid | aliases: costmaps -->
@@ -38,12 +38,12 @@ A 2D grid overlaid on the arena floor where every cell stores a numerical cost f
 ## Covariance
 <!-- subtitle: Measurement uncertainty matrix | aliases: covariances, variance -->
 
-A matrix describing how uncertain a multi-variable measurement or pose estimate is, and how errors in one variable (such as heading) couple into another (such as sideways position). State-estimation filters use covariance to weight competing sensors. See [Localisation](system/localisation.md) and [Sensors](system/sensors.md).
+A grid of numbers that describes how uncertain a position or measurement is, and whether errors in two numbers (such as heading and sideways position) tend to happen together. Smaller numbers mean the estimate is tighter. INNEX-1's localisation nodes attach a covariance to `/lidar/odom` and `/odometry/global`. See [Localisation](system/localisation.md) and [Sensors](system/sensors.md).
 
 ## CRC-16
 <!-- subtitle: 16-bit frame checksum -->
 
-A 16-bit cyclic redundancy check appended to each USB serial drive packet so the Teensy detects and drops bit errors caused by motor noise. See [Teleop and rover control](system/teleop-and-control.md#serial-packet-format).
+A short 16-bit check number calculated from a message's bytes and sent at the end of the message. If motor noise flips a bit on the USB cable, the recalculated check number won't match and the Teensy drops the bad command. See [Drive serial protocol](../firmware/teensy_drive/PROTOCOL.md).
 
 ## Crop box
 <!-- subtitle: 3D body-frame point filter -->
@@ -53,7 +53,12 @@ A 3D bounding filter in `base_link` that strips sensor returns hitting the rover
 ## DDS
 <!-- subtitle: Data Distribution Service -->
 
-Data Distribution Service, the underlying middleware ROS 2 uses for node discovery and message transport. Default UDP multicast discovery frequently fails over Wi-Fi, so wireless links use static peers or an alternative middleware such as `rmw_zenoh`. See [Comms](system/comms.md), [ROS 2 discovery concepts](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Discovery.html) and [`rmw_zenoh`](https://github.com/ros2/rmw_zenoh).
+The networking layer ROS 2 uses so nodes can find each other and pass messages. Automatic discovery relies on broadcast packets that often fail over Wi-Fi, so INNEX-1 lists peer IP addresses explicitly in `scripts/env.sh`. See [Comms](system/comms.md) and [ROS 2 discovery concepts](https://docs.ros.org/en/jazzy/Concepts/Basic/About-Discovery.html).
+
+## Decision margin
+<!-- subtitle: AprilTag detection confidence -->
+
+A score reported by `apriltag_ros` measuring how clearly the black-and-white cells in a detected tag stand out from the background. `arena_pose_node` drops sightings with a decision margin below 40. See [Localisation interfaces](interfaces/localisation.md).
 
 ## E-stop
 <!-- subtitle: Latching hardware emergency cut-off -->
@@ -63,7 +68,7 @@ Emergency stop, a latching red hardware button required by the rules. One push h
 ## EKF
 <!-- subtitle: Extended Kalman filter | aliases: extended Kalman filter, Kalman filter -->
 
-Extended Kalman filter, a state-estimation algorithm that projects motion forward using a curved (non-linear) motion model and incorporates incoming sensor readings weighted by their covariances. INNEX-1 uses [LiDAR odometry](system/localisation.md#lidar-odometry) and a median of tag sightings instead. See [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
+A common robotics algorithm that combines several noisy sensor readings over time, giving more weight to the readings with smaller error. INNEX-1 doesn't use an EKF; it uses [LiDAR odometry](system/localisation.md#lidar-odometry) and the median of recent AprilTag sightings instead. See [Nav2 `robot_localization` setup](https://docs.nav2.org/jazzy/configuration_and_development/first_time_robot_setup_guide/odom/setup_robot_localization/).
 
 ## Encoder
 <!-- subtitle: Hall-effect quadrature rotation sensor | aliases: encoders, quadrature encoder, quadrature encoders -->
@@ -133,7 +138,7 @@ One typed unit of data published on a ROS 2 topic. For example, `geometry_msgs/m
 ## Mux
 <!-- subtitle: Command source multiplexer | aliases: multiplexer, command multiplexer -->
 
-Multiplexer, software that arbitrates between several command sources and forwards only one at a time. An onboard command mux between teleop and autonomy passes commands from only one source to each motor and gives operator stop highest priority. See [Teleop and rover control](system/teleop-and-control.md) and [`twist_mux`](https://index.ros.org/p/twist_mux/).
+Multiplexer, software that selects one of several command sources and forwards only that source at a time. When a rover mixes teleop and autonomy, a mux prevents conflicting commands from reaching the motors together. See [`twist_mux`](https://index.ros.org/p/twist_mux/).
 
 ## Negative obstacle
 <!-- subtitle: Depression or crater below ground -->
@@ -153,7 +158,7 @@ An estimate of how far and in what direction the rover has moved, computed by su
 ## Packet Serial
 <!-- subtitle: Addressed Sabertooth UART protocol -->
 
-A checksummed binary UART protocol used by the Teensy 4.1 to command multiple Sabertooth 2x32 motor controllers on a shared serial bus. See [System design](system-design.md#hardware).
+A binary message format with a check byte that lets the Teensy 4.1 control several Sabertooth 2x32 motor controllers over one shared wire. Each controller listens for its own address number. See [System design](system-design.md#hardware).
 
 ## Point cloud
 <!-- subtitle: 3D surface sample set | aliases: point clouds -->
@@ -168,7 +173,7 @@ The rover's position (`x`, `y`, `z`) and orientation (heading, roll and pitch) e
 ## QoS
 <!-- subtitle: Quality of service | aliases: quality of service -->
 
-Quality of service, per-topic ROS 2 settings governing reliability, history depth and durability. Incompatible QoS profiles between a publisher and subscriber silently prevent messages from connecting. See [Sensors](system/sensors.md#quality-of-service) and [ROS 2 Jazzy QoS settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html).
+Per-topic ROS 2 delivery rules, such as whether a dropped message is sent again (`RELIABLE` or `BEST_EFFORT`) and how many old messages are kept. If a sender and receiver pick incompatible rules, ROS 2 doesn't connect them and logs no error. See [Quality of service](system/sensors.md#quality-of-service) and [ROS 2 Jazzy QoS settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html).
 
 ## Real-time factor
 <!-- subtitle: Simulation speed ratio | aliases: RTF -->
@@ -188,7 +193,7 @@ ROS Enhancement Proposals that establish coordinate conventions. REP 103 specifi
 ## Setpoint
 <!-- subtitle: Absolute controller target | aliases: setpoints -->
 
-An absolute target value sent to a controller, such as a wheel angular velocity in mrad/s or an actuator position, instead of a relative increment from the previous value. See [Teleop and rover control](system/teleop-and-control.md).
+An exact target value sent to a motor or actuator, such as "spin the left wheel at 1,000 mrad/s", rather than "spin a little faster". Because each command is complete on its own, a dropped packet doesn't make the speed drift. See [Teleop and rover control](system/teleop-and-control.md).
 
 ## Skid steer
 <!-- subtitle: Differential six-wheel steering | aliases: skid-steer -->
@@ -214,6 +219,16 @@ A named publish-subscribe stream of ROS 2 messages, such as `/cmd_vel` for veloc
 <!-- subtitle: Unified Robot Description Format | aliases: URDF, xacro -->
 
 URDF (Unified Robot Description Format) is an XML file describing the rover's links, joints, masses and sensor frames. Xacro is a macro language that expands into URDF so parts and dimensions stay reusable. See [Simulation](system/simulation.md) and [ROS 2 Jazzy URDF tutorials](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/URDF/URDF-Main.html).
+
+## VGICP
+<!-- subtitle: Voxelised generalised iterative closest point -->
+
+A fast scan-matching algorithm from `small_gicp` that divides the map into 3D cubes (voxels) and aligns each new LiDAR scan point against a small flat patch in the nearest cube. `lidar_odometry_node` runs it 10 times a second to track how far the rover moved. See [LiDAR odometry](system/localisation.md#lidar-odometry) and [`small_gicp`](https://github.com/koide3/small_gicp).
+
+## Voxel
+<!-- subtitle: 3D grid cube | aliases: voxels -->
+
+A single cube in a 3D grid that groups nearby sensor points together. `lidar_odometry_node` stores one surface patch per 0.3 m voxel so matching stays fast enough to run 10 times a second. See [LiDAR odometry](system/localisation.md#lidar-odometry).
 
 ## Watchdog
 <!-- subtitle: Safety deadline timer | aliases: watchdogs -->

@@ -86,4 +86,4 @@ Hold `i` or `,` to drive forwards or backwards, hold `j` or `l` to turn, and pre
 | Gazebo opens and closes with an `OGRE EXCEPTION` | Software rendering is off. Run `source ~/.bashrc`. Check that `~/.bashrc` contains `export LIBGL_ALWAYS_SOFTWARE=1`. |
 | No window opens for Gazebo | In an admin terminal, run `wsl --update`, then `wsl --shutdown`. Open Ubuntu again. |
 | Foxglove cannot connect to `localhost` | In Ubuntu, run `hostname -I`. In Foxglove, use `ws://IP_ADDRESS:8765` with the first address. |
-| Windows is slow while Ubuntu runs | Limit the WSL memory, as described above. |
+| Windows is slow while Ubuntu runs | Limit the WSL memory as described in [Limit WSL memory](#limit-wsl-memory-optional). |
