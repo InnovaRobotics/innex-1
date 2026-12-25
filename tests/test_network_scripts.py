@@ -153,11 +153,24 @@ bash -c "${!#}"
     assert not (tmp_path / 'stepped').exists()
     assert (tmp_path / 'innex-deploy.log').read_text() == log_after_deploy
 
-    assert deploy('--comm-check', FREQ='2412').returncode != 0
+    wrong_band = deploy('--comm-check', FREQ='2412.0')
+    assert wrong_band.returncode != 0
+    assert 'move the Jetson to rover-5, then switch off 2.4 GHz' in wrong_band.stderr
+    wrong_band = deploy('--comm-check', '--band', '2.4', FREQ='5180.0')
+    assert wrong_band.returncode != 0
+    assert 'switch on 2.4 GHz, then move the Jetson to rover-24' in wrong_band.stderr
+    # The judges check channel 1. Channel 11 is 2.4 GHz too, but it does not pass.
+    assert deploy('--comm-check', '--band', '2.4', FREQ='2462.0').returncode != 0
+    channel_1 = deploy('--comm-check', '--band', '2.4', FREQ='2412.0', INNEX_SSID='test')
+    assert channel_1.returncode == 0, channel_1.stderr
+    # Switching off 2.4 GHz now would cut off the rover, so the checklist must say to move first.
+    assert 'move the Jetson to rover-5, then switch off 2.4 GHz' in channel_1.stdout
+    assert deploy('--comm-check', '--band', '6').returncode != 0
     assert deploy('--comm-check', NO_SOCKET='1', ROS_IDLE='0').returncode != 0
     assert deploy('--comm-check', INNEX_SSID='other').returncode != 0
-    ok_check = deploy('--comm-check', INNEX_SSID='test')
-    assert ok_check.returncode == 0, ok_check.stderr
+    for band in ([], ['--band', '5']):
+        ok_check = deploy('--comm-check', *band, INNEX_SSID='test')
+        assert ok_check.returncode == 0, ok_check.stderr
     assert '15 minutes' in ok_check.stdout
     assert (tmp_path / 'innex-deploy.log').read_text() == log_after_deploy
     (tmp_path / 'innex-1' / 'local-edit').touch()

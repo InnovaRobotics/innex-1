@@ -7,20 +7,22 @@ source config/network.env
 usage() {
   cat <<HELP
 Usage: ./scripts/deploy_jetson.sh <git-ref> [--host $INNEX_LAN_HOST|$INNEX_USB_HOST]
-       [--no-build] [--comm-check] [--allow-tailscale]
+       [--no-build] [--comm-check] [--band 2.4|5] [--allow-tailscale]
 The default host is $INNEX_LAN_HOST. Use --allow-tailscale with --host $INNEX_TAILSCALE_HOST.
---comm-check is read-only: it verifies the deployed commit (default HEAD), 5 GHz Wi-Fi,
+--comm-check is read-only: it verifies the deployed commit (default HEAD), the Wi-Fi band,
 and clock drift without transferring files, stepping the clock, or writing a log entry.
+--band is the band the comm check expects: 5 (GHz, the default) or 2.4 (channel 1 only).
 HELP
 }
 die() { echo "$*" >&2; exit 1; }
-host=$INNEX_LAN_HOST ref='' build=1 check=0 tailscale=0
+host=$INNEX_LAN_HOST ref='' build=1 check=0 tailscale=0 band=5
 while (( $# )); do
   case $1 in
     -h|--help) usage; exit 0 ;;
     --host) host=${2:?Give the SSH host after --host.}; shift ;;
     --no-build) build=0 ;;
     --comm-check) check=1; build=0 ;;
+    --band) band=${2:?Give 2.4 or 5 after --band.}; shift ;;
     --allow-tailscale) tailscale=1 ;;
     -*) die "Unknown option $1" ;;
     *) [[ -z $ref ]] || die 'Give one Git reference.'; ref=$1 ;;
@@ -32,13 +34,14 @@ case $host in
   "$INNEX_LAN_HOST"|"$INNEX_USB_HOST") ;;
   *) die "Unknown SSH host $host" ;;
 esac
+[[ $band == 2.4 || $band == 5 ]] || die 'Give 2.4 or 5 after --band.'
 if [[ -z $ref && $check == 0 ]]; then usage >&2; exit 2; fi
 ref=${ref:-HEAD}
 sha=$(git rev-parse --verify "${ref}^{commit}")
 remote=(ssh -o BatchMode=yes -l "$INNEX_JETSON_USER" "$host")
 # SSH joins arguments into one shell command. Quote each value for the Jetson's Bash.
 printf -v args ' %q' "$INNEX_JETSON_WS" "$sha" "$check" "$INNEX_JETSON_IP" \
-  "$INNEX_JETSON_ETH_IP" "$INNEX_CPU_LIMIT" "${INNEX_SSID:-}"
+  "$INNEX_JETSON_ETH_IP" "$INNEX_CPU_LIMIT" "${INNEX_SSID:-}" "$band"
 head=$("${remote[@]}" "bash -s --$args" <<'PREFLIGHT'
 set -euo pipefail
 export LC_ALL=C
@@ -71,7 +74,12 @@ if (( $3 )); then
   echo "$link"
   ssid=$(sed -n 's/^[[:space:]]*SSID: //p' <<<"$link")
   [[ -n $ssid && $ssid == "${7:-$ssid}" ]] || die 'Check the assigned Wi-Fi name.'
-  grep -Eq 'freq: 5[0-8][0-9]{2}([.]0+)?$' <<<"$link" || die 'Connect the Jetson to 5 GHz Wi-Fi.'
+  if [[ $8 == 2.4 ]]; then
+    freq=2412 fix='switch on 2.4 GHz, then move the Jetson to rover-24'  # channel 1
+  else
+    freq='5[0-8][0-9]{2}' fix='move the Jetson to rover-5, then switch off 2.4 GHz'
+  fi
+  grep -Eq "freq: $freq([.]0+)?\$" <<<"$link" || die "Wrong Wi-Fi band: $fix."
   listener=$(ss -H -ltn 'sport = :8765')
   if [[ -z $listener ]] && pgrep -f foxglove_bridge >/dev/null; then
     die 'Foxglove Bridge is running without a listener on port 8765.'
@@ -162,5 +170,5 @@ if (( check )); then
   echo 'UKL comm check (15 minutes)
 1. Show the judges every wireless component on the rover.
 2. Demonstrate wireless control from the laptop.
-3. Switch off 2.4 GHz on request. Check that 5 GHz stays connected.'
+3. On request, move the Jetson to rover-5, then switch off 2.4 GHz. Drive again on 5 GHz.'
 fi
