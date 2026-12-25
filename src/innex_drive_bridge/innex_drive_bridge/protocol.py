@@ -17,7 +17,7 @@ MECHANISM_LIMIT = 1000  # full power, either way
 
 State = namedtuple('State', (
     'flags ack_seq left_ticks right_ticks belt_pulses gate_state battery_mv fault_code'))
-_STATE = struct.Struct('<2sBBIiiIhBxHHh')
+_STATE = struct.Struct('<3xBIiiI2xBxHH2x')
 
 
 def wheel_targets(
@@ -93,7 +93,5 @@ def take_state(buffer: bytearray) -> State | None:
             del buffer[0]
             continue
         del buffer[:STATE_SIZE]
-        (_, _, flags, ack, left, right, belt, _, gate, battery, fault,
-         _) = _STATE.unpack(frame[:-2])
-        newest = State(flags, ack, left, right, belt, gate, battery, fault)
+        newest = State(*_STATE.unpack(frame[:-2]))
     return newest
