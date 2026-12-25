@@ -19,6 +19,7 @@ constexpr uint8_t kEstopLatched = 4;
 constexpr uint8_t kTimeoutFault = 8;
 constexpr uint8_t kChainStalled = 16;  // the chain is the digging belt
 constexpr uint8_t kChainAlarm = 32;
+constexpr uint8_t kVibrationOn = 64;
 // Bits of the fault code. Each stays set until the Teensy restarts.
 constexpr uint16_t kLeftEncoderFault = 1;
 constexpr uint16_t kRightEncoderFault = 2;
