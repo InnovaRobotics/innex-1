@@ -5,15 +5,19 @@
 
 uint32_t sequence = 0;
 
-void send(int32_t left, int32_t right, bool rearm = false) {
+void send(int32_t left, int32_t right, bool rearm = false, int16_t lift = 0, int16_t belt = 0) {
     uint8_t frame[drive::kCommandSize];
-    drive::encode({++sequence, {left, right}, rearm}, frame);
+    drive::encode({++sequence, {left, right, lift, belt}, rearm}, frame);
     Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
 }
+
+int pulse_every_ms = 0;  // between the belt's speed pulses while it is enabled; 0 is jammed
 
 void waitMs(int duration) {
     for (int i = 0; i < duration; ++i) {
         ++fake_ms;
+        const bool turning = pin_level[20] == HIGH && pulse_every_ms;
+        if (turning && fake_ms % pulse_every_ms == 0) interrupt_handler[5]();
         loop();
     }
 }
@@ -22,6 +26,14 @@ void waitMs(int duration) {
 void command(int32_t left, int32_t right, int duration) {
     for (int i = 0; i < duration; i += 20) {
         send(left, right);
+        waitMs(20);
+    }
+}
+
+// The same, for the belt and the lift.
+void work(int16_t belt, int16_t lift, int duration) {
+    for (int i = 0; i < duration; i += 20) {
+        send(0, 0, false, lift, belt);
         waitMs(20);
     }
 }
@@ -52,6 +64,8 @@ void setUp() {
     Serial1.space = 63;
     Serial.space = 6144;
     pin_level[kMotorPowerPin] = HIGH;
+    pin_level[27] = HIGH;  // no alarm
+    pulse_every_ms = 0;
     command(0, 0, 1200);
     pressStart();
     Serial1.sent.clear();
@@ -59,6 +73,130 @@ void setUp() {
     counter_writes.clear();
 }
 void tearDown() {}
+
+int pwm_after_setup[42];
+
+void test_belt_and_lift_pins_start_off() {
+    for (int pin : {20, 21, 26}) {
+        TEST_ASSERT_EQUAL_INT(OUTPUT, pin_mode[pin]);
+        TEST_ASSERT_EQUAL_INT(LOW, level_at_output[pin]);
+    }
+    TEST_ASSERT_EQUAL_INT(0, pwm_after_setup[22]);
+    TEST_ASSERT_EQUAL_INT(0, pwm_after_setup[23]);
+    TEST_ASSERT_EQUAL_FLOAT(1000, pwm_hz[22]);
+    TEST_ASSERT_EQUAL_FLOAT(18000, pwm_hz[23]);
+    TEST_ASSERT_EQUAL_INT(INPUT_PULLUP, pin_mode[5]);
+    TEST_ASSERT_EQUAL_INT(INPUT_PULLUP, pin_mode[27]);
+    TEST_ASSERT_EQUAL_INT(RISING, interrupt_mode[5]);
+}
+
+// Enable, speed duty and direction on the belt driver. Duty and direction on the lift.
+void assertBelt(int enable, int duty, int reverse) {
+    TEST_ASSERT_EQUAL_INT(enable, pin_level[20]);
+    TEST_ASSERT_EQUAL_INT(duty, pwm_value[22]);
+    TEST_ASSERT_EQUAL_INT(reverse, pin_level[21]);
+}
+
+void assertLift(int duty, int lower) {
+    TEST_ASSERT_EQUAL_INT(duty, pwm_value[23]);
+    TEST_ASSERT_EQUAL_INT(lower, pin_level[26]);
+}
+
+void assertBeltAndLiftOff() {
+    TEST_ASSERT_EQUAL_INT(LOW, pin_level[20]);
+    TEST_ASSERT_EQUAL_INT(0, pwm_value[22]);
+    TEST_ASSERT_EQUAL_INT(0, pwm_value[23]);
+}
+
+void test_belt_pins() {
+    pulse_every_ms = 7;
+    work(1000, 0, 1000);
+    assertBelt(HIGH, 61, LOW);  // 24% of 255
+    work(0, 0, 20);
+    assertBelt(LOW, 0, LOW);
+    work(-1000, 0, 700);
+    assertBelt(HIGH, 30, HIGH);
+}
+
+void test_lift_pins() {
+    work(0, -1000, 400);
+    assertLift(255, HIGH);
+    work(0, 1000, 600);
+    assertLift(255, LOW);  // low raises
+    work(0, 0, 20);
+    assertLift(0, LOW);
+}
+
+void test_estop_while_digging_stops_belt_and_lift() {
+    pulse_every_ms = 7;
+    work(1000, -1000, 1000);
+    assertBelt(HIGH, 61, LOW);
+    pin_level[kMotorPowerPin] = LOW;
+    work(1000, -1000, 60);
+    assertBeltAndLiftOff();
+    pin_level[kMotorPowerPin] = HIGH;
+    work(1000, -1000, 3000);  // the trigger and A are still held
+    assertBeltAndLiftOff();
+    work(0, 0, 100);
+    work(1000, -1000, 400);  // Start has not been pressed
+    assertBeltAndLiftOff();
+    work(0, 0, 20);
+    pressStart();
+    work(1000, -1000, 1000);
+    assertBelt(HIGH, 61, LOW);
+    assertLift(255, HIGH);
+}
+
+void test_lost_commands_stop_belt_and_lift() {
+    pulse_every_ms = 7;
+    work(1000, 1000, 1000);
+    waitMs(220);
+    assertBelt(HIGH, 61, LOW);
+    waitMs(50);
+    assertBeltAndLiftOff();
+    work(1000, 1000, 400);  // still held
+    assertBeltAndLiftOff();
+    work(0, 0, 20);
+    work(1000, 1000, 1000);
+    assertBelt(HIGH, 61, LOW);
+}
+
+int32_t statusInt(int offset);
+const uint8_t* status();
+
+void test_status_reports_the_belt() {
+    command(0, 0, 20);
+    const int32_t before = statusInt(16);
+    pulse_every_ms = 10;
+    work(1000, 0, 2000);
+    TEST_ASSERT_INT32_WITHIN(2, before + 200, statusInt(16));
+    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & (drive::kChainStalled | drive::kChainAlarm));
+    pulse_every_ms = 0;
+    work(1000, 0, 1100);
+    TEST_ASSERT_EQUAL_HEX8(drive::kChainStalled, status()[3] & drive::kChainStalled);
+    assertBelt(LOW, 0, LOW);
+    work(0, 0, 340);
+    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & drive::kChainStalled);
+    pin_level[27] = LOW;  // ALM pulls low
+    work(0, 0, 20);
+    TEST_ASSERT_EQUAL_HEX8(drive::kChainAlarm, status()[3] & drive::kChainAlarm);
+    pin_level[27] = HIGH;
+    work(0, 0, 20);
+    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & drive::kChainAlarm);
+}
+
+void test_edges_less_than_1_ms_apart_are_ignored() {
+    work(1000, 0, 100);  // pulses count while the direction is forward
+    work(0, 0, 100);
+    const int32_t before = statusInt(16);
+    interrupt_handler[5]();
+    fake_us += 999;
+    interrupt_handler[5]();
+    fake_us += 1;
+    interrupt_handler[5]();
+    command(0, 0, 20);
+    TEST_ASSERT_EQUAL_INT32(before + 2, statusInt(16));
+}
 
 void test_setup() {
     TEST_ASSERT_EQUAL_INT(INPUT_PULLDOWN, pin_mode[9]);
@@ -291,9 +429,19 @@ void test_dead_encoders_show_in_the_fault_code() {
 }
 
 int main() {
+    for (int& level : pin_level) level = HIGH;  // so that setup() has to write each low
+    for (int& value : pwm_value) value = -1;
     setup();
+    std::memcpy(pwm_after_setup, pwm_value, sizeof(pwm_value));
     UNITY_BEGIN();
     RUN_TEST(test_setup);
+    RUN_TEST(test_belt_and_lift_pins_start_off);
+    RUN_TEST(test_belt_pins);
+    RUN_TEST(test_lift_pins);
+    RUN_TEST(test_estop_while_digging_stops_belt_and_lift);
+    RUN_TEST(test_lost_commands_stop_belt_and_lift);
+    RUN_TEST(test_status_reports_the_belt);
+    RUN_TEST(test_edges_less_than_1_ms_apart_are_ignored);
     RUN_TEST(test_encoder_pins);
     RUN_TEST(test_ticks_count_the_front_wheels_going_forward);
     RUN_TEST(test_dead_encoders_show_in_the_fault_code);

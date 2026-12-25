@@ -8,14 +8,33 @@
 constexpr int LOW = 0;
 constexpr int HIGH = 1;
 constexpr int OUTPUT = 1;
+constexpr int INPUT_PULLUP = 2;
 constexpr int INPUT_PULLDOWN = 3;
+constexpr int RISING = 3;
 constexpr int LED_BUILTIN = 13;
 
 inline uint32_t fake_ms = 0;
 inline int pin_level[42];
 inline int pin_mode[42];
+inline int level_at_output[42];  // what a pin showed when it became an output
+inline int pwm_value[42];
+inline float pwm_hz[42];
+inline void (*interrupt_handler[42])();
+inline int interrupt_mode[42];
+inline uint32_t fake_us = 0;  // on top of fake_ms
 inline uint32_t millis() { return fake_ms; }
-inline void pinMode(int pin, int mode) { pin_mode[pin] = mode; }
+inline uint32_t micros() { return fake_ms * 1000 + fake_us; }
+inline void pinMode(int pin, int mode) {
+    if (mode == OUTPUT) level_at_output[pin] = pin_level[pin];
+    pin_mode[pin] = mode;
+}
+inline void analogWrite(int pin, int value) { pwm_value[pin] = value; }
+inline void analogWriteFrequency(int pin, float hz) { pwm_hz[pin] = hz; }
+inline int digitalPinToInterrupt(int pin) { return pin; }
+inline void attachInterrupt(int pin, void (*handler)(), int mode) {
+    interrupt_handler[pin] = handler;
+    interrupt_mode[pin] = mode;
+}
 inline int digitalRead(int pin) { return pin_level[pin]; }
 inline void digitalWrite(int pin, int level) { pin_level[pin] = level; }
 

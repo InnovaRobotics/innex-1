@@ -2,9 +2,25 @@
 #include <DriveCore.h>
 #include <DriveOutput.h>
 #include <Encoder.h>
+#include <LadderCore.h>
 
 namespace {
 constexpr uint8_t kMotorPowerPin = 9;  // high while the E-stop lets power through to the motors
+// Digging belt driver (BLD-510S, through its isolating board) and ladder lift (Cytron MDD10A).
+// Low is off on every output: docs/hardware-software-icd.md.
+constexpr uint8_t kBeltSpeedPin = 22;
+constexpr uint8_t kBeltEnablePin = 20;
+constexpr uint8_t kBeltReversePin = 21;
+constexpr uint8_t kBeltPulsePin = 5;
+constexpr uint8_t kBeltAlarmPin = 27;    // low during an alarm
+constexpr uint8_t kLiftPowerPin = 23;
+constexpr uint8_t kLiftLowerPin = 26;    // low raises
+// The belt's one dig speed, out of 255 (24%). Bench step 8 in the README sets it.
+constexpr int kDigDuty = 61;
+ladder::Belt belt;
+ladder::Lift lift;
+volatile uint32_t belt_pulses = 0;  // counted by the interrupt
+uint32_t last_pulse_us = 0;
 drive::Core core;
 drive_output::MotorPower motor_power;
 drive_output::Side left_side;
@@ -46,12 +62,33 @@ void startWatchdog() {
 
 // One 32-bit write, so that an interrupt cannot split it.
 void feedWatchdog() { WDOG3_CNT = 0xB480A602; }
+
+// At 6000 rpm, the driver's limit, pulses are 1.7 ms apart. A closer edge is noise.
+void countBeltPulse() {
+    const uint32_t now_us = micros();
+    if (now_us - last_pulse_us < 1000) return;
+    last_pulse_us = now_us;
+    ++belt_pulses;
+}
 }
 
 void setup() {
     pinMode(LED_BUILTIN, OUTPUT);
     pinMode(kMotorPowerPin, INPUT_PULLDOWN);  // a broken wire reads as no power
     Serial1.begin(115200);                    // pin 1, to S1 on all three Sabertooths
+    for (uint8_t pin : {kBeltEnablePin, kBeltReversePin, kLiftLowerPin}) {
+        digitalWrite(pin, LOW);  // off before it is an output
+        pinMode(pin, OUTPUT);
+    }
+    analogWriteFrequency(kBeltSpeedPin, 1000);   // the BLD-510S takes 1 to 2 kHz
+    analogWriteFrequency(kLiftPowerPin, 18000);  // the MDD10A takes up to 20 kHz
+    analogWrite(kBeltSpeedPin, 0);  // this also makes the pin an output
+    analogWrite(kLiftPowerPin, 0);
+    // The pull-ups hold both inputs still if a wire breaks. A broken alarm wire then reads as no
+    // alarm, and the stall check still stops the belt.
+    pinMode(kBeltPulsePin, INPUT_PULLUP);
+    pinMode(kBeltAlarmPin, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(kBeltPulsePin), countBeltPulse, RISING);
     startWatchdog();                          // last, so that nothing slow in setup() trips it
 }
 
@@ -77,6 +114,15 @@ void loop() {
     const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s,
                                             kRightForward * right_front.read(),
                                             kRightForward * right_rear.read());
+    // The targets are all zero unless the core is armed, which turns the belt and lift off.
+    belt.tick(now_ms, core.targets().ladder_chain, belt_pulses);
+    lift.tick(now_ms, core.targets().ladder_lift);
+    digitalWrite(kBeltReversePin, belt.reverse());
+    analogWrite(kBeltSpeedPin, int(belt.speed()) * kDigDuty / 1000);
+    digitalWrite(kBeltEnablePin, belt.enabled());
+    digitalWrite(kLiftLowerPin, lift.lowering());
+    analogWrite(kLiftPowerPin, int(lift.level()) * 255 / 1000);
+
     uint8_t frame[drive_output::kFrameSize];
     drive_output::encodeFrame(left_power, right_power, frame);
     // Send zeros too: each Sabertooth stops its motors after 200 ms without a packet.
@@ -88,6 +134,9 @@ void loop() {
     report.right_ticks = right_side.ticks();
     report.fault_code = uint16_t((left_side.encoder_fault() ? drive::kLeftEncoderFault : 0) |
                                  (right_side.encoder_fault() ? drive::kRightEncoderFault : 0));
+    report.belt_pulses = belt.forward_pulses();
+    if (belt.stalled()) report.flags |= drive::kChainStalled;
+    if (digitalRead(kBeltAlarmPin) == LOW) report.flags |= drive::kChainAlarm;
     uint8_t status[drive::kStatusSize];
     drive::encode(report, status);
     // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so
