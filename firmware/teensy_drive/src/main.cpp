@@ -30,10 +30,8 @@ void loop() {
     if (now_ms - last_tick_ms < drive_output::kTickMs) return;
     last_tick_ms = now_ms;
 
-    core.tick(now_ms);
-    // Without motor power, stay disarmed. Driving again then needs a zero command first.
-    const bool power_ok = motor_power.tick(digitalRead(kMotorPowerPin) == HIGH);
-    if (!power_ok) core.disconnect();
+    // Without motor power the core stops, and then needs Start before it moves again.
+    core.tick(now_ms, motor_power.tick(digitalRead(kMotorPowerPin) == HIGH));
 
     const int left_power = left_side.tick(core.armed(), core.targets().left_mrad_s);
     const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s);
@@ -44,7 +42,7 @@ void loop() {
     if (Serial1.availableForWrite() >= int(sizeof(frame))) Serial1.write(frame, sizeof(frame));
 
     uint8_t status[drive::kStatusSize];
-    drive::encode(core.status(power_ok), status);
+    drive::encode(core.status(), status);
     // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so
     // that no old status sits in a buffer.
     if (Serial && Serial.availableForWrite() >= int(sizeof(status))) {

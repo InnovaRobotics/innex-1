@@ -15,6 +15,7 @@ constexpr int32_t kMechanismLimit = 1000;  // full power, either way
 // Bits of the flags byte in a status frame.
 constexpr uint8_t kArmed = 1;
 constexpr uint8_t kMotorPowerOk = 2;
+constexpr uint8_t kEstopLatched = 4;
 constexpr uint8_t kTimeoutFault = 8;
 
 struct Targets {
@@ -49,13 +50,17 @@ class Core {
 public:
     // A complete, valid frame is the only route to changing a target.
     bool receive(uint8_t byte, uint32_t now_ms);
-    void tick(uint32_t now_ms);
+    // Call once per tick, with true when the motors have had power for a second.
+    void tick(uint32_t now_ms, bool motor_power_ok);
     void disconnect();
     // All zero unless armed.
     const Targets& targets() const { return targets_; }
-    bool armed() const { return armed_; }
-    Status status(bool motor_power_ok) const;
+    // False while the E-stop latch is set: after power-up or a loss of motor power, only a
+    // press of Start clears it.
+    bool armed() const { return armed_ && !latched_; }
+    Status status() const;
 private:
+    void expire(uint32_t now_ms);
     bool accept(const Command& command, uint32_t now_ms);
     void stop();
     uint8_t buffer_[kCommandSize]{};
@@ -66,6 +71,9 @@ private:
     bool have_sequence_ = false;
     bool armed_ = false;
     bool timed_out_ = false;
+    bool power_ok_ = false;
+    bool latched_ = true;
+    bool rearm_released_ = false;  // Start was up in the last frame, with the power on
     Targets targets_;
 };
 }  // namespace drive

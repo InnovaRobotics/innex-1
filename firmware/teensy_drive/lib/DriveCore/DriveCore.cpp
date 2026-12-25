@@ -75,18 +75,28 @@ void encode(const Status& status, uint8_t* frame) {
 
 void Core::stop() { armed_ = false; targets_ = Targets{}; }
 void Core::disconnect() { stop(); used_ = 0; }
-void Core::tick(uint32_t now_ms) {
+void Core::expire(uint32_t now_ms) {
     // Unsigned subtraction remains valid across millis() wraparound.
     if (armed_ && uint32_t(now_ms - last_valid_ms_) >= kTimeoutMs) {
         stop();
         timed_out_ = true;
     }
 }
+void Core::tick(uint32_t now_ms, bool motor_power_ok) {
+    expire(now_ms);
+    power_ok_ = motor_power_ok;
+    if (!power_ok_) {
+        // The E-stop, a fuse or the battery.
+        stop();
+        latched_ = true;
+        rearm_released_ = false;
+    }
+}
 
-Status Core::status(bool motor_power_ok) const {
+Status Core::status() const {
     Status s;
-    s.flags = uint8_t((armed() ? kArmed : 0) | (motor_power_ok ? kMotorPowerOk : 0) |
-                      (timed_out_ ? kTimeoutFault : 0));
+    s.flags = uint8_t((armed() ? kArmed : 0) | (power_ok_ ? kMotorPowerOk : 0) |
+                      (latched_ ? kEstopLatched : 0) | (timed_out_ ? kTimeoutFault : 0));
     s.ack_seq = last_sequence_;
     return s;
 }
@@ -97,6 +107,10 @@ bool Core::accept(const Command& c, uint32_t now_ms) {
         const uint32_t delta = c.sequence - last_sequence_;
         if (delta == 0 || delta >= 0x80000000U) return false;
     }
+    // A press of Start with everything at rest clears the E-stop latch. A Start that is held,
+    // or was pressed before the power came back, does not count.
+    if (rearm_released_ && c.rearm && neutral(c.targets)) latched_ = false;
+    rearm_released_ = power_ok_ && !c.rearm;
     // Startup and recovery require a fresh explicit zero command first.
     if (!armed_ && !neutral(c.targets)) return false;
     last_sequence_ = c.sequence;
@@ -104,12 +118,12 @@ bool Core::accept(const Command& c, uint32_t now_ms) {
     last_valid_ms_ = now_ms;
     armed_ = true;
     timed_out_ = false;
-    targets_ = c.targets;
+    targets_ = latched_ ? Targets{} : c.targets;
     return true;
 }
 
 bool Core::receive(uint8_t byte, uint32_t now_ms) {
-    tick(now_ms);
+    expire(now_ms);
     if (used_ && uint32_t(now_ms - last_byte_ms_) >= kTimeoutMs) used_ = 0;
     last_byte_ms_ = now_ms;
     buffer_[used_++] = byte;

@@ -4,9 +4,9 @@
 
 uint32_t sequence = 0;
 
-void send(int32_t left, int32_t right) {
+void send(int32_t left, int32_t right, bool rearm = false) {
     uint8_t frame[drive::kCommandSize];
-    drive::encode({++sequence, {left, right}}, frame);
+    drive::encode({++sequence, {left, right}, rearm}, frame);
     Serial.incoming.insert(Serial.incoming.end(), frame, frame + sizeof(frame));
 }
 
@@ -25,6 +25,13 @@ void command(int32_t left, int32_t right, int duration) {
     }
 }
 
+// Start goes down with everything at rest, then comes up again.
+void pressStart() {
+    send(0, 0, true);
+    waitMs(20);
+    command(0, 0, 20);
+}
+
 // The power in the newest packet for the left (motor 1) or right (motor 2) of the last board.
 int power(int motor) {
     const uint8_t* packet = &Serial1.sent[Serial1.sent.size() - (motor == 1 ? 20 : 10)];
@@ -38,13 +45,14 @@ void assertPower(int left, int right) {
     TEST_ASSERT_EQUAL_INT(left || right ? HIGH : LOW, pin_level[LED_BUILTIN]);
 }
 
-// Every test starts armed and still, with the USB connected and the motors powered.
+// Every test starts started, armed and still, with the USB connected and the motors powered.
 void setUp() {
     Serial.connected = true;
     Serial1.space = 63;
     Serial.space = 6144;
     pin_level[kMotorPowerPin] = HIGH;
     command(0, 0, 1200);
+    pressStart();
     Serial1.sent.clear();
     Serial.sent.clear();
 }
@@ -114,16 +122,22 @@ void test_estop_release_with_stick_held_does_not_move() {
     pin_level[kMotorPowerPin] = HIGH;
     command(1000, 1000, 3000);
     assertPower(0, 0);
+    command(0, 0, 100);  // centred, but Start has not been pressed
+    command(1000, 1000, 400);
+    assertPower(0, 0);
     command(0, 0, 20);
+    pressStart();
     command(1000, 1000, 400);
     assertPower(383, 383);
 }
 
-void test_zero_in_first_second_after_estop_does_not_arm() {
+void test_start_in_the_first_second_of_power_does_nothing() {
     pin_level[kMotorPowerPin] = LOW;
     command(0, 0, 100);
     pin_level[kMotorPowerPin] = HIGH;
     command(0, 0, 500);
+    pressStart();
+    command(0, 0, 1000);
     command(1000, 1000, 2000);
     assertPower(0, 0);
 }
@@ -132,10 +146,11 @@ void test_never_moves_without_the_motor_power_wire() {
     pin_level[kMotorPowerPin] = LOW;
     for (int i = 0; i < 20; ++i) {
         command(0, 0, 100);
+        pressStart();
         command(1000, 1000, 400);
         assertPower(0, 0);
     }
-    TEST_ASSERT_EQUAL_UINT(20 * 25 * 60, Serial1.sent.size());  // zeros still go out
+    TEST_ASSERT_EQUAL_UINT(20 * 27 * 60, Serial1.sent.size());  // zeros still go out
 }
 
 void test_corrupt_frame_stops() {
@@ -159,9 +174,14 @@ void test_status_frame_every_20_ms() {
     TEST_ASSERT_EQUAL_UINT8(uint8_t(sequence), status()[4]);  // the last accepted command
     waitMs(280);
     TEST_ASSERT_EQUAL_HEX8(drive::kMotorPowerOk | drive::kTimeoutFault, status()[3]);
+    command(0, 0, 100);  // a dropout needs no Start
+    TEST_ASSERT_EQUAL_HEX8(drive::kArmed | drive::kMotorPowerOk, status()[3]);
     pin_level[kMotorPowerPin] = LOW;
     command(0, 0, 100);
-    TEST_ASSERT_EQUAL_HEX8(0, status()[3] & (drive::kArmed | drive::kMotorPowerOk));
+    TEST_ASSERT_EQUAL_HEX8(drive::kEstopLatched, status()[3]);
+    pin_level[kMotorPowerPin] = HIGH;
+    command(0, 0, 1100);
+    TEST_ASSERT_EQUAL_HEX8(drive::kMotorPowerOk | drive::kEstopLatched, status()[3]);
 }
 
 void test_status_frame_never_waits_for_usb() {
@@ -215,7 +235,7 @@ int main() {
     RUN_TEST(test_stops_when_usb_goes_quiet_and_waits_for_zero);
     RUN_TEST(test_stops_when_usb_is_unplugged_and_waits_for_zero);
     RUN_TEST(test_estop_release_with_stick_held_does_not_move);
-    RUN_TEST(test_zero_in_first_second_after_estop_does_not_arm);
+    RUN_TEST(test_start_in_the_first_second_of_power_does_nothing);
     RUN_TEST(test_never_moves_without_the_motor_power_wire);
     RUN_TEST(test_corrupt_frame_stops);
     RUN_TEST(test_status_frame_every_20_ms);

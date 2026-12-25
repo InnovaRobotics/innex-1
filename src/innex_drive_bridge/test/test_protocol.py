@@ -46,12 +46,13 @@ int main(int argc, char** argv) {
         return 0;
     }
     drive::Core core;
+    core.tick(0, true);  // the motors have power throughout
     unsigned char event[4 + drive::kCommandSize];
     while (std::cin.read(reinterpret_cast<char*>(event), sizeof(event))) {
         uint32_t now = uint32_t(event[0]) | (uint32_t(event[1]) << 8) |
             (uint32_t(event[2]) << 16) | (uint32_t(event[3]) << 24);
         for (unsigned i = 4; i < sizeof(event); ++i) core.receive(event[i], now);
-        core.tick(now);
+        core.tick(now, true);
         const drive::Targets& t = core.targets();
         std::cout << t.left_mrad_s << " " << t.right_mrad_s << " " << t.ladder_lift << " "
                   << t.ladder_chain << " " << t.gate << " " << t.vibration << " "
@@ -142,12 +143,13 @@ def test_golden_vectors():
 @given(commands=st.lists(COMMANDS, min_size=1, max_size=20))
 def test_fuzz_firmware_reads_what_the_host_sends(firmware_runner, commands):
     """Carry any valid wheel and mechanism targets to the firmware unchanged."""
-    events, expected = [], []
+    events = [(0, encode(1, 0, 0)), (10, encode(2, 0, 0, rearm=True))]  # press Start
+    expected = [(0, 0, 0, 0, 0, 0, 0), (0, 0, 0, 0, 0, 0, 1)]
     for index, (_, left, right, lift, chain, gate, vibration, rearm) in enumerate(commands):
         # A zero first, so that the firmware is armed for any targets.
-        events += [(index * 2000, encode(1, 0, 0)),
-                   (index * 2000 + 20, encode(2, left, right, lift, chain, gate,
-                                              vibration, rearm))]
+        start = 2000 * (index + 1)
+        events += [(start, encode(1, 0, 0)),
+                   (start + 20, encode(2, left, right, lift, chain, gate, vibration, rearm))]
         expected += [(0, 0, 0, 0, 0, 0, 1),
                      (left, right, lift, chain, gate, vibration, 1)]
     assert run_frames(firmware_runner, events) == expected
@@ -218,13 +220,15 @@ def test_host_frames_drive_firmware_and_recover(firmware_runner):
     corrupt[8] ^= 1
     events = [
         (0, encode(1, 0, 0)),
-        (20, encode(2, left, right)),
+        (10, encode(2, 0, 0, rearm=True)),
+        (20, encode(3, left, right)),
         (30, encode(1, 800, 800)),
         (40, bytes(corrupt)),
         (1060, encode(1060, 0, 0)),
         (1080, encode(1061, -300, 400)),
     ]
     assert [(line[0], line[1], line[-1]) for line in run_frames(firmware_runner, events)] == [
+        (0, 0, 0),
         (0, 0, 1),
         (279, 721, 1),
         (279, 721, 1),
