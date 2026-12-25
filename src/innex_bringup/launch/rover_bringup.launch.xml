@@ -3,6 +3,7 @@
   <arg name="description" default="true" description="Start robot_state_publisher with rover URDF." />
   <arg name="drive" default="true" description="Start innex_drive_bridge for Teensy drive control." />
   <arg name="video" default="true" description="Start OAK-D Pro video relays and Foxglove Bridge." />
+  <arg name="link_meter" default="true" description="Measure the Wi-Fi data rate." />
   <arg name="control" default="true" description="Start innex_control (Pod 1)." />
   <arg name="localisation" default="false" description="Start innex_localisation (Pod 2)." />
   <arg name="perception" default="false" description="Start innex_perception (Pod 3)." />
@@ -20,6 +21,9 @@
 
   <include file="$(find-pkg-share innex_video)/launch/video.launch.xml"
            if="$(var video)" />
+
+  <node pkg="innex_linkmeter" exec="link_meter" output="screen"
+        if="$(var link_meter)" />
 
   <include file="$(find-pkg-share innex_control)/launch/control.launch.xml"
            if="$(var control)">

@@ -11,6 +11,7 @@
   <exec_depend>innex_description</exec_depend>
   <exec_depend>innex_drive_bridge</exec_depend>
   <exec_depend>innex_interfaces</exec_depend>
+  <exec_depend>innex_linkmeter</exec_depend>
   <exec_depend>innex_localisation</exec_depend>
   <exec_depend>innex_navigation</exec_depend>
   <exec_depend>innex_perception</exec_depend>

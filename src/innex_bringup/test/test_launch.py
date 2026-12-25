@@ -52,8 +52,16 @@ def test_rover_bringup_defaults():
         'description': 'true',
         'drive': 'true',
         'video': 'true',
+        'link_meter': 'true',
         'control': 'true',
         'localisation': 'false',
         'perception': 'false',
         'navigation': 'false',
     }
+
+
+def test_rover_bringup_measures_the_link():
+    tree = ET.parse(LAUNCH_DIR / 'rover_bringup.launch.xml')
+    meter = tree.getroot().find("node[@exec='link_meter']")
+    assert meter.attrib['pkg'] == 'innex_linkmeter'
+    assert meter.attrib['if'] == '$(var link_meter)'

@@ -18,13 +18,15 @@ Because the rule limits the *average* rate across a run instead of short peaks, 
 - Compact status telemetry: rover pose, odometry, watchdog and Teensy armed state, and autonomous step status.
 - ROS 2 node discovery announcements.
 
-Always measure average link throughput across a full 20-minute rehearsal instead of scaling up a two-minute bench test, so reconnection bursts or unthrottled diagnostic topics do not push the run average over 4,000 kbps. [`innex_linkmeter`](../../src/innex_linkmeter/README.md) reads the Linux Wi-Fi interface counters directly from `/sys/class/net/<interface>/statistics/{rx_bytes,tx_bytes}` and publishes `/link/kbps` and `/link/average_kbps` without subscribing to any ROS topics over the link.
+Always measure average link throughput across a full 20-minute rehearsal instead of scaling up a two-minute bench test, so reconnection bursts or unthrottled diagnostic topics do not push the run average over 4,000 kbps. [`innex_linkmeter`](../../src/innex_linkmeter/README.md) reads the Linux Wi-Fi interface counters directly from `/sys/class/net/<interface>/statistics/{rx_bytes,tx_bytes}` and publishes `/link/kbps` and `/link/average_kbps` without subscribing to any ROS topics over the link. `rover_bringup.launch.xml` starts it.
+
+When the link slows below the video rate, unsent pictures pile up on the Jetson and the operator steers by an old view. Two queues hold them: one in `foxglove_bridge` and one in Linux. We limit both. The bridge keeps 8 messages, and [a Jetson setting](../jetson.md#keep-the-video-live) limits the Linux queue to 64 KB. We tested two simulated cameras on a link cut to 1,000 kbps for 8 seconds. The oldest picture was 5 to 7 seconds old before the change and 1.3 to 2 seconds old after it. In exchange, the picture breaks up until the next keyframe, up to a second later.
 
 ## Wireless discovery
 
 The laptop can show live video even when the Jetson can't see the gamepad node. The two use the same 5 GHz Wi-Fi link but connect in different ways.
 
-Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections, transforms, `/drive/status`, `/mechanism_state`, and `/link/kbps`. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
+Foxglove connects directly to `foxglove_bridge` at `ws://192.168.8.10:8765`. The `video.launch.xml` configuration lets the operator read H.264 video, AprilTag detections, transforms, `/drive/status`, `/mechanism_state`, `/link/kbps` and `/link/average_kbps`. It blocks client publications, service calls and parameter changes. Keep raw images and point clouds on the Jetson.
 
 For gamepad commands, the laptop and Jetson first need to find each other's ROS 2 nodes. By default, Fast DDS sends a discovery packet to a group of devices on the subnet. If the router drops this **multicast** traffic, the nodes can miss each other.
 

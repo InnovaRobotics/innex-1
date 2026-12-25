@@ -3,6 +3,7 @@
 import time
 
 from innex_linkmeter.meter import (
+    DEFAULT_INTERFACE,
     DEFAULT_LIMIT_KBPS,
     DEFAULT_STATS_DIR,
     NicLinkMeter,
@@ -19,7 +20,7 @@ class LinkMeterNode(Node):
 
     def __init__(self):
         super().__init__('link_meter')
-        interface = self.declare_parameter('interface', 'wlan0').value
+        interface = self.declare_parameter('interface', DEFAULT_INTERFACE).value
         stats_dir = self.declare_parameter('stats_dir', DEFAULT_STATS_DIR).value
         limit_kbps = float(self.declare_parameter('limit_kbps', DEFAULT_LIMIT_KBPS).value)
 

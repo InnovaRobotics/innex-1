@@ -2,11 +2,11 @@
 
 Shared top-level bringup wiring the rover and operator launch files defined in [docs/interfaces.md](../../docs/interfaces.md). Each subsystem sits behind an independent boolean launch argument so any pod can be enabled or disabled during integration or debugging.
 
-`rover_bringup.launch.xml` defaults to the teleop-ready stack (`description`, `drive`, `control`, and `video` enabled; `localisation`, `perception`, and `navigation` disabled). `operator.launch.xml` starts the mission-control gamepad teleop stack.
+`rover_bringup.launch.xml` defaults to the teleop-ready stack (`description`, `drive`, `control`, `video`, and `link_meter` enabled; `localisation`, `perception`, and `navigation` disabled). `operator.launch.xml` starts the mission-control gamepad teleop stack.
 
 ## Launch
 
-One-command wrappers source `scripts/env.sh` with the right discovery role before launching:
+One-command wrappers source `scripts/env.sh` with the right discovery role, wait for the network, then launch:
 
 ```bash
 # On the Jetson (role: jetson)

@@ -165,43 +165,67 @@ bash -c "${!#}"
     assert deploy(sha, '--no-build').returncode != 0
 
 
-def test_start_scripts_role_and_launch_args(tmp_path):
-    """Verify start_rover.sh and start_operator.sh select the right role and forward args."""
+@pytest.fixture
+def start(tmp_path):
+    """Return a function that runs a start script with stand-ins for ros2, ip and the lock."""
     shutil.copytree(ROOT / 'config', tmp_path / 'config')
     shutil.copytree(ROOT / 'scripts', tmp_path / 'scripts')
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
-    fake_ros2 = bin_dir / 'ros2'
-    fake_ros2.write_text(
-        '#!/usr/bin/env bash\n'
-        'printf "PEERS=%s\\nARGS=%s\\n" "${ROS_STATIC_PEERS:-none}" "$*"\n'
-    )
-    fake_ros2.chmod(0o755)
+    for name, body in {
+        'ros2': 'printf "PEERS=%s\\nARGS=%s\\n" "${ROS_STATIC_PEERS:-none}" "$*"',
+        # Print the requested address from the third call on, as a slow network does.
+        'ip': 'echo "$*" >> ip.log; [[ $(wc -l < ip.log) -lt 3 ]] || echo "inet ${!#}/24"',
+        'systemd-inhibit': """echo "$*" >> lock.log
+            [[ -z ${NO_LOCK:-} ]] || exit 1
+            while [[ $1 == --* ]]; do shift; done
+            exec "$@\"""",
+        'sleep': '',
+    }.items():
+        (bin_dir / name).write_text(f'#!/usr/bin/env bash\n{body}\n')
+        (bin_dir / name).chmod(0o755)
     # Shadow /opt/ros/jazzy/bin after env.sh sources /opt/ros/jazzy/setup.bash.
-    install_dir = tmp_path / 'install'
-    install_dir.mkdir()
-    (install_dir / 'setup.bash').write_text(f'export PATH="{bin_dir}:$PATH"\n')
-
+    (tmp_path / 'install').mkdir()
+    (tmp_path / 'install' / 'setup.bash').write_text(f'export PATH="{bin_dir}:$PATH"\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith(('ROS_', 'INNEX_'))}
-    env['PATH'] = f'{bin_dir}:{env["PATH"]}'
 
-    rover = subprocess.run(
-        [START_ROVER, 'video:=false'], cwd=tmp_path, env=env,
-        text=True, capture_output=True, check=True)
-    assert 'PEERS=192.168.8.20' in rover.stdout
-    assert 'ARGS=launch innex_bringup rover_bringup.launch.xml video:=false' in rover.stdout
+    def run(*command, **variables):
+        return subprocess.run(command, cwd=tmp_path, env={**env, **variables}, timeout=20,
+                              text=True, capture_output=True, check=True)
+    return run
 
-    op_laptop = subprocess.run(
-        [START_OPERATOR, 'use_sim_time:=true'], cwd=tmp_path, env=env,
-        text=True, capture_output=True, check=True)
-    assert 'PEERS=192.168.8.10' in op_laptop.stdout
-    assert 'ARGS=launch innex_bringup operator.launch.xml use_sim_time:=true' in op_laptop.stdout
 
-    op_local = subprocess.run(
-        [START_OPERATOR, 'local', 'teleop:=false'], cwd=tmp_path, env=env,
-        text=True, capture_output=True, check=True)
-    assert 'PEERS=none' in op_local.stdout
-    assert 'ARGS=launch innex_bringup operator.launch.xml teleop:=false' in op_local.stdout
+def test_start_rover_waits_for_its_address(start, tmp_path):
+    result = start(START_ROVER, 'video:=false')
+    assert (tmp_path / 'ip.log').read_text() == '-4 addr show up to 192.168.8.10\n' * 3
+    assert result.stdout.count('Waiting for address 192.168.8.10') == 2
+    assert result.stdout.endswith(
+        'PEERS=192.168.8.20\nARGS=launch innex_bringup rover_bringup.launch.xml video:=false\n')
+    assert not (tmp_path / 'lock.log').exists()
+
+
+def test_start_operator_waits_and_keeps_the_laptop_awake(start, tmp_path):
+    result = start(START_OPERATOR, 'use_sim_time:=true')
+    assert (tmp_path / 'ip.log').read_text() == '-4 addr show up to 192.168.8.20\n' * 3
+    assert result.stdout.count('Waiting for address 192.168.8.20') == 2
+    launch = 'launch innex_bringup operator.launch.xml use_sim_time:=true'
+    assert result.stdout.endswith(f'PEERS=192.168.8.10\nARGS={launch}\n')
+    held = (tmp_path / 'lock.log').read_text().splitlines()[-1]
+    assert '--what=sleep:idle:handle-lid-switch' in held and held.endswith(f'ros2 {launch}')
+    assert 'WARNING' not in result.stderr
+
+
+def test_start_operator_still_drives_without_the_lock(start):
+    result = start(START_OPERATOR, 'teleop:=false', NO_LOCK='1')
+    assert result.stdout.count('ARGS=launch innex_bringup operator.launch.xml teleop:=false') == 1
+    assert 'Keep the lid open' in result.stderr
+
+
+def test_start_operator_local_needs_no_network(start, tmp_path):
+    result = start(START_OPERATOR, 'local', 'teleop:=false')
+    assert 'PEERS=none' in result.stdout
+    assert 'ARGS=launch innex_bringup operator.launch.xml teleop:=false' in result.stdout
+    assert not (tmp_path / 'ip.log').exists() and not (tmp_path / 'lock.log').exists()
 
 
 def test_clock_sync_fallback_when_chrony_noop(tmp_path, monkeypatch):

@@ -5,6 +5,7 @@ from pathlib import Path
 
 RED = '\033[31m'
 RESET = '\033[0m'
+DEFAULT_INTERFACE = 'wlP1p1s0'  # The Jetson's Wi-Fi card.
 DEFAULT_LIMIT_KBPS = 3600.0
 DEFAULT_STATS_DIR = '/sys/class/net'
 
@@ -46,7 +47,7 @@ class NicLinkMeter:
 
     def __init__(
         self,
-        interface='wlan0',
+        interface=DEFAULT_INTERFACE,
         limit_kbps=DEFAULT_LIMIT_KBPS,
         stats_dir=DEFAULT_STATS_DIR,
     ):
