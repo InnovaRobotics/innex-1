@@ -324,7 +324,7 @@ The covariance of `/odometry/global` holds the spread of the last 30 sightings p
 
 - Whitelist `/drive/status`, `/teleop/status`, `/mechanism_state`, `/link/kbps`, `/link/average_kbps`, `/odometry/global`, `/tf`, `/tf_static`, `/robot_description` (sent once), a read-only `visualization_msgs/msg/MarkerArray` of beacon-relative zone outlines (human display only, never fed to Nav2), and a 1 Hz throttled `/global_costmap/costmap` (~150 to 200 kbps).
 - Never whitelist `/ouster/points`, raw camera images or depth clouds.
-- The operator imports the layout [`config/foxglove_operator.json`](../config/foxglove_operator.json). A test fails if it names a topic that `foxglove_bridge` does not send.
+- The operator imports the layout [`config/foxglove_operator.json`](../config/foxglove_operator.json). A test fails if it names a topic that `foxglove_bridge` does not send, or a sentence that `innex_drive_bridge` or `innex_teleop` does not use. Two scripts in the layout publish each picture's age inside Foxglove only, on `/foxglove_script/front_age` and `/foxglove_script/rear_age`.
 
 ### Required sim and driver updates
 

@@ -64,7 +64,7 @@ The rear camera cannot see the gate or the sand under it, so you dump by time an
 2. Hold X for 5 s to open the gate fully. The Teensy stops the actuator by then.
 3. Hold RB for 25 s. The motors stop if you move a stick: centre it, let go of RB and press again.
 4. Let go of RB, wait 2 s, then hold B for 5 s to close the gate.
-5. Drive forward about 1 m and look through the rear camera. If sand is left in the bed, dump again with 5 s of shaking.
+5. Drive forward about 1 m and look at the berm through the rear camera. If less sand landed than you expected, dump again with 5 s of shaking.
 
 The times are estimates until the [gate and vibration check](../../firmware/teensy_drive/README.md#gate-and-vibration-check) measures them. Start the dump early: when the run ends, only [a dump already underway can finish](../../docs/rules.md#the-run).
 

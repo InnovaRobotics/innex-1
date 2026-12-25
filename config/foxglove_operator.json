@@ -12,27 +12,124 @@
       },
       "foxglovePanelTitle": "Rear camera"
     },
-    "DiagnosticSummary!drive": {
-      "topicToRender": "/drive/status",
-      "secondsUntilStale": 1,
-      "minLevel": 0,
-      "pinnedIds": [],
-      "hardwareIdFilter": "",
-      "sortByLevel": true,
-      "foxglovePanelTitle": "Rover"
+    "Indicator!rover": {
+      "path": "/drive/status.status[0].message",
+      "style": "background",
+      "fontSize": 30,
+      "foxglovePanelTitle": "Rover",
+      "fallbackColor": "#b45309",
+      "fallbackLabel": "Read the line under the cameras",
+      "rules": [
+        {
+          "operator": "=",
+          "rawValue": "Sending drive commands",
+          "color": "#2e7d32",
+          "label": "Driving"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Ready",
+          "color": "#2e7d32",
+          "label": "Ready"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Belt limit: slow and straight until you centre the sticks",
+          "color": "#1565c0",
+          "label": "Belt limit: slow and straight"
+        },
+        {
+          "operator": "=",
+          "rawValue": "No motor power: check the E-stop, fuses and battery",
+          "color": "#c62828",
+          "label": "No motor power: check the E-stop"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Press Start with LB up and everything let go",
+          "color": "#b45309",
+          "label": "Let go of everything, then press Start"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Centre the sticks to start",
+          "color": "#b45309",
+          "label": "Centre the sticks to start"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Let go of the sticks and buttons to start",
+          "color": "#b45309",
+          "label": "Let go of the sticks and buttons"
+        },
+        {
+          "operator": "=",
+          "rawValue": "No commands: check teleop and the Wi-Fi",
+          "color": "#c62828",
+          "label": "No commands: check teleop and Wi-Fi"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Belt stalled: let go of the trigger, then try again",
+          "color": "#c62828",
+          "label": "Belt stalled: let go of the trigger"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Belt driver alarm: let go of the trigger. If it stays, check the belt",
+          "color": "#c62828",
+          "label": "Belt alarm: let go of the trigger"
+        },
+        {
+          "operator": "=",
+          "rawValue": "No vibration: let go of RB, then press it with the sticks centred",
+          "color": "#b45309",
+          "label": "No vibration: centre sticks, then RB"
+        },
+        {
+          "operator": "=",
+          "rawValue": "The left wheels got stuck, or an encoder failed",
+          "color": "#b45309",
+          "label": "Left wheels stuck, or encoder failed"
+        },
+        {
+          "operator": "=",
+          "rawValue": "The right wheels got stuck, or an encoder failed",
+          "color": "#b45309",
+          "label": "Right wheels stuck, or encoder failed"
+        },
+        {
+          "operator": "=",
+          "rawValue": "The left and right wheels got stuck, or an encoder failed",
+          "color": "#b45309",
+          "label": "Both sides stuck, or encoders failed"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Cannot reach the Teensy: check its USB cable",
+          "color": "#c62828",
+          "label": "Teensy unplugged: check its USB cable"
+        },
+        {
+          "operator": "=",
+          "rawValue": "No reply from the Teensy: check its firmware and USB cable",
+          "color": "#c62828",
+          "label": "No reply from the Teensy"
+        }
+      ]
     },
     "Indicator!teleop": {
       "path": "/teleop/status.data",
       "style": "background",
-      "foxglovePanelTitle": "Teleop",
+      "foxglovePanelTitle": "Gamepad",
       "fallbackColor": "#546e7a",
-      "fallbackLabel": "No teleop status",
+      "fallbackLabel": "No gamepad status",
       "rules": [
         {
           "operator": "=",
           "rawValue": "Live",
-          "color": "#2e7d32",
-          "label": "Live"
+          "color": "#1565c0",
+          "label": "Gamepad live"
         },
         {
           "operator": "=",
@@ -44,7 +141,7 @@
           "operator": "=",
           "rawValue": "Let go of the sticks and buttons",
           "color": "#b45309",
-          "label": "Let go of the sticks and buttons"
+          "label": "Let go of the sticks"
         },
         {
           "operator": "=",
@@ -52,78 +149,244 @@
           "color": "#c62828",
           "label": "Gamepad missing"
         }
-      ]
+      ],
+      "fontSize": 24
     },
     "Indicator!gate": {
       "path": "/mechanism_state.gate_state",
       "style": "background",
       "foxglovePanelTitle": "Gate",
       "fallbackColor": "#546e7a",
-      "fallbackLabel": "Gate position unknown",
+      "fallbackLabel": "Unknown",
       "rules": [
         {
           "operator": "=",
           "rawValue": "1",
           "color": "#546e7a",
-          "label": "Gate closed"
+          "label": "Closed"
         },
         {
           "operator": "=",
           "rawValue": "2",
           "color": "#b45309",
-          "label": "Gate part open"
+          "label": "Part open"
         },
         {
           "operator": "=",
           "rawValue": "3",
           "color": "#b45309",
-          "label": "Gate open"
+          "label": "Open"
+        }
+      ],
+      "fontSize": 24
+    },
+    "DiagnosticSummary!drive": {
+      "topicToRender": "/drive/status",
+      "secondsUntilStale": 1,
+      "minLevel": 0,
+      "pinnedIds": [],
+      "hardwareIdFilter": "",
+      "sortByLevel": true,
+      "foxglovePanelTitle": "Rover detail (grey text: no news for 1 s, stop)"
+    },
+    "Plot!belt": {
+      "foxglovePanelTitle": "Belt pulses per second (0: not digging)",
+      "paths": [
+        {
+          "value": "/mechanism_state.belt_pulses.derivative()",
+          "label": "Belt",
+          "color": "#4fc3f7",
+          "enabled": true,
+          "timestampMethod": "headerStamp",
+          "showLine": true,
+          "lineSize": 3
+        },
+        {
+          "value": "30",
+          "label": "Stall",
+          "color": "#c62828",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "showLine": true,
+          "lineSize": 2
+        }
+      ],
+      "xAxisVal": "timestamp",
+      "timeWindowMode": "sliding",
+      "followingViewWidth": 20,
+      "playbackBarPosition": "right",
+      "isSynced": false,
+      "minYValue": 0,
+      "maxYValue": 250,
+      "showXAxisLabels": false,
+      "showYAxisLabels": true,
+      "showYAxisGridLines": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "floatingLegendPosition": "top-left",
+      "showPlotValuesInLegend": true
+    },
+    "Plot!link": {
+      "foxglovePanelTitle": "Data rate, kbps (the average must stay under 4,000)",
+      "paths": [
+        {
+          "value": "/link/average_kbps.data.round()",
+          "label": "Average",
+          "color": "#ffb74d",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "showLine": true,
+          "lineSize": 3
+        },
+        {
+          "value": "/link/kbps.data.round()",
+          "label": "Now",
+          "color": "#90a4ae",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "showLine": true,
+          "lineSize": 2
+        },
+        {
+          "value": "4000",
+          "label": "Limit",
+          "color": "#c62828",
+          "enabled": true,
+          "timestampMethod": "receiveTime",
+          "showLine": true,
+          "lineSize": 2
+        }
+      ],
+      "xAxisVal": "timestamp",
+      "timeWindowMode": "sliding",
+      "followingViewWidth": 120,
+      "playbackBarPosition": "right",
+      "isSynced": false,
+      "minYValue": 0,
+      "maxYValue": 5000,
+      "showXAxisLabels": false,
+      "showYAxisLabels": true,
+      "showYAxisGridLines": true,
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "floatingLegendPosition": "top-left",
+      "showPlotValuesInLegend": true
+    },
+    "Indicator!front_age": {
+      "path": "/foxglove_script/front_age.seconds",
+      "style": "background",
+      "fontSize": 24,
+      "foxglovePanelTitle": "Front picture",
+      "fallbackColor": "#c62828",
+      "fallbackLabel": "Picture old: stop",
+      "rules": [
+        {
+          "operator": "<",
+          "rawValue": "-0.1",
+          "color": "#b45309",
+          "label": "Age wrong: check clocks"
+        },
+        {
+          "operator": "<",
+          "rawValue": "0.4",
+          "color": "#2e7d32",
+          "label": "Picture live"
+        },
+        {
+          "operator": "<",
+          "rawValue": "1",
+          "color": "#b45309",
+          "label": "Picture late"
         }
       ]
     },
-    "RawMessages!belt": {
-      "topicPath": "/mechanism_state.belt_pulses",
-      "foxglovePanelTitle": "Belt pulses"
-    },
-    "RawMessages!link": {
-      "topicPath": "/link/average_kbps.data",
-      "foxglovePanelTitle": "Average kbps (limit 4000)"
+    "Indicator!rear_age": {
+      "path": "/foxglove_script/rear_age.seconds",
+      "style": "background",
+      "fontSize": 24,
+      "foxglovePanelTitle": "Rear picture",
+      "fallbackColor": "#c62828",
+      "fallbackLabel": "Picture old: stop",
+      "rules": [
+        {
+          "operator": "<",
+          "rawValue": "-0.1",
+          "color": "#b45309",
+          "label": "Age wrong: check clocks"
+        },
+        {
+          "operator": "<",
+          "rawValue": "0.4",
+          "color": "#2e7d32",
+          "label": "Picture live"
+        },
+        {
+          "operator": "<",
+          "rawValue": "1",
+          "color": "#b45309",
+          "label": "Picture late"
+        }
+      ]
     }
   },
   "globalVariables": {},
-  "userNodes": {},
+  "userNodes": {
+    "front_age": {
+      "name": "front_age",
+      "sourceCode": "import { Input } from \"./types.ts\";\n\nexport const inputs = [\"/oak_front/video\", \"/drive/status\"];\nexport const output = \"/foxglove_script/front_age\";\n\n// Until the first picture, the age is over 50 years, so the panel says stop.\nlet taken = { sec: 0, nsec: 0 };\n\n// /drive/status arrives 5 times a second, so the age still grows when this camera has died.\nexport default function script(\n  event: Input<\"/oak_front/video\"> | Input<\"/drive/status\">,\n): { seconds: number } {\n  if (event.topic === \"/oak_front/video\") {\n    taken = event.message.timestamp;\n  }\n  const now = event.receiveTime;\n  return { seconds: now.sec - taken.sec + (now.nsec - taken.nsec) / 1e9 };\n}\n"
+    },
+    "rear_age": {
+      "name": "rear_age",
+      "sourceCode": "import { Input } from \"./types.ts\";\n\nexport const inputs = [\"/oak_rear/video\", \"/drive/status\"];\nexport const output = \"/foxglove_script/rear_age\";\n\n// Until the first picture, the age is over 50 years, so the panel says stop.\nlet taken = { sec: 0, nsec: 0 };\n\n// /drive/status arrives 5 times a second, so the age still grows when this camera has died.\nexport default function script(\n  event: Input<\"/oak_rear/video\"> | Input<\"/drive/status\">,\n): { seconds: number } {\n  if (event.topic === \"/oak_rear/video\") {\n    taken = event.message.timestamp;\n  }\n  const now = event.receiveTime;\n  return { seconds: now.sec - taken.sec + (now.nsec - taken.nsec) / 1e9 };\n}\n"
+    }
+  },
   "playbackConfig": {
     "speed": 1
   },
   "layout": {
     "direction": "column",
+    "splitPercentage": 13,
     "first": {
       "direction": "row",
-      "first": "Image!front",
-      "second": {
-        "direction": "column",
-        "first": "Image!rear",
-        "second": "Indicator!teleop",
-        "splitPercentage": 70
+      "splitPercentage": 62,
+      "first": {
+        "direction": "row",
+        "splitPercentage": 72,
+        "first": "Indicator!rover",
+        "second": "Indicator!front_age"
       },
-      "splitPercentage": 70
+      "second": {
+        "direction": "row",
+        "splitPercentage": 50,
+        "first": "Indicator!rear_age",
+        "second": "Indicator!teleop"
+      }
     },
     "second": {
       "direction": "column",
-      "first": "DiagnosticSummary!drive",
+      "splitPercentage": 77,
+      "first": {
+        "direction": "row",
+        "splitPercentage": 62,
+        "first": "Image!front",
+        "second": {
+          "direction": "column",
+          "splitPercentage": 67,
+          "first": "Image!rear",
+          "second": {
+            "direction": "row",
+            "splitPercentage": 36,
+            "first": "Indicator!gate",
+            "second": "Plot!belt"
+          }
+        }
+      },
       "second": {
         "direction": "row",
-        "first": "Indicator!gate",
-        "second": {
-          "direction": "row",
-          "first": "RawMessages!belt",
-          "second": "RawMessages!link",
-          "splitPercentage": 50
-        },
-        "splitPercentage": 34
-      },
-      "splitPercentage": 50
-    },
-    "splitPercentage": 68
+        "splitPercentage": 45,
+        "first": "DiagnosticSummary!drive",
+        "second": "Plot!link"
+      }
+    }
   }
 }

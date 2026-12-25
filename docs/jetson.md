@@ -348,15 +348,15 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 
 1. Check that the last [comm check command](#set-the-band-for-a-run) passed with the assigned network name.
 2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it cannot tell that commands are late.
-3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, load `config/foxglove_operator.json` with **Import from file...** in the layout menu.
+3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, and after the file changes, load `config/foxglove_operator.json` with **Import from file...** in the layout menu. Close the left sidebar to make the pictures larger.
 4. Restart the rover's programs. The average data rate then starts from zero with the video already open:
    ```bash
    ssh -t innex-1-lan 'sudo systemctl restart innex-rover'
    ```
-5. Wait for the pictures to return. The `drive_bridge` line, under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
-6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures move. Then everyone leaves the test area.
-7. After 30 seconds of video, the average data rate, in the bottom right panel, is under 3,000 kbps. The limit is 4,000.
-8. Press Start with LB up and everything let go. The line changes to `Ready`.
+5. Wait for the pictures to return. The `drive_bridge` line, in the **Rover detail** panel under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
+6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures move, and both picture panels say `Picture live`. Then everyone leaves the test area.
+7. After 30 seconds of video, the average in the data rate panel, at the bottom right, is under 3,000 kbps. The limit is 4,000.
+8. Press Start with LB up and everything let go. The wide panel at the top turns green and says `Ready`.
 9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
 
 ### Warnings during a run
@@ -364,6 +364,10 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 | Warning | What the driver does |
 |---|---|
 | The gamepad rumbles | Let go of LB. Nothing has arrived from the rover for 1 s, so do not trust any panel. Check the Wi-Fi. When the pictures move again, centre the sticks and hold LB. |
+| `Picture late` | Drive in short nudges. The picture is between 0.4 s and 1 s old. |
+| `Picture old: stop` | Let go of LB. The picture is over 1 s old, or none has arrived. If only one camera is old, see [Troubleshooting](#troubleshooting). |
+| `Age wrong: check clocks` | Do not trust the age. The laptop's clock is behind the Jetson's. After the run, [check the clocks](#synchronise-the-clocks-offline). |
+| `Read the line under the cameras` | The wide panel has no short text for this sentence. The **Rover detail** panel shows it in full. |
 
 ## Shut down
 
@@ -380,5 +384,6 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
 | A camera picture is missing | The camera's program tries again every 5 seconds, and the log says why it stopped. Check the camera's USB cable, and its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). The rear camera never starts without its ID. |
 | The log says `Waiting for address` | The Jetson does not have `192.168.8.10`. Check the router and the Jetson's Wi-Fi. The programs start when the address appears. |
+| `Picture old: stop` shows beside a moving picture | The laptop's clock is ahead of the Jetson's. [Check the clocks](#synchronise-the-clocks-offline). |
 | The pictures freeze and the other panels stop changing | The link is down. The panels keep their last message, so do not trust them. Check the Wi-Fi. |
 | Tailscale shows the Jetson as offline | If the Jetson is on the rover router, this is normal. Connect with `innex-1-lan` or `innex-1-usb`. Otherwise, connect over USB-C and check the Wi-Fi with `nmcli device status`. |
