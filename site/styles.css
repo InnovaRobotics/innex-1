@@ -65,7 +65,7 @@ html[data-theme="light"] {
   color-scheme: light;
 }
 
-html.theme-switching *,
+html.theme-switching *:not(.theme-icon),
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
@@ -77,6 +77,15 @@ html.theme-switching *::after {
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Motion from transitions.dev by Jakub Antalik (https://transitions.dev).
+     --ease-out above is its smooth-out curve. */
+  --duration-press: 80ms;
+  --duration-hover-in: 120ms;
+  --duration-quick: 150ms;
+  --duration-hover-out: 200ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
   --header-height: 56px;
   --measure: 66ch;
 }
@@ -266,16 +275,11 @@ img {
   font-family: var(--font-sans);
   font-size: 12.5px;
   cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, transform 160ms var(--ease-out);
 }
 
 .search-trigger:hover {
   color: var(--text);
   border-color: var(--muted);
-}
-
-.search-trigger:active {
-  transform: scale(0.97);
 }
 
 .search-trigger svg {
@@ -313,7 +317,6 @@ img {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, transform 160ms var(--ease-out);
 }
 
 .icon-btn:hover {
@@ -322,39 +325,31 @@ img {
   background: var(--panel);
 }
 
-.icon-btn:active {
-  transform: scale(0.95);
-}
-
 .icon-btn svg {
   width: 15px;
   height: 15px;
 }
 
-html[data-theme="dark"] .theme-icon-moon {
-  display: none;
+.theme-icons {
+  display: inline-grid;
 }
 
+.theme-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--duration-fast) ease-in-out,
+    filter var(--duration-fast) ease-in-out,
+    transform var(--duration-fast) ease-in-out;
+}
+
+html[data-theme="dark"] .theme-icon-moon,
 html[data-theme="light"] .theme-icon-sun {
-  display: none;
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.25);
 }
 
-@keyframes themeIconPop {
-  from {
-    opacity: 0.4;
-    transform: rotate(-28deg) scale(0.84);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-  }
-}
-
-.icon-btn.is-popping svg {
-  animation: themeIconPop 200ms var(--ease-out) backwards;
-}
-
-/* Command+K Search Dialog (zero animation per Emil Kowalski keyboard-action rule) */
+/* Search dialog */
 
 .search-dialog {
   width: min(580px, calc(100vw - 28px));
@@ -367,11 +362,26 @@ html[data-theme="light"] .theme-icon-sun {
   color: var(--text);
   box-shadow: 0 24px 64px rgb(0 0 0 / 0.55);
   overflow: hidden;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity var(--duration-quick) var(--ease-out), transform var(--duration-quick) var(--ease-out);
 }
 
 .search-dialog::backdrop {
   background: rgb(0 0 0 / 0.62);
   backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity var(--duration-quick) var(--ease-out);
+}
+
+.search-dialog.is-open,
+.search-dialog.is-open::backdrop {
+  opacity: 1;
+  transition-duration: var(--duration-fast);
+}
+
+.search-dialog.is-open {
+  transform: scale(1);
 }
 
 .search-header {
@@ -421,11 +431,6 @@ html[data-theme="light"] .theme-icon-sun {
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, transform 160ms var(--ease-out);
-}
-
-.search-esc:active {
-  transform: scale(0.96);
 }
 
 .search-results {
@@ -526,11 +531,6 @@ html[data-theme="light"] .theme-icon-sun {
   width: 14px;
   height: 14px;
   color: var(--muted);
-  transition: transform 180ms var(--ease-out);
-}
-
-.mobile-nav[open] > summary .group-chevron {
-  transform: rotate(90deg);
 }
 
 @media (max-width: 720px) {
@@ -541,27 +541,12 @@ html[data-theme="light"] .theme-icon-sun {
   }
 }
 
-@keyframes navReveal {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .mobile-nav-panel {
   max-height: 62dvh;
   overflow-y: auto;
   padding: 6px 14px 18px;
   border-top: 1px solid var(--line);
   background: var(--bg);
-}
-
-.mobile-nav[open] > .mobile-nav-panel {
-  animation: navReveal 160ms var(--ease-out) backwards;
 }
 
 /* 3-column documentation shell */
@@ -638,11 +623,40 @@ html[data-theme="light"] .theme-icon-sun {
 .group-chevron {
   width: 12px;
   height: 12px;
-  transition: transform 180ms var(--ease-out);
 }
 
-.nav-group[open] > summary .group-chevron {
+/* Expanding sections. A script sets data-open while a section opens or closes.
+   Without the script, the browser's own open attribute works by itself. */
+
+.expander > summary .group-chevron {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.expander[open]:not([data-open="false"]) > summary .group-chevron {
   transform: rotate(90deg);
+}
+
+.expander-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--duration-fast) var(--ease-out);
+}
+
+.expander[open]:not([data-open="false"]) > .expander-panel {
+  grid-template-rows: 1fr;
+}
+
+.expander-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  filter: blur(2px);
+  transition: opacity var(--duration-fast) var(--ease-out), filter var(--duration-fast) var(--ease-out);
+}
+
+.expander[open]:not([data-open="false"]) > .expander-panel > .expander-inner {
+  opacity: 1;
+  filter: none;
 }
 
 .nav-list {
@@ -654,8 +668,8 @@ html[data-theme="light"] .theme-icon-sun {
   gap: 1px;
 }
 
-.nav-group[open] > .nav-list {
-  animation: navReveal 150ms var(--ease-out) backwards;
+.nav-item a:focus-visible {
+  outline-offset: -2px;
 }
 
 .nav-item a {
@@ -824,18 +838,15 @@ html[data-theme="light"] .theme-icon-sun {
   right: 10px;
   display: inline-grid;
   place-items: center;
-  height: 28px;
-  padding: 0 10px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: 5px;
   background: var(--surface);
   color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 500;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 150ms ease, color 140ms ease, transform 150ms var(--ease-out);
 }
 
 @media (hover: none) {
@@ -854,28 +865,27 @@ html[data-theme="light"] .theme-icon-sun {
   color: var(--text);
 }
 
-.code-copy:active {
-  transform: scale(0.95);
-}
-
-.code-copy .copy-label {
+.code-copy svg {
   grid-area: 1 / 1;
-  transition: opacity 140ms ease, transform 160ms var(--ease-out);
+  width: 15px;
+  height: 15px;
+  transition:
+    opacity 300ms var(--ease-out),
+    transform 300ms var(--ease-out),
+    filter 300ms var(--ease-out);
 }
 
-.code-copy .copy-done {
-  opacity: 0;
-  transform: scale(0.92);
-}
-
+.code-copy .copy-done,
 .code-copy[data-copied="true"] .copy-idle {
   opacity: 0;
-  transform: scale(0.92);
+  transform: scale(0.25);
+  filter: blur(4px);
 }
 
 .code-copy[data-copied="true"] .copy-done {
   opacity: 1;
-  transform: scale(1);
+  transform: none;
+  filter: none;
   color: var(--text);
 }
 
@@ -1045,11 +1055,6 @@ html[data-theme="light"] .theme-icon-sun {
   padding: 14px 16px;
   border-radius: 6px;
   background: var(--surface);
-  transition: background-color 150ms ease, transform 160ms var(--ease-out);
-}
-
-.pager-link:active {
-  transform: scale(0.985);
 }
 
 .pager-link.next {
@@ -1071,16 +1076,37 @@ html[data-theme="light"] .theme-icon-sun {
 }
 
 .pager-arrow {
-  display: inline-block;
-  transition: transform 180ms var(--ease-out);
+  display: inline-flex;
+  transition: transform var(--duration-medium) var(--ease-out);
+}
+
+.pager-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pager-link.prev .pager-arrow svg {
+  transform: scaleX(-1);
+}
+
+.pager-arrow path {
+  transform-box: view-box;
+  transform-origin: 10px 8px;
+  transition: transform var(--duration-medium) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pager-link.prev:hover .pager-arrow {
-    transform: translateX(-3px);
+    transform: translateX(-2px);
   }
   .pager-link.next:hover .pager-arrow {
-    transform: translateX(3px);
+    transform: translateX(2px);
+  }
+  .pager-link:hover .pager-arm-top {
+    transform: rotate(8deg);
+  }
+  .pager-link:hover .pager-arm-bottom {
+    transform: rotate(-8deg);
   }
 }
 
@@ -1141,7 +1167,7 @@ html[data-theme="light"] .theme-icon-sun {
   background: var(--text);
   opacity: 0;
   pointer-events: none;
-  transition: transform 200ms var(--ease-out), height 200ms var(--ease-out);
+  transition: transform var(--duration-fast) var(--ease-out), height var(--duration-fast) var(--ease-out);
 }
 
 .toc-list {
@@ -1209,11 +1235,6 @@ html[data-theme="light"] .theme-icon-sun {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out);
-}
-
-.toc-fab:active {
-  transform: scale(0.96);
 }
 
 .toc-fab svg {
@@ -1252,11 +1273,12 @@ html[data-theme="light"] .theme-icon-sun {
   background: rgb(0 0 0 / 0.58);
   backdrop-filter: blur(4px);
   opacity: 0;
-  transition: opacity 200ms ease;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .toc-backdrop[data-open="true"] {
   opacity: 1;
+  transition-duration: var(--duration-slow);
 }
 
 .toc-sheet {
@@ -1272,12 +1294,32 @@ html[data-theme="light"] .theme-icon-sun {
   border-top: 1px solid var(--line-strong);
   border-radius: 16px 16px 0 0;
   box-shadow: 0 -12px 40px rgb(0 0 0 / 0.35);
-  transform: translateY(100%);
-  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  outline: none;
+  translate: 0 100%;
+  transition: translate var(--duration-fast) var(--ease-out);
 }
 
 .toc-sheet[data-open="true"] {
-  transform: translateY(0);
+  translate: 0 0;
+  transition-duration: var(--duration-slow);
+}
+
+.toc-sheet[hidden],
+.toc-backdrop[hidden] {
+  display: none;
+}
+
+/* The sheet follows the finger while you drag it. */
+.toc-sheet.is-dragging {
+  transition: none;
+}
+
+.toc-sheet-grip {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .toc-sheet-handle {
@@ -1335,12 +1377,6 @@ html[data-theme="light"] .theme-icon-sun {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out), color 140ms ease;
-}
-
-.toc-sheet-top:active,
-.toc-sheet-close:active {
-  transform: scale(0.96);
 }
 
 .toc-sheet-close {
@@ -1411,9 +1447,9 @@ html[data-theme="light"] .theme-icon-sun {
   box-shadow: 0 18px 44px rgb(0 0 0 / 0.45);
   overflow: visible;
   opacity: 0;
-  transform: scale(0.95);
+  transform: scale(0.97);
   pointer-events: none;
-  transition: opacity 130ms var(--ease-out), transform 130ms var(--ease-out);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 
 .glossary-popover::before {
@@ -1431,6 +1467,11 @@ html[data-theme="light"] .theme-icon-sun {
   opacity: 1;
   transform: scale(1);
   pointer-events: auto;
+}
+
+.glossary-popover.is-closing {
+  transform: scale(0.99);
+  transition-duration: var(--duration-quick);
 }
 
 .gp-visual {
@@ -1521,7 +1562,7 @@ html[data-theme="light"] .theme-icon-sun {
   user-select: none;
   -webkit-user-select: none;
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--duration-quick) var(--ease-out);
 }
 
 .lightbox[hidden] {
@@ -1530,6 +1571,7 @@ html[data-theme="light"] .theme-icon-sun {
 
 .lightbox[data-open="true"] {
   opacity: 1;
+  transition-duration: var(--duration-fast);
 }
 
 .lightbox-bar {
@@ -1563,7 +1605,6 @@ html[data-theme="light"] .theme-icon-sun {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 150ms var(--ease-out);
 }
 
 .lightbox-btn {
@@ -1596,11 +1637,6 @@ html[data-theme="light"] .theme-icon-sun {
   pointer-events: auto;
 }
 
-.lightbox-close:active,
-.lightbox-btn:active {
-  transform: scale(0.95);
-}
-
 .lightbox-stage {
   flex: 1 1 auto;
   width: 100%;
@@ -1611,12 +1647,13 @@ html[data-theme="light"] .theme-icon-sun {
   overflow: hidden;
   padding: 60px 16px 56px;
   touch-action: none;
-  transform: scale(0.97);
-  transition: transform 180ms var(--ease-out);
+  transform: scale(0.96);
+  transition: transform var(--duration-quick) var(--ease-out);
 }
 
 .lightbox[data-open="true"] .lightbox-stage {
   transform: scale(1);
+  transition-duration: var(--duration-fast);
 }
 
 .lightbox-stage img {
@@ -1681,11 +1718,45 @@ html[data-theme="light"] .theme-icon-sun {
   }
 }
 
+/* Buttons dip when pressed. Hover colours arrive faster than they leave. */
+
+:is(.search-trigger, .icon-btn, .search-esc, .code-copy, .pager-link, .toc-fab, .toc-sheet-top, .toc-sheet-close, .lightbox-btn, .lightbox-close) {
+  transition:
+    scale var(--duration-quick) var(--ease-out),
+    color var(--duration-hover-out) ease,
+    border-color var(--duration-hover-out) ease,
+    background-color var(--duration-hover-out) ease,
+    opacity var(--duration-quick) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.search-trigger, .icon-btn, .search-esc, .code-copy, .pager-link, .toc-fab, .toc-sheet-top, .toc-sheet-close, .lightbox-btn, .lightbox-close):hover {
+    transition-duration: var(--duration-quick), var(--duration-hover-in), var(--duration-hover-in), var(--duration-hover-in), var(--duration-quick);
+  }
+}
+
+:is(.search-trigger, .icon-btn, .search-esc, .code-copy, .pager-link, .toc-fab, .toc-sheet-top, .toc-sheet-close, .lightbox-btn, .lightbox-close):active {
+  scale: 0.97;
+  transition-duration: var(--duration-press), var(--duration-hover-in), var(--duration-hover-in), var(--duration-hover-in), var(--duration-quick);
+}
+
+:is(.icon-btn, .code-copy):active {
+  scale: 0.95;
+}
+
+.pager-link:active {
+  scale: 0.985;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+
+  :is(.search-trigger, .icon-btn, .search-esc, .code-copy, .pager-link, .toc-fab, .toc-sheet-top, .toc-sheet-close, .lightbox-btn, .lightbox-close):active {
+    scale: none;
   }
 }
