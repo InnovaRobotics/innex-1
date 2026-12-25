@@ -9,11 +9,13 @@ import subprocess
 import time
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
-from frames import decode, fields
+from frames import decode, fields, status_frame
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.drive_bridge import DriveBridge
-from innex_drive_bridge.protocol import COMMAND_SIZE
-from innex_interfaces.msg import MechanismCommand
+from innex_drive_bridge.protocol import (
+    ARMED, CHAIN_ALARM, CHAIN_STALLED, COMMAND_SIZE, ESTOP_LATCHED, LADDER_AT_UP, MOTOR_POWER_OK,
+    TIMEOUT_FAULT, VIBRATION_ON)
+from innex_interfaces.msg import MechanismCommand, MechanismState
 import rclpy
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -549,3 +551,76 @@ def test_status_says_why_the_rover_is_not_moving():
         node.close()
         node.destroy_node()
         rclpy.shutdown()
+
+
+def test_reports_what_the_teensy_says_and_nothing_old():
+    """Publish the Teensy's state and why the rover is still. Forget both when it goes quiet."""
+    master, slave = pty.openpty()
+    os.set_blocking(master, False)
+    rclpy.init(args=['--ros-args', '-p', 'dry_run:=false',
+                     '-p', f'serial_port:={os.ttyname(slave)}'])
+    node = DriveBridge()
+    states = []
+    try:
+        node.create_subscription(MechanismState, '/mechanism_state', states.append, 10)
+        drive = node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        mechanisms = node.create_publisher(MechanismCommand, '/mechanism_cmd', 1)
+        spin_until(node, lambda: node.armed and drive.get_subscription_count()
+                   and mechanisms.get_subscription_count())
+
+        def run(reply, seconds=0.5, linear_x=0.0, ladder_chain=0.0):
+            """Command at 20 Hz, with a reply split in two. Return the state and the sentence."""
+            for _ in range(round(seconds * 20)):
+                drive.publish(make_cmd(linear_x=linear_x))
+                mechanisms.publish(make_mechanisms(ladder_chain=ladder_chain))
+                for part in (reply[:7], reply[7:]):
+                    if part:
+                        os.write(master, part)
+                    end = time.monotonic() + 0.025
+                    while time.monotonic() < end:
+                        rclpy.spin_once(node, timeout_sec=0.01)
+                try:
+                    os.read(master, 4096)
+                except BlockingIOError:
+                    pass
+            return states[-1], node.explain()
+
+        ok, warn = DiagnosticStatus.OK, DiagnosticStatus.WARN
+        quiet = (DiagnosticStatus.ERROR,
+                 'No reply from the Teensy: check its firmware and USB cable')
+        assert run(b'')[1] == quiet
+
+        live = MOTOR_POWER_OK | ARMED
+        for flags, level, sentence in (
+                (ESTOP_LATCHED, warn, 'No motor power: check the E-stop, fuses and battery'),
+                (MOTOR_POWER_OK | ESTOP_LATCHED, warn,
+                 'Press Start with LB up and everything let go'),
+                (MOTOR_POWER_OK, warn, 'Let go of the sticks and buttons to start'),
+                (live, ok, 'Ready')):
+            assert run(status_frame(flags))[1] == (level, sentence)
+        assert run(status_frame(live), linear_x=0.0765)[1] == (ok, 'Sending drive commands')
+        assert run(status_frame(live), ladder_chain=1.0)[1] == (
+            ok, 'Belt limit: slow and straight until you centre the sticks')
+
+        names = ('armed', 'motor_power_ok', 'estop_latched', 'chain_stalled', 'chain_alarm',
+                 'vibration_on', 'ladder_at_up')
+        bits = (ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON,
+                LADDER_AT_UP)
+        for name, bit in zip(names, bits):
+            state, _ = run(status_frame(bit), seconds=0.25)
+            assert [n for n in names if getattr(state, n)] == [name]
+
+        state, _ = run(status_frame(
+            live | TIMEOUT_FAULT, belt_pulses=36, gate_state=1, battery_mv=25600))
+        assert (state.belt_pulses, state.gate_state, state.battery_mv) == (36, 1, 25600)
+        assert state.armed
+
+        state, sentence = run(b'')
+        assert sentence == quiet
+        assert not (state.armed or state.motor_power_ok or state.belt_pulses or state.battery_mv)
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.shutdown()
+        os.close(master)
+        os.close(slave)

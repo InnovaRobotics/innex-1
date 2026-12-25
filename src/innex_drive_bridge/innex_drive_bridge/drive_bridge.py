@@ -8,8 +8,10 @@ import time
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from geometry_msgs.msg import TwistStamped
 from innex_drive_bridge.command_watchdog import CommandWatchdog, LATE_NS, STOP, TIMEOUT_NS
-from innex_drive_bridge.protocol import encode, MECHANISM_LIMIT, wheel_targets
-from innex_interfaces.msg import MechanismCommand
+from innex_drive_bridge.protocol import (
+    ARMED, CHAIN_ALARM, CHAIN_STALLED, encode, ESTOP_LATCHED, LADDER_AT_UP, MECHANISM_LIMIT,
+    MOTOR_POWER_OK, take_state, VIBRATION_ON, wheel_targets)
+from innex_interfaces.msg import MechanismCommand, MechanismState
 from rcl_interfaces.msg import ParameterDescriptor
 import rclpy
 from rclpy.clock import Clock, ClockType
@@ -21,8 +23,10 @@ import serial
 
 BELT_SPEED_M_S = 0.05  # the fastest the rover moves while the belt is digging or clearing
 NEUTRAL = (0, 0, 0, False, False)  # lift, belt, gate, vibration, rearm
+QUIET_NS = 250_000_000  # the Teensy reports every 20 ms; after this long it is not answering
 REOPEN_NS = 500_000_000
 SHUTDOWN_DRAIN_S = 0.05
+STATE_RATE_HZ = 10.0
 STATUS_RATE_HZ = 5.0
 WRITE_TIMEOUT_S = 0.01
 
@@ -60,6 +64,9 @@ class DriveBridge(Node):
 
         self.port = None
         self.next_open_ns = 0
+        self.received = bytearray()
+        self.teensy = None  # the newest status frame from the Teensy
+        self.teensy_ns = 0
         self.sequence = (time.monotonic_ns() // 1_000_000) & 0xFFFFFFFF
         self.last_seq = None
         self.watchdog = CommandWatchdog()  # wheels
@@ -86,10 +93,14 @@ class DriveBridge(Node):
             MechanismCommand, '/mechanism_cmd', self.on_mechanism, qos)
         self.status_publisher = self.create_publisher(
             DiagnosticArray, '/drive/status', 10)
+        self.mechanism_state_publisher = self.create_publisher(
+            MechanismState, '/mechanism_state', 10)
         self.timer = self.create_timer(
             1.0 / rate, self.on_timer, clock=steady_clock)
         self.status_timer = self.create_timer(
             1.0 / STATUS_RATE_HZ, self.publish_status, clock=steady_clock)
+        self.mechanism_state_timer = self.create_timer(
+            1.0 / STATE_RATE_HZ, self.publish_mechanism_state, clock=steady_clock)
 
         self.publish_status()
         self.get_logger().info(f'Drive bridge started; dry_run={self.dry_run}; watchdog=500 ms')
@@ -104,25 +115,45 @@ class DriveBridge(Node):
             return 'timed_out'
         return 'armed'
 
+    def teensy_status(self):
+        """Return the newest status from the Teensy, or None if it has gone quiet."""
+        if time.monotonic_ns() - self.teensy_ns > QUIET_NS:
+            return None
+        return self.teensy
+
     def explain(self):
-        """Return a severity and one plain sentence on why the wheels can or cannot move."""
+        """Return a severity and one plain sentence on why the rover can or cannot move."""
         if self.fault is not None:
             return DiagnosticStatus.ERROR, 'Cannot reach the Teensy: check its USB cable'
+        teensy = self.teensy_status()
+        if not self.dry_run:
+            if teensy is None:
+                return (DiagnosticStatus.ERROR,
+                        'No reply from the Teensy: check its firmware and USB cable')
+            if not teensy.flags & MOTOR_POWER_OK:
+                return (DiagnosticStatus.WARN,
+                        'No motor power: check the E-stop, fuses and battery')
         if self.state == 'invalid_frame':
             return DiagnosticStatus.WARN, f'Commands must use the {self.command_frame} frame'
         if self.state == 'invalid_velocity':
             return DiagnosticStatus.WARN, 'Commands contain an invalid speed'
-        if not self.watchdog.needs_zero:
-            moving = self.watchdog.command != STOP
-            return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
-
-        received_ns = self.watchdog.received_ns
-        if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
-            return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
-        if self.watchdog.late_ns > LATE_NS:
-            late_ms = round(self.watchdog.late_ns / 1_000_000)
-            return DiagnosticStatus.WARN, f'Commands arrive {late_ms} ms late'
-        return DiagnosticStatus.WARN, 'Centre the sticks to start'
+        if self.watchdog.needs_zero:
+            received_ns = self.watchdog.received_ns
+            if received_ns is None or time.monotonic_ns() - received_ns > TIMEOUT_NS:
+                return DiagnosticStatus.WARN, 'No commands: hold LB, or check the link'
+            if self.watchdog.late_ns > LATE_NS:
+                late_ms = round(self.watchdog.late_ns / 1_000_000)
+                return DiagnosticStatus.WARN, f'Commands arrive {late_ms} ms late'
+        if teensy is not None and teensy.flags & ESTOP_LATCHED:
+            return DiagnosticStatus.WARN, 'Press Start with LB up and everything let go'
+        if self.watchdog.needs_zero:
+            return DiagnosticStatus.WARN, 'Centre the sticks to start'
+        if teensy is not None and not teensy.flags & ARMED:
+            return DiagnosticStatus.WARN, 'Let go of the sticks and buttons to start'
+        if self.belt_limit:
+            return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
+        moving = self.watchdog.command != STOP
+        return DiagnosticStatus.OK, 'Sending drive commands' if moving else 'Ready'
 
     def publish_status(self):
         """Publish compact bridge health as a DiagnosticArray on /drive/status."""
@@ -155,6 +186,24 @@ class DriveBridge(Node):
         array.header.stamp = self.get_clock().now().to_msg()
         array.status = [status]
         self.status_publisher.publish(array)
+
+    def publish_mechanism_state(self):
+        """Publish what the Teensy reports. All false and zero while it is quiet."""
+        state = MechanismState()
+        state.header.stamp = self.get_clock().now().to_msg()
+        teensy = self.teensy_status()
+        if teensy is not None:
+            state.armed = bool(teensy.flags & ARMED)
+            state.motor_power_ok = bool(teensy.flags & MOTOR_POWER_OK)
+            state.estop_latched = bool(teensy.flags & ESTOP_LATCHED)
+            state.chain_stalled = bool(teensy.flags & CHAIN_STALLED)
+            state.chain_alarm = bool(teensy.flags & CHAIN_ALARM)
+            state.vibration_on = bool(teensy.flags & VIBRATION_ON)
+            state.ladder_at_up = bool(teensy.flags & LADDER_AT_UP)
+            state.gate_state = teensy.gate_state
+            state.belt_pulses = teensy.belt_pulses
+            state.battery_mv = teensy.battery_mv
+        self.mechanism_state_publisher.publish(state)
 
     def _publish_status_if_changed(self):
         if self.watchdog_state() != self._last_watchdog_state:
@@ -228,6 +277,7 @@ class DriveBridge(Node):
 
         try:
             self._write_frame(left, right, *self.mechanisms.command)
+            self._read_status()
         except (OSError, termios.error, serial.SerialException, ValueError) as exc:
             self._serial_fault(str(exc))
             return
@@ -247,6 +297,7 @@ class DriveBridge(Node):
         """Send one final zero frame and let it drain for up to 50 ms before closing."""
         self.timer.cancel()
         self.status_timer.cancel()
+        self.mechanism_state_timer.cancel()
         self._stop('shutdown')
 
         try:
@@ -313,6 +364,16 @@ class DriveBridge(Node):
 
         self.last_seq = seq
         self.last_frame = frame
+
+    def _read_status(self):
+        if self.port is None:
+            return
+        # The port has no timeout, so this takes only what has arrived and never waits.
+        self.received += self.port.read(4096)
+        status = take_state(self.received)
+        if status is not None:
+            self.teensy = status
+            self.teensy_ns = time.monotonic_ns()
 
     def _discard_and_close_port(self):
         if self.port is None:
