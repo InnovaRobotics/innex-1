@@ -48,7 +48,7 @@ ros2 run joy joy_enumerate_devices
 | Sentence | Meaning |
 |---|---|
 | Gamepad missing | No `/joy` message has arrived for 0.5 seconds. |
-| Hold LB to move | LB is up, so every command is zero. |
+| Hold LB to move | LB is up, so nothing moves. |
 | Let go of the sticks and buttons | LB is held, but something else was pushed when you pressed it. |
 | Live | Your sticks, triggers and buttons reach the rover. |
 

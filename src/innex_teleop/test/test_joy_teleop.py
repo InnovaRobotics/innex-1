@@ -150,9 +150,8 @@ def test_every_joy_message_gives_one_command_of_each(controller):
 
 def test_no_motion_without_enable_button(controller):
     everything = [number for number in range(21) if number != LB]
-    drive, mechanism = controller.hold(pad(*everything, drive=1.0, turn=1.0, rt=-1.0))
-    assert all(is_zero(*pair) for pair in zip(controller.drives, controller.mechanisms))
-    assert is_zero(drive, mechanism)
+    controller.hold(pad(*everything, drive=1.0, turn=1.0, rt=-1.0))
+    assert all(is_zero(*pair) for pair in zip(controller.drives, controller.mechanisms, strict=True))
 
 
 def test_drives_at_full_speed_while_enable_held(controller):
