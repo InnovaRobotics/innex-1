@@ -31,7 +31,7 @@ We run on 2.4 GHz channel 1. 5 GHz is the backup, and the band for the pits.
 - The rules rule out a rematch for interference on 5 GHz. They do not promise one on 2.4 GHz.
 - The judges check us on channel 1, so we run on the link they saw working.
 
-The risk is other 2.4 GHz equipment in the hall, such as phones and Bluetooth. The draft rules do not yet cover Wi-Fi in the arena, so check the final version. If the 2.4 GHz link fails, the Jetson moves to 5 GHz. See [Set the band for a run](../jetson.md#set-the-band-for-a-run).
+The risk is other 2.4 GHz equipment in the hall, such as phones and Bluetooth. The draft rules do not yet cover Wi-Fi in the arena, so check the final version. If the 2.4 GHz link fails, turn 2.4 GHz off on the router page, and the Jetson moves to 5 GHz. See [Set the band for a run](../jetson.md#set-the-band-for-a-run).
 
 ## Wireless discovery
 
