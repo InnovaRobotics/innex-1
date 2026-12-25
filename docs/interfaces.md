@@ -4,7 +4,7 @@ This reference records the agreed ROS 2 topics, services, Actions, coordinate fr
 
 | Chunk | Scope | Subsystem guide | Implementation status |
 | --- | --- | --- | --- |
-| Chunk 1 | Teleop mux, drive bridge (`DR` v1 -> v2), mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` (`DR` v1), `teensy_drive`, `innex_ladder`, `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and `DR` v2 planned |
+| Chunk 1 | Teleop mux, drive bridge, mechanism Actions | [Teleop and rover control](system/teleop-and-control.md) | `innex_interfaces`, `innex_teleop`, `innex_drive_bridge` and `teensy_drive` (`DR`/`ST` v2, wheel outputs only), `innex_ladder`, `innex_control` skeleton, and `innex_bringup` built; `command_mux`, `mechanism_actions`, `sim_mechanism_bridge`, and the mechanism outputs planned |
 | Chunk 2 | Ouster IMU/LiDAR, LiDAR odometry, `apriltag_ros`, arena position | [Localisation](system/localisation.md) | `innex_localisation` (`lidar_odometry_node`, `arena_pose_node`, `apriltag_ros`, `localisation.launch.xml`), Gazebo `/wheel/odom`, `/ouster/imu`, `/sim/ground_truth_pose`, and MCAP replay fixtures built; `ouster_ros` launch still open |
 | Chunk 3 | Single OAK-D pipeline, `hazard_detector`, boulder and crater costmap layers | [Sensors](system/sensors.md), [Perception](system/perception.md) | `innex_video` (H.264 + RGB), Gazebo OAK-D `rgbd_camera` depth, and `innex_perception` skeleton built; hardware depth and `hazard_detector` planned |
 | Chunk 4 | Nav2 (`SmacPlannerHybrid` + RPP) and `mission_executive` | [Navigation and mission](system/navigation-and-mission.md) | `innex_navigation` skeleton built; Nav2 config and `mission_executive` planned |
@@ -111,15 +111,15 @@ flowchart LR
 | `/cmd_vel/teleop` | `geometry_msgs/msg/TwistStamped` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; one for every `/joy` message, zero while LB is up |
 | `/cmd_vel/nav` | `geometry_msgs/msg/TwistStamped` | Nav2 `velocity_smoother` | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; Nav2 sets `enable_stamped_cmd_vel: true` |
 | `/cmd_vel/excavate` | `geometry_msgs/msg/TwistStamped` | `mechanism_actions` (`/excavate`) | `command_mux` | Pub: `RELIABLE`, depth 1; Sub: `BEST_EFFORT`, depth 1 | `frame_id: base_link`; low-speed forward dig creep only, keeping Chunk 1 testable without Nav2 |
-| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero |
+| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `cmd_vel_watchdog` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | 500 ms steady-clock watchdog on subscriber. `header.stamp` must hold the current time, because `innex_drive_bridge` ignores a movement command that arrives over 250 ms later than the quickest one. It obeys a late zero. While the belt is commanded, `innex_drive_bridge` sends no turn and at most 0.05 m/s, until the belt is off and the sticks are centred |
 | `/mechanism_cmd/teleop` | `innex_interfaces/msg/MechanismCommand` | `innex_teleop` | `command_mux` | Pub: `BEST_EFFORT`, depth 1; Sub: `BEST_EFFORT`, depth 1 | One for every `/joy` message, zero while LB is up |
 | `/mechanism_cmd/auto` | `innex_interfaces/msg/MechanismCommand` | `mechanism_actions` | `command_mux` | Sub: `BEST_EFFORT`, depth 1 | Streamed at 20 to 50 Hz while an Action runs |
-| `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits |
+| `/mechanism_cmd` | `innex_interfaces/msg/MechanismCommand` | `command_mux` (`innex_teleop` without it) | `innex_drive_bridge` / `sim_mechanism_bridge` | Pub: `RELIABLE`, depth 1 (`innex_teleop`: `BEST_EFFORT`); Sub: `BEST_EFFORT`, depth 1 | Silence for 500 ms stops every actuator where it sits. `innex_drive_bridge` then needs a neutral command, with `rearm` false, so a held button does nothing |
 | `/teleop/status` | `std_msgs/msg/String` | `innex_teleop` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz. One sentence: `Gamepad missing`, `Hold LB to move`, `Let go of the sticks and buttons` or `Live` |
 | `/autonomy_mode` (service) | `std_srvs/srv/SetBool` | Laptop launcher GUI / CLI | `command_mux` | Default service QoS | `true` enables hands-free; `false` cuts off autonomy and returns to teleop |
 | `/autonomy_mode` (topic) | `std_msgs/msg/Bool` | `command_mux` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `TRANSIENT_LOCAL`, depth 1 | Latched mode state; active Actions and Nav2 abort when this flips to `false` |
-| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
-| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage |
+| `/drive/status` | `diagnostic_msgs/msg/DiagnosticArray` | `innex_drive_bridge` | Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | 5 Hz plus state transitions. `message` is one sentence that says why the rover can or cannot move, including no reply from the Teensy, no motor power and press Start. Values: `dry_run`, `watchdog_state`, `serial_fault`, `command_age_s`, `last_seq` |
+| `/mechanism_state` | `innex_interfaces/msg/MechanismState` | `innex_drive_bridge` / `sim_mechanism_bridge` | `mechanism_actions`, `mission_executive`, Foxglove | `RELIABLE`, `VOLATILE`, depth 10 | Armed, motor power, E-stop latch, belt stall and alarm, gate state, belt pulses and battery voltage. `innex_drive_bridge` publishes at 10 Hz, and every field is false or zero after 250 ms without a status frame |
 | `/wheel/odom` | `nav_msgs/msg/Odometry` | `innex_drive_bridge` / Gazebo `DiffDrive` | `lidar_odometry_node` | `RELIABLE`, `VOLATILE`, depth 10 | `frame_id: odom`, `child_frame_id: base_link`; only the forward distance between poses is used; must not publish TF, because `lidar_odometry_node` owns `odom -> base_link` |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `innex_drive_bridge` / Gazebo `JointStatePublisher` | `robot_state_publisher` | `RELIABLE`, `VOLATILE`, depth 10 | Wheel, bucket ladder, dump bed and dump door joint positions |
 
@@ -205,49 +205,53 @@ Action invariants:
 
 ### Teensy serial protocol v2 (50 Hz bidirectional)
 
-Retains every `DriveCore` safety rule from v1 (explicit all-zero arming frame, advancing `uint32` sequence, 250 ms timeout, CRC-16/CCITT-FALSE, sliding-window resync) and extends both directions with fixed-size little-endian frames.
+The Jetson sends a `DR` command frame and the Teensy sends an `ST` status frame, each at 50 Hz. Both are fixed-size and little-endian, and end in a CRC-16/CCITT-FALSE over every byte before it. [`PROTOCOL.md`](../firmware/teensy_drive/PROTOCOL.md) gives the arming, timeout and resynchronisation rules.
 
-Jetson to Teensy (`DR` v2, 30 bytes):
+Jetson to Teensy (`DR` v2, 24 bytes):
 
 | Offset | Size | Field | Meaning |
 |---|---|---|---|
 | 0 | 2 | Magic | ASCII `DR` (`0x44 0x52`) |
 | 2 | 1 | Version | `2` |
-| 3 | 1 | Flags | Bit 0: `rearm_ack` (clears `estop_latched` only when all targets are zero and `motor_power_ok` is true) |
+| 3 | 1 | Flags | Bit 0: `rearm` (a fresh press of Start); Bit 1: `vibration` |
 | 4 | 4 | `seq` | Advancing `uint32` sequence number |
-| 8 | 4 | `left_mrad_s` | Signed `int32` left wheel target |
-| 12 | 4 | `right_mrad_s` | Signed `int32` right wheel target |
-| 16 | 2 | `ladder_lift_cmd` | Signed `int16` (`-1000` to `1000`) |
-| 18 | 2 | `ladder_chain_cmd` | Signed `int16` (`-1000` to `1000`) |
-| 20 | 2 | `dump_bed_cmd` | Signed `int16` (`-1000` to `1000`) |
-| 22 | 2 | `dump_door_cmd` | Signed `int16` (`-1000` to `1000`) |
-| 24 | 4 | Reserved | `0` (available for vibration motor if fitted) |
-| 28 | 2 | `crc16` | CRC-16/CCITT-FALSE over bytes 0 to 27 |
+| 8 | 4 | `left_mrad_s` | Signed `int32` left wheel target, `-1650` to `1650` |
+| 12 | 4 | `right_mrad_s` | Signed `int32` right wheel target, `-1650` to `1650` |
+| 16 | 2 | `ladder_lift` | Signed `int16`, `-1000` to `1000` |
+| 18 | 2 | `ladder_chain` | Signed `int16`, `-1000` to `1000` |
+| 20 | 2 | `gate` | Signed `int16`, `-1000` to `1000` |
+| 22 | 2 | `crc16` | CRC over bytes 0 to 21 |
 
-Teensy to Jetson (`ST` v2, 26 bytes):
+Teensy to Jetson (`ST` v2, 32 bytes):
 
 | Offset | Size | Field | Meaning |
 |---|---|---|---|
 | 0 | 2 | Magic | ASCII `ST` (`0x53 0x54`) |
 | 2 | 1 | Version | `2` |
-| 3 | 1 | Status flags | Bit 0: `armed`; Bit 1: `motor_power_ok`; Bit 2: `estop_latched`; Bit 3: `timeout_fault`; Bit 4: `chain_stalled` |
+| 3 | 1 | Status flags | Bit 0: `armed`; 1: `motor_power_ok` (steady for 1 s); 2: `estop_latched`; 3: `timeout_fault`; 4: `chain_stalled`; 5: `chain_alarm`; 6: `vibration_on`; 7: `ladder_at_up` |
 | 4 | 4 | `ack_seq` | Last accepted Jetson `seq` |
-| 8 | 4 | `enc_left_ticks` | Signed `int32` cumulative left wheel ticks |
-| 12 | 4 | `enc_right_ticks` | Signed `int32` cumulative right wheel ticks |
-| 16 | 2 | `limit_switches` | Bitmask: `ladder_up`, `ladder_down`, `bed_down`, `bed_up`, `door_closed`, `door_open` |
-| 18 | 2 | `ladder_pos_mrad` | `uint16` (`0` to `1000`, or `0xFFFF` if unmeasured) |
-| 20 | 2 | `chain_current_ma` | `uint16` mA (`0xFFFF` if unmeasured) |
-| 22 | 2 | `fault_code` | Non-zero enum on CRC, range or driver fault |
-| 24 | 2 | `crc16` | CRC-16/CCITT-FALSE over bytes 0 to 23 |
+| 8 | 4 | `left_ticks` | Signed `int32` left wheel encoder ticks |
+| 12 | 4 | `right_ticks` | Signed `int32` right wheel encoder ticks |
+| 16 | 4 | `belt_pulses` | `uint32`, forward only |
+| 20 | 2 | Reserved | `0` |
+| 22 | 1 | `gate_state` | One of the `GATE_` values in `MechanismState` |
+| 23 | 1 | Reserved | `0` |
+| 24 | 2 | `battery_mv` | `uint16`, `0` means not measured |
+| 26 | 2 | `fault_code` | `uint16`, `0` means no fault |
+| 28 | 2 | Reserved | `0` |
+| 30 | 2 | `crc16` | CRC over bytes 0 to 29 |
+
+The firmware drives only the wheels. It receives and range-checks the mechanism targets and applies every stop rule to them, but no mechanism output is connected. A field with no source reads as not known: `left_ticks`, `right_ticks`, `belt_pulses` and `battery_mv` are `0`, `gate_state` is unknown, `fault_code` is `0`, and status flags 4 to 7 are clear.
 
 Firmware hardware rules:
 
-- Drive all three Sabertooth 2x32 boards from Teensy pin 1 in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). The v1 firmware does this:
+- Drive all three Sabertooth 2x32 boards from Teensy pin 1 in Packet Serial mode (DIP switch 4 ON; addresses `128`, `129`, `130` assigned using DIP switch 5 and DEScribe alternate addresses). The firmware does this:
   - Every 20 ms it sends six 10-byte packets, one per motor, at 115200 baud. Motor 1 is the left wheel and motor 2 the right wheel on every board. The packets use the CRC form of the [USB Sabertooth Packet Serial protocol](https://www.dimensionengineering.com/datasheets/USBSabertoothPacketSerialReference.pdf), command `40`, with power from `-2047` to `2047`.
   - It sends zeros while stopped. A Sabertooth that hears nothing for `200 ms` stops its own motors.
   - Store that `200 ms` serial timeout on every board with DEScribe. A new board has no timeout, and the firmware does not set one. The stored value survives a power cut.
-- In v1, treat motor power as on after pin 9 has been high for 1 s, and as off after 60 ms low. Without motor power the Teensy stays disarmed, and it needs an all-zero frame before it drives again.
-- In v2, on motor-bus power loss (`motor_power_ok == false`), also latch `estop_latched = true` in `DriveCore`, and refuse non-zero targets after E-stop release until `motor_power_ok` is true and an all-zero frame with `rearm_ack` arrives (see [E-stop](rules.md#e-stop)).
+- Treat motor power as on after pin 9 has been high for 1 s, and as off after 60 ms low. Without motor power the Teensy disarms and sets `estop_latched`.
+- While `estop_latched` is set, every target is zero. It clears when `rearm` has been seen at 0 since motor power became good, then arrives at 1 with every target zero (see [E-stop](rules.md#e-stop)). Power-up sets it too.
+- The i.MX RT1062 watchdog WDOG3 resets the Teensy if `loop()` stops for 250 ms.
 
 ### Simulation parity (`innex_sim`)
 
@@ -259,14 +263,14 @@ Firmware hardware rules:
 
 Keep Foxglove strictly read-only (`client_topic_whitelist`, `service_whitelist` and `param_whitelist` set to `['(?!)']`). Run a separate four-button launcher window on the mission control laptop (`Start Excavate`, `Start Dump`, `Start Full Autonomy`, `ABORT / TELEOP`) that calls `/autonomy_mode` and triggers or cancels Actions outside the hands-free window.
 
-### Open hardware checks before coding Teensy v2
+### Open hardware checks
 
-Mechanical and Electrical sign-offs in the following table lock the physical boundary ahead of PDR and Teensy v2 firmware work:
+Mechanical and Electrical sign-offs in the following table lock the physical boundary ahead of PDR and the mechanism firmware:
 
 | Boundary | Subsystem | Baseline in repo | Needed before PDR / hardware code |
 |---|---|---|---|
 | Wheel quadrature encoders | Drive / Teensy | `QuadEncoder` (`4` hardware channels on Teensy 4.1) | Confirm how the six Gimson motor encoders map onto four hardware channels, `5 V` to `3.3 V` level shifting, and ticks per wheel revolution (`INX-170`) |
-| Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1000` (`1.0 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
+| Prototype wheel speed cap | Drive / Teensy | `kPrototypeLimitMrad = 1650` (`1.65 rad/s`) | Confirm final `kPrototypeLimitMrad` from the block test (`INX-142`) |
 | Mechanism drivers and limits | Control / Teensy | `MechanismCommand` and `MechanismState` in `innex_interfaces` | Confirm motor controllers, stall sensing, and fail-safe limit-switch wiring (NO or NC, pull-ups) for bucket ladder BLDC, ladder lift, dump bed, and dump door |
 | E-stop bus sense and isolation | Electrical / Teensy | `motor_power_ok` and `estop_latched` in `ST` v2 | Confirm switched motor-bus sense pin downstream of the red E-stop and whether Jetson power runs on an isolated battery under the 2027 E-stop rule |
 | Sensor mounts and beacon | Mechanical / Localisation | Fixed front-left corner Ouster (`0.66 m` base), OAK-D Pro at `0.70 m` pitched `15 deg` | Confirm assembled `base_link` extrinsics and calibration tolerances, physical beacon mount coordinates, and AprilTag edge size (`INX-153`, `INX-159`) |
@@ -466,11 +470,12 @@ Each pod package launches independently behind a plain boolean argument in `inne
 | Ouster LiDAR drops | `lidar_odometry_node`, mid-range perception | `/lidar/odom` and `/odometry/global` stop. There is no fallback to the wheels, so `mission_executive` must treat a silent topic as lost and abort the leg |
 | AprilTag unseen across the far end of the pit | `arena_pose_node` | LiDAR odometry carries the position. New sightings correct it over about 4 s once the tag is back in view. The covariance does not show how long the tag has been out of view |
 | LiDAR odometry restarts in a run | `arena_pose_node` | It drops its old sightings, and `/odometry/global` stops until the tag has been seen three more times |
-| Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels and latches `timed_out` until an explicit zero `/cmd_vel` re-arms motion; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
-| Teensy USB unplugged or missing at start | USB serial `DR` frames | Teensy disarms. `innex_drive_bridge` stays running, tries the port every `0.5 s`, and needs a zero `/cmd_vel` after it reconnects |
+| Wi-Fi drops during teleop | Laptop to Jetson `/cmd_vel` | `innex_drive_bridge` `500 ms` steady-clock watchdog commands zero wheels and latches `timed_out` until an explicit zero `/cmd_vel` re-arms motion; the mechanisms stop the same way on their own 500 ms timer; `BEST_EFFORT` depth-1 discards stale packets on reconnect |
+| Teensy USB unplugged or missing at start | USB serial `DR` frames | Teensy disarms. `innex_drive_bridge` stays running, tries the port every `0.5 s`, and needs a zero `/cmd_vel` and a neutral `/mechanism_cmd` after it reconnects. A Teensy powered by USB restarts and also needs Start |
 | Wi-Fi drops during hands-free autonomy | Laptop Foxglove and launcher | Autonomy continues onboard the Jetson because Foxglove is read-only and no laptop heartbeat is required during hands-free execution |
 | Jetson freezes or `innex_drive_bridge` exits | USB serial `DR` frames | Teensy `DriveCore` `250 ms` watchdog disarms and zeroes motors, backed by the Sabertooth `200 ms` hardware UART serial timeout |
-| Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until `motor_power_ok` returns and an all-zero frame with `rearm_ack` arrives |
+| Teensy firmware stops responding | Teensy `loop()` | WDOG3 resets the Teensy after 250 ms. It starts latched, so nothing moves until Start |
+| Physical red E-stop pressed and released | Motor power bus | Motor bus drops immediately; `DriveCore` latches `estop_latched = true` and refuses motion until motor power has been steady for 1 s and a fresh press of Start arrives with every target zero |
 | Digging dust or false crater marks block a goal | Nav2 `voxel_layer` and `crater_layer` | `/perception/clearing` raytraces temporary dust out of `voxel_layer`; `ClearCostmapAroundPose` clears local stale marks in `crater_layer` under strict retry limits before reporting `FAILED` |
 | High wheel slip or stalled bucket ladder | Drive traction or `/excavate` Action | LiDAR odometry and the gyro prevent wheel-only heading drift; `/excavate` monitors `chain_stalled` and `max_duration_s`, retracts clear to `ladder_at_up`, and returns `stalled` or `timeout` |
 

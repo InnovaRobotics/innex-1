@@ -19,6 +19,15 @@ Check that:
 - Do not disable or lengthen the rover-side timeout.
 - When the run ends, send a zero command.
 
+## After power-up or an E-stop
+
+The rover stays still until the operator presses Start. Before you press it:
+
+1. Do the checks in [Before you command a motor](#before-you-command-a-motor).
+2. Keep LB up, and let go of every stick, trigger and other button.
+
+A held Start does nothing. Let go of it and press it again.
+
 ## Flashing
 
 1. Flash the Jetson or the Teensy only when someone asks and a second person is present.

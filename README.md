@@ -40,7 +40,7 @@ If you are setting up a workstation for the first time, follow [ONBOARDING.md](O
 | [`src/innex_sim`](src/innex_sim/README.md) | Gazebo Harmonic Moon Yard arena, simulated Ouster IMU/LiDAR and OAK-D RGB-D sensors, `500 ms` `/cmd_vel` watchdog, ground-truth bridge and MCAP replay fixtures |
 | [`src/innex_bringup`](src/innex_bringup/README.md) | Top-level simulation and hardware XML launch files with independent boolean pod toggles |
 | [`src/innex_teleop`](src/innex_teleop/README.md) | Gamepad driver and the node that publishes drive and mechanism commands while LB is held |
-| [`src/innex_drive_bridge`](src/innex_drive_bridge/README.md) | Jetson node translating `/cmd_vel` into `18`-byte USB serial wheel frames with a `500 ms` watchdog |
+| [`src/innex_drive_bridge`](src/innex_drive_bridge/README.md) | Jetson node translating `/cmd_vel` and `/mechanism_cmd` into USB serial frames with a `500 ms` watchdog |
 | [`src/innex_video`](src/innex_video/README.md) | Hardware H.264 and rectified RGB camera streaming from front and rear OAK-D Pro units to Foxglove |
 | [`src/innex_linkmeter`](src/innex_linkmeter/README.md) | Link-budget throughput monitor for checking the `4,000 kbps` average limit |
 | [`src/innex_ladder`](src/innex_ladder/README.md) | Standalone bucket-ladder controller and fake-actuator test harness |
