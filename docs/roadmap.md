@@ -66,7 +66,7 @@ You work on finding obstacles, working out where the rover is and driving withou
 
 1. Read [Sensors](system/sensors.md), [Perception](system/perception.md), [Localisation](system/localisation.md), and [Navigation and mission](system/navigation-and-mission.md).
 2. Follow the ROS 2 [introduction to tf2](https://docs.ros.org/en/jazzy/Tutorials/Intermediate/Tf2/Introduction-To-Tf2.html), which covers the coordinate frames that all four pages use.
-3. Exercise: [replay the recorded sensor data](../src/innex_perception/README.md#offline-mcap-replay) through the obstacle detector. In another terminal, run `ros2 topic echo --once --field width /perception/boulders`. The number is how many points the detector marked as an obstacle at that moment. Explain to a teammate why it changes as the recording plays.
+3. Exercise: [replay the recorded sensor data](../src/innex_perception/README.md#offline-mcap-replay) through the obstacle detector. In another terminal, run `ros2 topic echo --field width /perception/boulders`. Each number is how many points the detector marked as an obstacle at that moment. Explain to a teammate why the number changes as the recording plays.
 
 ### Comms and video
 

@@ -22,7 +22,7 @@ Coursework and exams come first, and nobody minds if you step back for them. Pos
 
 ## Before you merge
 
-Run `./scripts/verify.sh` as [CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests) describes, and wait for the checks on GitHub to pass. Then spend two minutes showing a teammate what you changed, in your own words. You can use any coding agent, but [you're responsible for every line](../CONTRIBUTING.md#using-ai) you submit.
+Run `./scripts/verify.sh` as [CONTRIBUTING.md](../CONTRIBUTING.md#run-the-checks) describes, and wait for the checks on GitHub to pass. Then spend two minutes showing a teammate what you changed, in your own words. You can use any coding agent, but [you're responsible for every line](../CONTRIBUTING.md#using-ai) you submit.
 
 ## Changes that affect other people
 
@@ -30,4 +30,4 @@ Each ROS 2 package and firmware target has one owner, so two people don't edit t
 
 Other people's code depends on our topics, frames, QoS settings, Actions and Teensy serial bytes. If you change one, update [Software interfaces](interfaces.md) in the same pull request.
 
-Every change follows the safety and competition rules in [REVIEW.md](../REVIEW.md) and [AGENTS.md](../AGENTS.md).
+Every change follows the safety and competition rules in [REVIEW.md](../REVIEW.md) and [AGENTS.md](../AGENTS.md). Never weaken a watchdog or change the recorded protocol test data to make a test pass, use a magnetometer, set `KEEP_ALL` QoS on `/cmd_vel`, or command the real motors without a person at the E-stop and a fixed run time.

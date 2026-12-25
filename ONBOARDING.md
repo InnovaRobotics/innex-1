@@ -45,6 +45,11 @@ Run these steps in your Ubuntu environment. On a Mac, use an SSH session to the 
    cd ~/innex_ws/src
    git clone git@github.com:InnovaRobotics/innex-1.git
    ```
+   If you haven't used Git on this computer, set the name and email that go on your commits. Commits here are public, so you can use the [private address GitHub gives you](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/setting-your-commit-email-address).
+   ```bash
+   git config --global user.name "YOUR NAME"
+   git config --global user.email "YOUR EMAIL"
+   ```
 
 4. Install the dependencies from the workspace root. The last command adds the LiDAR matcher, which `rosdep` doesn't have.
    ```bash

@@ -17,9 +17,10 @@ Name each branch after its issue. Use the branch name that Linear suggests, or u
    ```
 2. Make your change. Keep each pull request to one feature or one fix.
 3. [Run the checks](#run-the-checks) on your Ubuntu machine.
-4. Commit your change and push the branch.
+4. Commit your change and push the branch. `git status` lists the files you changed. Put their paths in place of `path/to/file`, and describe your change in the message.
    ```bash
-   git add FILE
+   git status
+   git add path/to/file
    git commit -m "Say what changes"
    git push -u origin HEAD
    ```
