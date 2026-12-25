@@ -56,7 +56,7 @@ Drive the rover with a game controller (`innex_teleop`), or from a keyboard in a
 
 ## When commands stop
 
-`DiffDrive` has no command timeout. It keeps the last command until a new one arrives. So `cmd_vel_watchdog` sits between `/cmd_vel` and Gazebo, as the drive bridge on the Jetson does on the rover:
+`DiffDrive` has no command timeout. It keeps the last command until a new one arrives. So `cmd_vel_watchdog` runs between `/cmd_vel` and Gazebo, as the drive bridge on the Jetson does on the rover:
 
 - It forwards each `/cmd_vel` message to `/cmd_vel_watchdog/cmd_vel`, which `ros_gz_bridge` sends to Gazebo.
 - If no `/cmd_vel` arrives for 500 ms, it sends zero, and sends it again every 500 ms until commands return.

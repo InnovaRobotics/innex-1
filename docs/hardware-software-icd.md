@@ -14,7 +14,7 @@ The Ouster OS1-128 mounts on a fixed front-left corner bracket. That mount place
 | Front OAK-D Pro (`oak_front`) | `(+0.576, 0.000, +0.695) m`, yaw `0 deg`, pitch `15 deg` down | Rigid dust-sealed bracket (`R18`: no air blowers) | Count of 2 units, pose, and IMU chip (`BNO086` vs `BMI270`, `R7`): not confirmed |
 | Rear OAK-D Pro (`oak_rear`) | `(-0.528, 0.000, +0.695) m`, yaw `180 deg`, pitch `15 deg` down | Covers reverse travel, beacon and berm | Unit 2 allocation, pose, and IMU chip (`BNO086` vs `BMI270`, `R7`): not confirmed |
 | E-stop and energy logger | Highest practical point (`R4`, `R6`) | Judge-accessible, stowed height `<= 0.750 m` | Top height and `(x, y, z)` clearance: not confirmed |
-| Wheel geometry | Six paddle wheels, `r = 0.153 m`, `track = 0.675 m` | Feeds wheel odometry and `innex_drive_bridge` | Measured outer radius and track width: not confirmed |
+| Wheel geometry | Six paddle wheels, `r = 0.153 m`, `track = 0.675 m` | Used by wheel odometry and `innex_drive_bridge` | Measured outer radius and track width: not confirmed |
 
 Exact URDF values: front OAK-D is `+0.5755 m` in `x` (detecting flat ground from `0.76 m` ahead of the lens, for near-field craters at `0.8` to `2.5 m` and the AprilTag beacon). Rear OAK-D is `-0.5275 m` in `x`. Wheel width is `0.125 m`, front axle is `+0.5385 m`, and rear axle is `-0.5140 m`. Ouster URDF models `Rev 7` geometry and `±21.2 deg` vertical FOV.
 
@@ -105,4 +105,4 @@ The GL.iNet GL-A1300 router sits in the arena corner on mains power with Etherne
 
 **OAK-D Pro USB power budget:** Each OAK-D Pro can draw up to `15 W` peak with its infrared dot projector and flood LED active, while each double USB-A stack on the Jetson Orin Nano Developer Kit shares a `3 A` (`15 W`) VBUS limit. The two OAK-D Pro cameras must plug into **separate** double USB-A stacks on the Jetson Orin Nano (one camera per stack) or receive power from an external `5 V` supply so USB VBUS never browns out during excavation.
 
-Under the Draft 2027 Rulebook (**Power Meters / Data Loggers 2-3** for energy-logger placement, matching `R6`, and **E-STOP 4** and **E-STOP 7** for E-stop scope, matching `R4`), running the Ouster OS1-128 and two OAK-D Pro cameras off the separate `4S` compute battery bypasses both the red E-stop and the competition energy logger. Whether the `4S` battery needs its own logger and whether those sensors must sit on the switched E-stop bus is **not confirmed**.
+Under the Draft 2027 Rulebook (**Power Meters / Data Loggers 2-3** for energy-logger placement, matching `R6`, and **E-STOP 4** and **E-STOP 7** for E-stop scope, matching `R4`), running the Ouster OS1-128 and two OAK-D Pro cameras off the separate `4S` compute battery bypasses both the red E-stop and the competition energy logger. Whether the `4S` battery needs its own logger and whether those sensors must be on the switched E-stop bus is **not confirmed**.

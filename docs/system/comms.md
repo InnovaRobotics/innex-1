@@ -6,7 +6,7 @@ Everything you view in mission control and every gamepad command you send to the
 
 ## Bandwidth budget
 
-Say you tried to send raw camera video over Wi-Fi. One uncompressed 1280 × 720 colour stream at 30 frames per second uses roughly 330,000 kbps (at 12 bits per pixel), more than eighty times the 4,000 kbps allowance. One 128-beam Ouster LiDAR scan holds tens of thousands of 3D points and repeats 10 times a second, so it would swamp the link on its own.
+Say you tried to send raw camera video over Wi-Fi. One uncompressed 1280 × 720 colour stream at 30 frames per second uses roughly 330,000 kbps (at 12 bits per pixel), more than eighty times the 4,000 kbps allowance. One 128-beam Ouster LiDAR scan contains tens of thousands of 3D points and repeats 10 times a second, so it would swamp the link on its own.
 
 Because of this, raw LiDAR scans and full-resolution camera images stay on the Jetson, where perception and localisation read them. For the operator display, each OAK-D Pro camera compresses 768 × 576 video at 15 frames per second using **H.264**. Instead of sending a full image every frame, H.264 sends one complete reference picture (a **keyframe**) once a second, and between keyframes sends only the pixel blocks that changed.
 
@@ -21,7 +21,7 @@ Measure average throughput across a full 20-minute rehearsal instead of scaling 
 
 ## Keeping video live
 
-When the Wi-Fi drops below the video rate, unsent pictures pile up on the Jetson and you end up steering from an old view. Two queues hold those unsent pictures: one in `foxglove_bridge` and one in Linux.
+When the Wi-Fi drops below the video rate, unsent pictures pile up on the Jetson and you end up steering from an old view. Two queues store those unsent pictures: one in `foxglove_bridge` and one in Linux.
 
 We limit both queues. `foxglove_bridge` keeps at most 8 messages waiting to be sent, and a [Jetson network setting](../jetson.md#keep-the-video-live) limits the Linux send queue to 64 KB. In a simulation with two cameras on a link cut to 1,000 kbps for 8 seconds, those limits cut the worst lag from between 5 and 7 seconds to between 1.3 and 2 seconds. In exchange, the picture breaks up until the next keyframe arrives, up to a second later.
 
@@ -64,7 +64,7 @@ A frozen picture looks the same as a live still image, so two short scripts in t
 
 A link that's slow from the start looks normal to that check, which is why you run the ping check in [Before each run](../router.md#before-each-run). The scripts also run on every `/drive/status` message, so the age keeps growing if a camera stops publishing.
 
-If the whole link drops, the rover stops by itself and the screen freezes, because every Foxglove panel comes from the rover. In simulation, ignore the picture ages: Foxglove runs on the simulation clock, while the pictures carry the computer's real clock.
+If the whole link drops, the rover stops by itself and the screen freezes, because every Foxglove panel comes from the rover. In simulation, ignore the picture ages: Foxglove runs on the simulation clock, while the pictures use the computer's real clock.
 
 ## Further reading
 

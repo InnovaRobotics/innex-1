@@ -1,6 +1,6 @@
 # Competition rules
 
-This page summarises the UK Lunabotics rules that shape INNEX-1's software, sensing and run operations. Three sources apply:
+This page summarises the UK Lunabotics rules that apply to INNEX-1's software, sensing and run operations. Three sources apply:
 
 - The UK Lunabotics 2026 Rule Book, v1.0, dated 18 May 2026, which forms the baseline for most sections here.
 - The UK Lunabotics 2027 draft rule book, v0.1, dated 3 October 2026, which builds on the 2026 rules and remains subject to revision until the final rulebook appears on [uklunabotics.co.uk](https://uklunabotics.co.uk/). [Differences in the 2027 draft](#differences-in-the-2027-draft) lists the changes that matter to the team.

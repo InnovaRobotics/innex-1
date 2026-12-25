@@ -37,8 +37,8 @@ New here? Follow [ONBOARDING.md](ONBOARDING.md) to set up Ubuntu 24.04 with ROS 
 | [`src/innex_drive_bridge`](src/innex_drive_bridge/README.md) | Jetson node translating `/cmd_vel` and `/mechanism_cmd` into USB serial frames with a `500 ms` watchdog |
 | [`src/innex_video`](src/innex_video/README.md) | Hardware H.264 and rectified RGB camera streaming from front and rear OAK-D Pro units to Foxglove |
 | [`src/innex_linkmeter`](src/innex_linkmeter/README.md) | Link-budget throughput monitor for checking the `4,000 kbps` average limit |
-| [`src/innex_control`](src/innex_control/README.md) | Package skeleton for control (empty launch file) |
+| [`src/innex_control`](src/innex_control/README.md) | Empty control package (empty launch file) |
 | [`src/innex_localisation`](src/innex_localisation/README.md) | LiDAR odometry, per-camera `apriltag_ros` launch/config, arena pose estimation and `localisation.launch.xml` |
 | [`src/innex_perception`](src/innex_perception/README.md) | `hazard_detector` for boulders, craters and walls |
-| [`src/innex_navigation`](src/innex_navigation/README.md) | Package skeleton for navigation (no nodes yet) |
+| [`src/innex_navigation`](src/innex_navigation/README.md) | Empty navigation package |
 | [`firmware/teensy_drive`](firmware/teensy_drive/README.md) | Teensy 4.1 firmware that drives the wheels, digging belt and ladder lift, with a `250 ms` timeout and a hardware watchdog |

@@ -1,6 +1,6 @@
 # innex_drive_bridge
 
-Bridges `/cmd_vel` and `/mechanism_cmd` on the Jetson to the Teensy 4.1 over USB serial, and reports what the Teensy says.
+Bridges `/cmd_vel` and `/mechanism_cmd` on the Jetson to the Teensy 4.1 over USB serial, and reports the Teensy's status.
 
 ## Launch
 
@@ -57,7 +57,7 @@ The wheel speed cap (`LIMIT_MRAD_S = 1650`, or `1.65` rad/s, which is `0.25` m/s
 
 Subscribing with best-effort QoS and a depth of 1 discards waiting packets if Wi-Fi stalls, so the bridge acts only on the most recent command.
 
-`command_watchdog.py` holds the timing rules. The bridge uses it once for the wheels and once for the mechanisms:
+`command_watchdog.py` defines the timing rules. The bridge uses it once for the wheels and once for the mechanisms:
 
 - A command stops when none arrives on time for 500 ms.
 - When the bridge starts, and after a timeout, a backwards timestamp or a serial fault, each stays stopped until a zero command arrives. A stick or button that is still held cannot move the rover when the link comes back.

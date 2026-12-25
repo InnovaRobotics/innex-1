@@ -24,13 +24,13 @@ Name each branch after its issue. Use the branch name that Linear suggests, or u
 
 Make every change through a pull request. Don't push to `main`. [AGENTS.md](AGENTS.md) applies the same rule to AI agents.
 
-In the description, put `Fixes INX-123` on its own line to link the Linear issue. Say what changes and why. Say how you tested it. If the change affects how the rover moves, how it talks to the Teensy, the sensors or mission control, say what someone must check before the next run on the rover. Keep the description short enough that a reviewer reads all of it.
+In the description, put `Fixes INX-123` on its own line to link the Linear issue. Say what changes and why. Say how you tested it. If the change affects how the rover moves, how it sends commands to the Teensy, the sensors or mission control, say what someone must check before the next run on the rover. Keep the description short enough that a reviewer reads all of it.
 
 ## Commit messages
 
 Squash and merge turns the pull request title and description into the commit on `main`. So the title and the description follow the rules for commit messages.
 
-The title is a short command that says what changes. For example: `Stop the drive motors when Teensy messages stop`. Start with a capital letter. Keep the title under about 50 characters. Don't end it with a full stop. Titles such as `Fix bug`, `Update code` or `Phase 1` tell a reader nothing.
+The title is a short command that says what changes. For example: `Stop the drive motors when Teensy messages stop`. Start with a capital letter. Keep the title under about 50 characters. Don't end it with a full stop. Titles such as `Fix bug`, `Update code` or `Phase 1` don't explain what changed.
 
 After a blank line, explain why you made the change. The diff already shows how. Spend your words on the problem, your decision, and anything a reviewer or a future reader needs. That includes test results and a link to the issue.
 

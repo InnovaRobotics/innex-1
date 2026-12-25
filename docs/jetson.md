@@ -176,7 +176,7 @@ echo 'net.ipv4.tcp_wmem = 4096 16384 65536' | sudo tee /etc/sysctl.d/60-innex-vi
 sudo sysctl --system
 ```
 
-Check it with `sysctl net.ipv4.tcp_wmem`, then reconnect Foxglove. The setting survives a reboot. Set it again after you flash the Jetson.
+Check it with `sysctl net.ipv4.tcp_wmem`, then reconnect Foxglove. The setting persists across reboots. Set it again after you flash the Jetson.
 
 ## Synchronise the clocks offline
 

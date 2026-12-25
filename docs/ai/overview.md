@@ -1,49 +1,44 @@
 # AI coding agents
 
-A **coding agent** is an AI tool that runs in your terminal or editor with direct access to your files and command line. Inside your Ubuntu 24.04 environment, an agent can read files across `innex-1`, query live ROS 2 Jazzy and Gazebo Harmonic documentation, edit code on disk, and run `colcon build` and `colcon test` to verify its changes.
+A **coding agent** is an AI program that runs in your terminal or editor and can read files, edit code and run shell commands. Inside Ubuntu 24.04, an agent can read the `innex-1` files, check ROS 2 Jazzy and Gazebo Harmonic docs, edit code and run `colcon build` and `colcon test`.
 
-Running the agent directly inside Ubuntu 24.04 gives it live access to your URDFs, launch files, and ROS 2 Jazzy packages instead of guessing from outdated ROS 2 Humble examples in a web browser.
+Run the agent inside your Ubuntu 24.04 environment (the UTM virtual machine on a Mac, or WSL on Windows), not on a separate macOS or Windows copy of the repo. That way the agent sees the same ROS 2 Jazzy packages, URDF files and launch files that your build uses.
 
-## Workspace architecture
+## Project instructions and skills
 
-Because ROS 2 Jazzy and Gazebo Harmonic run in Ubuntu 24.04, edit the repository inside your virtual machine or WSL environment instead of keeping a separate copy on macOS or Windows. Your laptop runs VS Code or a terminal connected over SSH or WSL, while the coding agent runs inside Ubuntu with direct access to `AGENTS.md`, `.agents/skills/`, `colcon`, Gazebo and MCP servers for Context7, Exa, GitHub and Linear. Every build and test then runs against the same Ubuntu 24.04 environment that mirrors the Jetson. See [Set up a coding agent](setup.md#connect-to-ubuntu) for the Remote - SSH and WSL steps.
+Two short files at the repository root give every coding agent the project's rules:
 
-## Project instructions
+- [AGENTS.md](../../AGENTS.md) lists the software versions, build and test commands, coding rules and rover safety limits.
+- [REVIEW.md](../../REVIEW.md) lists the checks used during pull request review.
 
-Two short Markdown files at the repository root supply project-wide rules without you repeating them in every prompt:
+Codex, Copilot, Antigravity, OpenCode and Claude Code load `AGENTS.md` automatically at startup. `AGENTS.md` stays short because it is sent on every turn of a conversation.
 
-- [AGENTS.md](../../AGENTS.md) gives the build and test commands, software versions, coding and testing rules, and hardware safety boundaries for every session.
-- [REVIEW.md](../../REVIEW.md) defines the checks and severity definitions applied during pull request reviews.
+Longer task-specific guides are stored as **agent skills** in `.agents/skills/`. At startup an agent reads only each skill's short name and description, then loads the full `SKILL.md` file when a task needs it or when you ask for it by name:
 
-OpenAI Codex, GitHub Copilot, Devin, Cursor, and recent Claude Code releases load `AGENTS.md` automatically at startup. Because project instructions are sent on every turn of a conversation, `AGENTS.md` stays short so it doesn't fill the model's context window with material that only applies to specific tasks. [A 2026 study](https://arxiv.org/abs/2602.11988) found that agents follow these files, but that repository overviews don't help them. Add a rule only when an agent can't learn it from the code and has got it wrong before.
+| Skill | When to use it |
+| --- | --- |
+| `ros2-engineering-skills` | Writing, reviewing or debugging any ROS 2 Jazzy package or launch file |
+| `verify` | Building, linting and testing before you commit or open a pull request |
+| `walkthrough` | Reviewing a pull request or walking through AI-written changes one file at a time |
+| `teaching-prose` | Asking an agent to explain a robotics or software topic step by step |
+| `technical-docs` | Drafting or editing documentation in `docs/` |
 
-## Agent skills
+If you repeat the same instructions across several sessions, put them in a skill instead of adding them to `AGENTS.md`. Personal skills go in `~/.agents/skills/`. Shared team skills go in `.agents/skills/` through a pull request, with no names, local paths or credentials.
 
-Longer, task-specific guidance lives in `.agents/skills/` as **agent skills**. Each skill is a folder containing a `SKILL.md` file with a short YAML header (`name` and `description`) plus optional reference files. At startup, the agent reads only those short headers and loads the full playbook when a task matches it or when you invoke the skill by name.
+## Research tools (MCP)
 
-`innex-1` includes five shared skills in `.agents/skills/`:
+A model's training data often contains more ROS 2 Humble and Gazebo Fortress examples than Jazzy and Harmonic examples. The **Model Context Protocol (MCP)** lets an agent call external documentation and search tools during a session.
 
-| Skill | What it contains | When to use it |
-|---|---|---|
-| `ros2-engineering-skills` | Thirteen ROS 2 Jazzy reference guides covering `rclcpp`/`rclpy`, `colcon`, XML launch files, QoS and DDS, `tf2` and URDF, Gazebo Harmonic, perception, Nav2, watchdogs, and testing | Writing, reviewing, or debugging any ROS 2 package or launch file |
-| `verify` | The commands that build, lint and test the repository | Finishing any change, before you commit or open a pull request |
-| `walkthrough` | Rules for reviewing pull requests (`What needs fixing` paired with `What to leave alone`), building multi-file changes commit by commit, and explaining code one file at a time | Reviewing a pull request, simplifying over-engineered code, or walking through AI-written files before opening a PR |
-| `teaching-prose` | Learning-science guidelines for breaking down unfamiliar robotics or software concepts step by step in connected prose | Asking an agent to explain a concept, algorithm, or subsystem from first principles |
-| `technical-docs` | Voice, register, and automated style and link checks for the `innex-1` handbook and internal engineering reviews | Drafting or updating documentation in `docs/` and `docs/system/` |
+The repo's `.mcp.json` file configures two public MCP servers listed in [Research tools](../../CONTRIBUTING.md#research-tools):
 
-### Create a skill
+- [Context7](https://context7.com/docs/resources/all-clients) (`https://mcp.context7.com/mcp`) returns current library and API docs.
+- [Exa](https://exa.ai/docs/get-started/exa-mcp) (`https://mcp.exa.ai/mcp`) searches upstream GitHub issues, ROS Discourse threads, release notes and datasheets.
 
-If you type the same multi-step instructions across several sessions, package them as a skill instead of lengthening `AGENTS.md`. Each skill follows the open [Agent Skills specification](https://agentskills.io/specification). Keep personal habits in your home directory (such as `~/.agents/skills/`), and commit workflows useful to the whole team under `.agents/skills/` via a pull request without personal names, local paths, or credentials.
+Neither requires an account to start, though Exa has free rate limits unless you sign in. Name the exact version (`Jazzy`, `Harmonic` or `JetPack 7.2.1`) in every query.
 
-## Model Context Protocol (MCP)
-
-A model's training data stops months before you open a session, and public robotics datasets contain far more ROS 2 Humble and Gazebo Fortress examples than Jazzy and Harmonic examples. The **Model Context Protocol (MCP)** lets a coding agent call external tools directly during a session instead of guessing from memory.
-
-`innex-1` uses two public research servers listed in [Research tools](../../CONTRIBUTING.md#research-tools): **Context7** for official library and API documentation, and **Exa** for upstream GitHub issues, ROS Discourse threads, release notes, and datasheets. Neither requires an account to start, though signing in to a free Exa account unlocks extra tool calls. Name the exact version (`Jazzy`, `Harmonic`, or `JetPack 7.2.1`) in every query, and combine related questions into one Exa search to stay within rate limits.
-
-You can also connect your personal **Linear** account (through Linear MCP) so the agent can read assigned issues and "done when" criteria, and your **GitHub** account (through the `gh` CLI or GitHub MCP) to inspect pull request diffs and failing CI logs. Never commit personal API keys, OAuth tokens, or account-bound MCP files to the repository (see [AGENTS.md](../../AGENTS.md#always)); shared repository config holds public endpoints only.
+You can also connect your own Linear or GitHub account (for example via the `gh` CLI) to read issues and failing CI logs. Never commit API keys, tokens or personal MCP config files to the repo.
 
 ## Next steps
 
-- Follow [Set up a coding agent](setup.md) to choose a tool, connect VS Code or a terminal to Ubuntu, and verify your setup.
-- Read [Daily workflows](workflows.md) for copyable prompts covering planning, commit-by-commit builds, pull request reviews, and debugging.
+- Follow [Set up a coding agent](setup.md) to pick a tool, connect it to Ubuntu and check that it works.
+- Read [Daily workflows](workflows.md) for copyable prompts covering planning, small commits, reviews and debugging.

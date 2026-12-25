@@ -1,6 +1,6 @@
 # innex_navigation
 
-This package holds no nodes. Read [Navigation and mission](../../docs/system/navigation-and-mission.md) for the navigation and cycle concepts that a future stack must meet.
+This package contains no nodes. Read [Navigation and mission](../../docs/system/navigation-and-mission.md) for the navigation and cycle concepts that apply to INNEX-1.
 
 ## Launch
 

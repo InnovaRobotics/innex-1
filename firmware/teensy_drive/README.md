@@ -20,7 +20,7 @@ For numbered hardware tests, see [BENCH-CHECKS.md](BENCH-CHECKS.md).
 
 ## Wheel speed
 
-Each side ramps to its target and gets a fixed power for that speed. The encoders on its front and rear wheel then show how far the side has fallen behind, and the Teensy adds up to 1200 units (full power is 2047) until it catches up. It follows the wheel that moved further, only ever adds power in the commanded direction, and starts again from nothing at zero speed.
+Each side ramps to its target and gets a fixed power for that speed. The encoders on its front and rear wheel then show how far the side has fallen behind, and the Teensy adds up to 1200 units (full power is 2047) until the side reaches its target. It follows the wheel that moved further, only ever adds power in the commanded direction, and starts again from nothing at zero speed.
 
 If neither encoder counts forward for 0.2 s while the side is 100 counts behind, the side uses fixed power until its speed is back at zero. The Teensy then reports an encoder fault for that side. It does the same when one encoder stays still while the other turns a whole wheel turn. The fault lasts until the Teensy restarts. A side whose wheels can't turn gets the same treatment: from rest, that takes about 10 Nm a wheel at 0.05 m/s and 12.5 Nm at full stick in the motor model.
 
@@ -48,7 +48,7 @@ The gate ramps to full power over 0.15 s and switches off after 5 s of one comma
 
 The motors run only while both wheels are commanded to zero, and only if the Teensy has seen RB released since the last stop or wheel command. So a moved stick, a dropout or an E-stop needs a fresh press. They switch off after 60 s of one press. They don't wait for the gate, so a failed gate sensor can't cancel a dump.
 
-`gate_percent` in the status frame says how far open the gate is. It's for display only and never changes an output. It reads unknown until one command has counted a whole stroke, from one end switch to the other. It goes back to unknown if the gate is driven and the count stops short of an end, because a jam and a broken Hall wire look the same. The stroke in counts is `kGateStrokeCounts` in `src/main.cpp`. The [gate and vibration check](BENCH-CHECKS.md#gate-and-vibration-check) sets it.
+`gate_percent` in the status frame reports how far open the gate is. It's for display only and never changes an output. It reads unknown until one command has counted a whole stroke, from one end switch to the other. It goes back to unknown if the gate is driven and the count stops short of an end, because a jam and a broken Hall wire look the same. The stroke in counts is `kGateStrokeCounts` in `src/main.cpp`. The [gate and vibration check](BENCH-CHECKS.md#gate-and-vibration-check) sets it.
 
 ## Build and test on Ubuntu 24.04
 
