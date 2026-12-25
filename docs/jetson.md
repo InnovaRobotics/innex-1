@@ -348,16 +348,25 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 
 1. Check that the last [comm check command](#set-the-band-for-a-run) passed with the assigned network name.
 2. Run `ping -c 20 192.168.8.10`. Every time must be under 5 ms. The drive bridge takes the quickest delay so far as normal, so on a link that is slow from the start it cannot tell that commands are late.
-3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, load `config/foxglove_operator.json` with **Import from file...** in the layout menu.
+3. Run `./scripts/start_operator.sh`. In Foxglove, connect to `ws://192.168.8.10:8765`. The first time, and after the file changes, load `config/foxglove_operator.json` with **Import from file...** in the layout menu. Close the left sidebar to make the pictures larger.
 4. Restart the rover's programs. The average data rate then starts from zero with the video already open:
    ```bash
    ssh -t innex-1-lan 'sudo systemctl restart innex-rover'
    ```
-5. Wait for the pictures to return. The `drive_bridge` line, under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
-6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures move. Then everyone leaves the test area.
-7. After 30 seconds of video, the average data rate, in the bottom right panel, is under 3,000 kbps. The limit is 4,000.
-8. Press Start with LB up and everything let go. The line changes to `Ready`.
+5. Wait for the pictures to return. The `drive_bridge` line, in the **Rover detail** panel under the cameras, says `Press Start with LB up and everything let go`, and nothing else. If it says `Ready`, the Teensy kept its power through the restart: press the E-stop and release it. If it starts with `Dry run, no Teensy:`, the deployed drive bridge still has `dry_run: true`.
+6. While the rover waits for Start, a teammate waves a hand in front of each camera. Both pictures keep up with the hand, and both picture panels say `Live`. Then everyone leaves the test area.
+7. After 30 seconds of video, the **Data rate** panel says `Good`, which means an average under 3,000 kbps. It says `High` from there to the limit of 4,000.
+8. Press Start with LB up and everything let go. The **Rover** panel at the top turns green and says `Ready`.
 9. Hold LB and give each [gamepad control](../src/innex_teleop/README.md) one short nudge.
+
+### Warnings during a run
+
+| Warning | What the driver does |
+|---|---|
+| Both pictures freeze | Let go of LB. The Wi-Fi has dropped and the rover has stopped. No panel changes until it returns, not even a green one. When both picture panels say `Live`, let go of everything and hold LB again. |
+| `Late` | Drive in short nudges. The picture is between 0.4 s and 1 s behind. |
+| `Old: stop` | Let go of LB. The picture is over 1 s behind, even if it still moves, or none has arrived. If only one camera is old, see [Troubleshooting](#troubleshooting). |
+| `Read Rover detail below` | Read the full sentence in the **Rover detail** panel. If it says `Commands arrive ... ms late`, let go of everything and check the Wi-Fi. |
 
 ## Shut down
 
@@ -370,7 +379,7 @@ Put one person at the E-stop and do the checks in [Before you command a motor](s
 | Problem | Fix |
 |---|---|
 | `ssh innex-1-usb` times out while a UTM VM runs | UTM has taken the USB device. In the VM's USB menu, clear **Linux for Tegra**. Or run `utmctl usb disconnect 0955:7020`. |
-| `/link/kbps` shows nothing in Foxglove | Run `iw dev` on the Jetson. If the interface is not `wlP1p1s0`, change `DEFAULT_INTERFACE` in `src/innex_linkmeter/innex_linkmeter/meter.py` and deploy again. |
+| The **Data rate** panel says `No reading` | Run `iw dev` on the Jetson. If the interface is not `wlP1p1s0`, change `DEFAULT_INTERFACE` in `src/innex_linkmeter/innex_linkmeter/meter.py` and deploy again. |
 | SSH warns that the host key changed | Check the new key with a lead. Then run `ssh-keygen -R innex-1`. |
 | A camera picture is missing | The camera's program tries again every 5 seconds, and the log says why it stopped. Check the camera's USB cable, and its device ID in [`camera_ids.yaml`](../src/innex_video/config/camera_ids.yaml). The rear camera never starts without its ID. |
 | The log says `Waiting for address` | The Jetson does not have `192.168.8.10`. Check the router and the Jetson's Wi-Fi. The programs start when the address appears. |
