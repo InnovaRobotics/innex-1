@@ -17,6 +17,9 @@ constexpr uint8_t kArmed = 1;
 constexpr uint8_t kMotorPowerOk = 2;
 constexpr uint8_t kEstopLatched = 4;
 constexpr uint8_t kTimeoutFault = 8;
+// Bits of the fault code. Each stays set until the Teensy restarts.
+constexpr uint16_t kLeftEncoderFault = 1;
+constexpr uint16_t kRightEncoderFault = 2;
 
 struct Targets {
     int32_t left_mrad_s = 0;

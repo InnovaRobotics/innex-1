@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <DriveCore.h>
 #include <DriveOutput.h>
+#include <Encoder.h>
 
 namespace {
 constexpr uint8_t kMotorPowerPin = 9;  // high while the E-stop lets power through to the motors
@@ -8,6 +9,15 @@ drive::Core core;
 drive_output::MotorPower motor_power;
 drive_output::Side left_side;
 drive_output::Side right_side;
+// Encoders on the front and rear wheel of each side: channels A and B (interface page, section 7).
+Encoder left_front(2, 3);
+Encoder left_rear(4, 33);
+Encoder right_front(7, 8);
+Encoder right_rear(30, 31);
+// The motors on the two sides face opposite ways, so one side counts down when it drives
+// forward. The bench check confirms these signs.
+constexpr int32_t kLeftForward = 1;
+constexpr int32_t kRightForward = -1;
 uint32_t last_tick_ms = 0;
 
 // WDOG3 is the watchdog in chapter 58, "RTWDOG", of the i.MX RT1060 reference manual (rev. 3).
@@ -61,16 +71,25 @@ void loop() {
     // Without motor power the core stops, and then needs Start before it moves again.
     core.tick(now_ms, motor_power.tick(digitalRead(kMotorPowerPin) == HIGH));
 
-    const int left_power = left_side.tick(core.armed(), core.targets().left_mrad_s);
-    const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s);
+    const int left_power = left_side.tick(core.armed(), core.targets().left_mrad_s,
+                                          kLeftForward * left_front.read(),
+                                          kLeftForward * left_rear.read());
+    const int right_power = right_side.tick(core.armed(), core.targets().right_mrad_s,
+                                            kRightForward * right_front.read(),
+                                            kRightForward * right_rear.read());
     uint8_t frame[drive_output::kFrameSize];
     drive_output::encodeFrame(left_power, right_power, frame);
     // Send zeros too: each Sabertooth stops its motors after 200 ms without a packet.
     // Skip a frame that does not fit, because waiting for space would block this loop.
     if (Serial1.availableForWrite() >= int(sizeof(frame))) Serial1.write(frame, sizeof(frame));
 
+    drive::Status report = core.status();
+    report.left_ticks = left_side.ticks();
+    report.right_ticks = right_side.ticks();
+    report.fault_code = uint16_t((left_side.encoder_fault() ? drive::kLeftEncoderFault : 0) |
+                                 (right_side.encoder_fault() ? drive::kRightEncoderFault : 0));
     uint8_t status[drive::kStatusSize];
-    drive::encode(core.status(), status);
+    drive::encode(report, status);
     // A USB write can wait 120 ms for room. Send only while the Jetson has the port open, so
     // that no old status sits in a buffer.
     if (Serial && Serial.availableForWrite() >= int(sizeof(status))) {
