@@ -86,5 +86,3 @@ A **transform** says where one frame is relative to another, and **TF** is the R
 - [Localisation interfaces](../interfaces/localisation.md) and [Competition rules](../rules.md#navigation-and-sensing)
 - [REP 103](https://www.ros.org/reps/rep-0103.html) and [REP 105](https://www.ros.org/reps/rep-0105.html)
 - [apriltag_ros](https://index.ros.org/p/apriltag_ros/)
-
-Autonomy track: Previous [Perception](perception.md) · Next [Navigation and mission](navigation-and-mission.md)

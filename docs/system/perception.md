@@ -65,5 +65,3 @@ Any 360-degree Ouster scan inside the Moon Yard hits the wooden pit walls. `haza
 - [`src/innex_perception` README](../../src/innex_perception/README.md)
 - [Ouster OS1 Rev 7 datasheet, version 3p1](https://data.ouster.io/downloads/datasheets/datasheet-rev7-v3p1-os1.pdf)
 - [OAK-D Pro specifications](https://docs.luxonis.com/hardware/products/OAK-D%20Pro) and [DepthAI v3](https://docs.luxonis.com/software-v3/depthai/)
-
-Autonomy track: Previous [Sensors](sensors.md) · Next [Localisation](localisation.md)

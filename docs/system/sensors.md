@@ -75,5 +75,3 @@ Competition rules ban compasses completely, and judges ask teams to show how any
 - [OAK-D Pro specifications](https://docs.luxonis.com/hardware/products/OAK-D%20Pro) and [DepthAI v3](https://docs.luxonis.com/software-v3/depthai/)
 - [Ouster OS1 Rev 7 datasheet, version 3p1](https://data.ouster.io/downloads/datasheets/datasheet-rev7-v3p1-os1.pdf) and [ouster-ros](https://github.com/ouster-lidar/ouster-ros)
 - [Quality of service settings](https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Quality-of-Service-Settings.html)
-
-Autonomy track: Next [Perception](perception.md)

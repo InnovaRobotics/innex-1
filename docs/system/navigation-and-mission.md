@@ -51,5 +51,3 @@ Competition rules define the exact point where manual control must stop for each
 - [Competition rules: Autonomy penalties](../rules.md#autonomy-penalties)
 - [Nav2 Jazzy documentation](https://docs.nav2.org/)
 - [Nav2 Smac Planner](https://docs.nav2.org/configuration/packages/configuring-smac-planner.html) and [Regulated Pure Pursuit](https://docs.nav2.org/configuration/packages/configuring-regulated-pure-pursuit.html)
-
-Autonomy track: Previous [Localisation](localisation.md)
