@@ -1,0 +1,129 @@
+{
+  "configById": {
+    "Image!front": {
+      "imageMode": {
+        "imageTopic": "/oak_front/video"
+      },
+      "foxglovePanelTitle": "Front camera"
+    },
+    "Image!rear": {
+      "imageMode": {
+        "imageTopic": "/oak_rear/video"
+      },
+      "foxglovePanelTitle": "Rear camera"
+    },
+    "DiagnosticSummary!drive": {
+      "topicToRender": "/drive/status",
+      "secondsUntilStale": 1,
+      "minLevel": 0,
+      "pinnedIds": [],
+      "hardwareIdFilter": "",
+      "sortByLevel": true,
+      "foxglovePanelTitle": "Rover"
+    },
+    "Indicator!teleop": {
+      "path": "/teleop/status.data",
+      "style": "background",
+      "foxglovePanelTitle": "Teleop",
+      "fallbackColor": "#546e7a",
+      "fallbackLabel": "No teleop status",
+      "rules": [
+        {
+          "operator": "=",
+          "rawValue": "Live",
+          "color": "#2e7d32",
+          "label": "Live"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Hold LB to move",
+          "color": "#546e7a",
+          "label": "Hold LB to move"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Let go of the sticks and buttons",
+          "color": "#b45309",
+          "label": "Let go of the sticks and buttons"
+        },
+        {
+          "operator": "=",
+          "rawValue": "Gamepad missing",
+          "color": "#c62828",
+          "label": "Gamepad missing"
+        }
+      ]
+    },
+    "Indicator!gate": {
+      "path": "/mechanism_state.gate_state",
+      "style": "background",
+      "foxglovePanelTitle": "Gate",
+      "fallbackColor": "#546e7a",
+      "fallbackLabel": "Gate position unknown",
+      "rules": [
+        {
+          "operator": "=",
+          "rawValue": "1",
+          "color": "#546e7a",
+          "label": "Gate closed"
+        },
+        {
+          "operator": "=",
+          "rawValue": "2",
+          "color": "#b45309",
+          "label": "Gate part open"
+        },
+        {
+          "operator": "=",
+          "rawValue": "3",
+          "color": "#b45309",
+          "label": "Gate open"
+        }
+      ]
+    },
+    "RawMessages!belt": {
+      "topicPath": "/mechanism_state.belt_pulses",
+      "foxglovePanelTitle": "Belt pulses"
+    },
+    "RawMessages!link": {
+      "topicPath": "/link/average_kbps.data",
+      "foxglovePanelTitle": "Average kbps (limit 4000)"
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "column",
+    "first": {
+      "direction": "row",
+      "first": "Image!front",
+      "second": {
+        "direction": "column",
+        "first": "Image!rear",
+        "second": "Indicator!teleop",
+        "splitPercentage": 70
+      },
+      "splitPercentage": 70
+    },
+    "second": {
+      "direction": "column",
+      "first": "DiagnosticSummary!drive",
+      "second": {
+        "direction": "row",
+        "first": "Indicator!gate",
+        "second": {
+          "direction": "row",
+          "first": "RawMessages!belt",
+          "second": "RawMessages!link",
+          "splitPercentage": 50
+        },
+        "splitPercentage": 34
+      },
+      "splitPercentage": 50
+    },
+    "splitPercentage": 68
+  }
+}
