@@ -152,6 +152,12 @@ class DriveBridge(Node):
         button_held = self.mechanisms.needs_zero and not self.mechanisms.silent(now_ns)
         if button_held or teensy is not None and not teensy.flags & ARMED:
             return DiagnosticStatus.WARN, 'Let go of the sticks and buttons to start'
+        flags = 0 if teensy is None else teensy.flags
+        if flags & CHAIN_STALLED:
+            return DiagnosticStatus.WARN, 'Belt stalled: let go of the trigger, then try again'
+        if flags & CHAIN_ALARM:
+            return (DiagnosticStatus.WARN,
+                    'Belt driver alarm: let go of the trigger. If it stays, check the belt')
         if self.belt_limit:
             return DiagnosticStatus.OK, 'Belt limit: slow and straight until you centre the sticks'
         fault_code = 0 if teensy is None else teensy.fault_code
