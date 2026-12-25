@@ -56,7 +56,7 @@ It describes the laptop only. `/drive/status` says why the rover is not moving.
 
 ## Speed limits
 
-Full stick is 0.15 m/s and 0.45 rad/s. These are low starting values until the wheel test on blocks (INX-142). Each one alone turns the wheels at about 1 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn.
+Full stick is 0.25 m/s and 0.70 rad/s, until the wheel test on blocks (INX-142) says otherwise. Each one alone turns the wheels at about 1.6 rad/s, inside the 1.65 rad/s that the Teensy accepts, so the whole stick travel does something. If you push both sticks fully, the bridge slows both sides together and keeps the shape of the turn, so the rover does 0.13 m/s and 0.36 rad/s.
 
 The limits are `MAX_SPEED` and `MAX_TURN` in `scripts/teleop.py`. A stick less than 10% from its centre counts as zero (`DEADZONE` in the same file). Keep the driver's `deadzone` in `config/joy.yaml` at 0: with a driver deadzone, `/joy` stops while a resting stick trembles inside it ([joystick_drivers#312](https://github.com/ros-drivers/joystick_drivers/issues/312)). Rebuild the workspace after you change these values.
 

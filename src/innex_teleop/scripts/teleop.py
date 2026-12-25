@@ -18,8 +18,8 @@ A, B, X, Y, START, LB, RB = 0, 1, 2, 3, 6, 9, 10
 DRIVE, TURN, LT, RT = 1, 2, 4, 5
 TRIGGER = -0.2     # a trigger rests at 0 and reads -1 fully pulled
 DEADZONE = 0.1     # of stick travel; the driver's own deadzone is 0, see config/joy.yaml
-MAX_SPEED = 0.15   # m/s at full stick
-MAX_TURN = 0.45    # rad/s at full stick
+MAX_SPEED = 0.25   # m/s at full stick
+MAX_TURN = 0.70    # rad/s at full stick
 JOY_TIMEOUT = 0.5  # s
 
 

@@ -608,6 +608,15 @@ def test_reports_what_the_teensy_says_and_nothing_old():
             warn, 'Let go of the sticks and buttons to start')
         assert run(status_frame(live))[1] == (ok, 'Ready')
 
+        # An encoder fault shows while the rover can move, and hides no reason why it cannot.
+        for fault, sides in ((1, 'left'), (2, 'right'), (3, 'left and right')):
+            assert run(status_frame(live, fault_code=fault), linear_x=0.0765)[1] == (
+                warn, f'The {sides} wheels got stuck, or an encoder failed')
+        assert run(status_frame(MOTOR_POWER_OK, fault_code=1))[1] == (
+            warn, 'Let go of the sticks and buttons to start')
+        assert run(status_frame(live, fault_code=1), ladder_chain=1.0)[1] == (
+            warn, 'The left wheels got stuck, or an encoder failed')
+
         names = ('armed', 'motor_power_ok', 'estop_latched', 'chain_stalled', 'chain_alarm',
                  'vibration_on', 'ladder_at_up')
         bits = (ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON,

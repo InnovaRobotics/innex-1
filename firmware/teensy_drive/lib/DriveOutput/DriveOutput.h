@@ -22,14 +22,40 @@ private:
     int ticks_changed_ = 0;
 };
 
-// One side of the rover.
+// One side of the rover. Its front and rear wheels each have an encoder.
 class Side {
 public:
     // Call once per tick. Returns the power to send, from -2047 to 2047.
     // While armed, the speed ramps towards the target. Otherwise the power is zero at once.
     int tick(bool armed, int32_t target_mrad_s);
+    // The same, with power added while the wheels lag behind the ramped speed.
+    // front and rear are encoder totals that count up going forward.
+    int tick(bool armed, int32_t target_mrad_s, int32_t front, int32_t rear);
+    // Travel in encoder counts: the front encoder's, or the rear's once the front is faulty.
+    int32_t ticks() const { return ticks_; }
+    // Stays true until the Teensy restarts.
+    bool encoder_fault() const { return fault_; }
 private:
+    // Notices an encoder that stops counting while the other one turns a whole wheel turn.
+    struct Silence {
+        int32_t own = 0;  // the counts when this encoder last moved
+        int32_t other = 0;
+        bool full_turn(int32_t own_now, int32_t other_now);
+    };
     int32_t speed_mrad_s_ = 0;
+    int32_t last_front_ = 0;
+    int32_t last_rear_ = 0;
+    int32_t ticks_ = 0;
+    int32_t front_best_ = 0;  // the furthest count forward since the speed was zero
+    int32_t rear_best_ = 0;
+    float front_lag_ = 0;  // counts behind the ramped speed
+    float rear_lag_ = 0;
+    int ticks_without_forward_count_ = 0;
+    bool fixed_power_ = false;  // until the speed is back at zero
+    bool front_faulty_ = false;
+    bool fault_ = false;
+    Silence front_silence_;
+    Silence rear_silence_;
 };
 
 // Writes kFrameSize bytes. On every board, motor 1 is a left wheel and motor 2 a right wheel.

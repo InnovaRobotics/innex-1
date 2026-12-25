@@ -11,6 +11,9 @@ LIMIT_MRAD_S = 1650
 MAX_WHEEL_RAD_S = LIMIT_MRAD_S / 1000.0
 MECHANISM_LIMIT = 1000  # full power, either way
 
+# Bits of the fault code.
+LEFT_ENCODER_FAULT, RIGHT_ENCODER_FAULT = 1, 2
+
 # Bits of the status flags byte.
 (ARMED, MOTOR_POWER_OK, ESTOP_LATCHED, TIMEOUT_FAULT,
  CHAIN_STALLED, CHAIN_ALARM, VIBRATION_ON, LADDER_AT_UP) = (1 << bit for bit in range(8))

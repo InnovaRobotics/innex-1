@@ -1,4 +1,5 @@
 // Runs the real setup() and loop(): USB frames go in, and the bytes sent on pin 1 come out.
+#include <cstring>
 #include <unity.h>
 #include "../../src/main.cpp"
 
@@ -248,10 +249,54 @@ void test_clock_wrap() {
     assertPower(0, 0);
 }
 
+void test_encoder_pins() {
+    TEST_ASSERT_EQUAL_INT(3, encoder_b_pin[2]);    // left front
+    TEST_ASSERT_EQUAL_INT(33, encoder_b_pin[4]);   // left rear
+    TEST_ASSERT_EQUAL_INT(8, encoder_b_pin[7]);    // right front
+    TEST_ASSERT_EQUAL_INT(31, encoder_b_pin[30]);  // right rear
+}
+
+int32_t statusInt(int offset) {
+    int32_t value = 0;
+    std::memcpy(&value, status() + offset, sizeof(value));
+    return value;
+}
+
+void test_ticks_count_the_front_wheels_going_forward() {
+    command(0, 0, 20);
+    const int32_t left = statusInt(8);
+    const int32_t right = statusInt(12);
+    // Wheels turned by hand. The right motors face the other way.
+    encoder_count[2] += 100;
+    encoder_count[4] += 7;
+    encoder_count[7] -= 200;
+    encoder_count[30] -= 9;
+    command(0, 0, 20);
+    TEST_ASSERT_EQUAL_INT32(left + 100, statusInt(8));
+    TEST_ASSERT_EQUAL_INT32(right + 200, statusInt(12));
+}
+
+void test_dead_encoders_show_in_the_fault_code() {
+    TEST_ASSERT_EQUAL_HEX8(0, status()[26]);  // the fault code: bit 0 left, bit 1 right
+    encoder_dead[7] = encoder_dead[30] = true;
+    command(1000, 1000, 2000);
+    TEST_ASSERT_EQUAL_HEX8(0x02, status()[26]);
+    assertPower(383, 383);  // fixed power on the right
+    command(0, 0, 200);
+    encoder_dead[7] = encoder_dead[30] = false;
+    encoder_dead[2] = encoder_dead[4] = true;
+    command(1000, 1000, 2000);
+    TEST_ASSERT_EQUAL_HEX8(0x03, status()[26]);
+    encoder_dead[2] = encoder_dead[4] = false;
+}
+
 int main() {
     setup();
     UNITY_BEGIN();
     RUN_TEST(test_setup);
+    RUN_TEST(test_encoder_pins);
+    RUN_TEST(test_ticks_count_the_front_wheels_going_forward);
+    RUN_TEST(test_dead_encoders_show_in_the_fault_code);
     RUN_TEST(test_watchdog_runs_for_250_ms_and_cannot_be_changed);
     RUN_TEST(test_watchdog_fed_once_a_tick_after_the_outputs);
     RUN_TEST(test_exact_bytes_every_20_ms);
