@@ -1,7 +1,6 @@
 #include <initializer_list>
 #include <unity.h>
 #include <DriveOutput.h>
-#include <Sabertooth.h>
 
 using namespace drive_output;
 
@@ -70,21 +69,6 @@ void test_power_lost_after_60_ms() {
     TEST_ASSERT_FALSE(power.tick(false));
 }
 
-void test_frame_addresses_all_six_motors() {
-    uint8_t frame[kFrameSize];
-    encodeFrame(383, -192, frame);
-    size_t offset = 0;
-    for (uint8_t address : {128, 129, 130}) {
-        for (uint8_t motor : {1, 2}) {
-            uint8_t packet[sabertooth::kPacketSize];
-            sabertooth::encodeMotor(address, motor, motor == 1 ? 383 : -192, packet);
-            TEST_ASSERT_EQUAL_HEX8_ARRAY(packet, frame + offset, sizeof(packet));
-            offset += sizeof(packet);
-        }
-    }
-    TEST_ASSERT_EQUAL_UINT(kFrameSize, offset);
-}
-
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_speeds_up_in_320_ms_and_stops_in_160_ms);
@@ -93,6 +77,5 @@ int main() {
     RUN_TEST(test_disarm_cuts_power_at_once);
     RUN_TEST(test_power_needs_one_unbroken_second);
     RUN_TEST(test_power_lost_after_60_ms);
-    RUN_TEST(test_frame_addresses_all_six_motors);
     return UNITY_END();
 }

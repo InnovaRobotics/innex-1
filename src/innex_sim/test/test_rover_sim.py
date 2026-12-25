@@ -14,6 +14,7 @@ from innex_video.video_messages import nal_types
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
+from rclpy.duration import Duration
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
@@ -68,16 +69,6 @@ def wait_for(condition, timeout, message):
     pytest.fail(message)
 
 
-def echo_once(env, topic, field):
-    def attempt():
-        result = subprocess.run(
-            ['ros2', 'topic', 'echo', '--once', '--no-lost-messages', '--field', field, topic],
-            env=env, capture_output=True, text=True, timeout=CLI_TIMEOUT)
-        return result if result.returncode == 0 else None
-
-    return wait_for(attempt, SPAWN_TIMEOUT, f'no message on {topic}').stdout
-
-
 def place_rover(env, x, y, z=0.05):
     request = f'name: "innex_1", position: {{x: {x}, y: {y}, z: {z}}}, orientation: {{w: 1}}'
     subprocess.run(['gz', 'service', '-s', '/world/moon_yard/set_pose',
@@ -86,63 +77,77 @@ def place_rover(env, x, y, z=0.05):
                    env=env, check=True, capture_output=True, timeout=CLI_TIMEOUT)
 
 
-def odom_yaw(env):
-    text = echo_once(env, '/wheel/odom', 'pose.pose.orientation')
-    z, w = (float(re.search(rf'^{axis}: (\S+)', text, re.MULTILINE).group(1)) for axis in 'zw')
-    return 2.0 * math.atan2(z, w)
+def yaw_of(orientation):
+    return 2.0 * math.atan2(orientation.z, orientation.w)
 
 
 def angle_between(start, end):
     return (end - start + math.pi) % (2.0 * math.pi) - math.pi
 
 
-def drive(env, linear_x, duration, angular_z=0.0, settle=0.0):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_driver', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    sim_now = [None]
-    node.create_subscription(
-        Clock, '/clock',
-        lambda msg: sim_now.__setitem__(0, msg.clock.sec + msg.clock.nanosec * 1e-9), 10)
-    publisher = node.create_publisher(TwistStamped, '/cmd_vel', 1)
-    command = TwistStamped()
-    command.header.frame_id = 'base_link'
+class Ros:
+    """A node that listens to the simulation and drives the rover."""
 
-    def wait_for_clock():
+    def __init__(self, domain_id):
+        self.context = rclpy.Context()
+        rclpy.init(context=self.context, domain_id=domain_id)
+        self.node = rclpy.create_node('test_rover_sim', context=self.context)
+        self.executor = SingleThreadedExecutor(context=self.context)
+        self.executor.add_node(self.node)
+
+    def spin_until(self, condition, message):
         deadline = time.monotonic() + SPAWN_TIMEOUT
-        while sim_now[0] is None and time.monotonic() < deadline:
-            executor.spin_once(timeout_sec=0.05)
-        assert sim_now[0] is not None, 'no message on /clock'
-        return sim_now[0]
+        while not condition():
+            if time.monotonic() > deadline:
+                pytest.fail(message)
+            self.executor.spin_once(timeout_sec=0.02)
 
-    try:
-        wait_for(publisher.get_subscription_count, SPAWN_TIMEOUT, 'nothing subscribed to /cmd_vel')
-        start = wait_for_clock()
-        command.twist.linear.x = linear_x
-        command.twist.angular.z = angular_z
-        next_pub = 0.0
-        wall_deadline = time.monotonic() + SPAWN_TIMEOUT
-        while sim_now[0] - start < duration and time.monotonic() < wall_deadline:
-            if time.monotonic() >= next_pub:
-                publisher.publish(command)
-                next_pub = time.monotonic() + 1.0 / COMMAND_RATE
-            executor.spin_once(timeout_sec=0.02)
-    finally:
-        command.twist.linear.x = 0.0
-        command.twist.angular.z = 0.0
-        publisher.publish(command)
-        if settle > 0.0 and sim_now[0] is not None:
-            stop_at = sim_now[0]
-            wall_deadline = time.monotonic() + SPAWN_TIMEOUT
-            while sim_now[0] - stop_at < settle and time.monotonic() < wall_deadline:
-                executor.spin_once(timeout_sec=0.02)
-        else:
-            time.sleep(1.0 / COMMAND_RATE)
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+    def receive(self, msg_type, topic, accept=lambda message: True, qos=10):
+        """Return the first message on a topic that the test accepts."""
+        accepted = []
+        subscription = self.node.create_subscription(
+            msg_type, topic,
+            lambda message: accepted.append(message) if accept(message) else None, qos)
+        try:
+            self.spin_until(lambda: accepted, f'no message on {topic}')
+            return accepted[0]
+        finally:
+            self.node.destroy_subscription(subscription)
+
+    def odometry(self):
+        return self.receive(Odometry, '/wheel/odom').pose.pose
+
+    def drive(self, linear_x, angular_z, duration, settle):
+        """Hold a command, then send zero and wait. Both times are in simulation time."""
+        now = [None]
+        clock = self.node.create_subscription(
+            Clock, '/clock', lambda msg: now.__setitem__(0, Time.from_msg(msg.clock)), 10)
+        publisher = self.node.create_publisher(TwistStamped, '/cmd_vel', 1)
+        command = TwistStamped()
+        command.header.frame_id = 'base_link'
+        timer = self.node.create_timer(1.0 / COMMAND_RATE, lambda: publisher.publish(command))
+
+        def spin_for(seconds):
+            end = now[0] + Duration(seconds=seconds)
+            self.spin_until(lambda: now[0] >= end, 'the simulation clock stopped')
+
+        try:
+            self.spin_until(publisher.get_subscription_count, 'nothing subscribed to /cmd_vel')
+            self.spin_until(lambda: now[0], 'no message on /clock')
+            command.twist.linear.x = linear_x
+            command.twist.angular.z = angular_z
+            spin_for(duration)
+            command.twist.linear.x = command.twist.angular.z = 0.0
+            spin_for(settle)
+        finally:
+            self.node.destroy_timer(timer)
+            self.node.destroy_publisher(publisher)
+            self.node.destroy_subscription(clock)
+
+    def close(self):
+        self.executor.shutdown()
+        self.node.destroy_node()
+        rclpy.shutdown(context=self.context)
 
 
 @pytest.fixture(scope='module')
@@ -164,7 +169,6 @@ def sim(tmp_path_factory):
         env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         wait_for(lambda: read_pose(env), SPAWN_TIMEOUT, 'the rover did not spawn')
-        echo_once(env, '/wheel/odom', 'child_frame_id')
         if artifact_env and shutil.which('ros2'):
             bag_out = artifact_dir / 'sim_smoke'
             if bag_out.exists():
@@ -214,293 +218,130 @@ def test_rover_settles_in_start_zone(sim):
     assert abs(pitch) < 0.05
 
 
-def test_joint_states_has_wheel_and_mechanism_joints(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_joint_state_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    states = []
-    node.create_subscription(JointState, '/joint_states', states.append, 10)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not states:
-            executor.spin_once(timeout_sec=0.1)
-        assert states, 'no message on /joint_states'
-        positions = dict(zip(states[0].name, states[0].position))
-        for joint in WHEEL_JOINTS:
-            assert joint in positions
-        for joint in MECHANISM_JOINTS:
-            assert joint in positions
-            assert abs(positions[joint]) < 0.05, f'{joint} drifted to {positions[joint]:.3f} rad'
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+@pytest.fixture(scope='module')
+def ros(sim):
+    ros = Ros(int(sim.env['ROS_DOMAIN_ID']))
+    yield ros
+    ros.close()
 
 
-def test_wheel_odom_frames(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_wheel_odom_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    messages = []
-    node.create_subscription(Odometry, '/wheel/odom', messages.append, 10)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not messages:
-            executor.spin_once(timeout_sec=0.1)
-        assert messages, 'no message on /wheel/odom'
-        assert messages[0].header.frame_id == 'odom'
-        assert messages[0].child_frame_id == 'base_link'
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+def test_joint_states_has_wheel_and_mechanism_joints(ros):
+    message = ros.receive(JointState, '/joint_states')
+    positions = dict(zip(message.name, message.position))
+    assert set(WHEEL_JOINTS) <= set(positions)
+    for joint in MECHANISM_JOINTS:
+        assert abs(positions[joint]) < 0.05, f'{joint} drifted to {positions[joint]:.3f} rad'
 
 
-def test_ground_truth_pose_publishes(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_ground_truth_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    messages = []
-    node.create_subscription(PoseStamped, '/sim/ground_truth_pose', messages.append, 10)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not messages:
-            executor.spin_once(timeout_sec=0.1)
-        assert messages, 'no message on /sim/ground_truth_pose'
-        pose = messages[-1].pose.position
-        truth = read_pose(sim.env)
-        assert math.hypot(pose.x - truth[0], pose.y - truth[1]) < 0.05
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+def test_wheel_odom_frames(ros):
+    message = ros.receive(Odometry, '/wheel/odom')
+    assert message.header.frame_id == 'odom'
+    assert message.child_frame_id == 'base_link'
 
 
-def test_front_camera_publishes(sim):
-    topic = '/oak_front/rgb/image_raw'
-    frame_id = echo_once(sim.env, topic, 'header.frame_id').splitlines()[0].strip()
-    assert frame_id == 'oak_front_rgb_camera_optical_frame'
+def test_ground_truth_pose_publishes(sim, ros):
+    pose = ros.receive(PoseStamped, '/sim/ground_truth_pose').pose.position
+    truth = read_pose(sim.env)
+    assert math.hypot(pose.x - truth[0], pose.y - truth[1]) < 0.05
 
 
-def test_rear_camera_publishes(sim):
-    topic = '/oak_rear/rgb/image_raw'
-    frame_id = echo_once(sim.env, topic, 'header.frame_id').splitlines()[0].strip()
-    assert frame_id == 'oak_rear_rgb_camera_optical_frame'
+@pytest.mark.parametrize('role', ['front', 'rear'])
+def test_oak_images(ros, role):
+    frame = f'oak_{role}_rgb_camera_optical_frame'
+    assert ros.receive(Image, f'/oak_{role}/rgb/image_raw').header.frame_id == frame
+
+    depth = ros.receive(Image, f'/oak_{role}/depth/image_raw')
+    assert depth.header.frame_id == frame
+    assert (depth.encoding, depth.width, depth.height) == ('32FC1', 864, 480)
+    samples = [struct.unpack_from('<f', depth.data, i)[0]
+               for i in range(0, len(depth.data), 4 * 97)]
+    assert any(math.isfinite(d) and d > 0.0 for d in samples), 'no finite depths'
+
+    for stream in ('rgb', 'depth'):
+        info = ros.receive(CameraInfo, f'/oak_{role}/{stream}/camera_info')
+        assert info.header.frame_id == frame
+        assert (info.width, info.height) == (864, 480)
+        assert info.k[0] > 0.0
 
 
-def test_oak_depth_publishes_without_points(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_depth_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    depth_images = {}
-    depth_infos = {}
-    rgb_infos = {}
-    for role in ('front', 'rear'):
-        node.create_subscription(
-            Image, f'/oak_{role}/depth/image_raw',
-            lambda msg, r=role: depth_images.setdefault(r, msg), 1)
-        node.create_subscription(
-            CameraInfo, f'/oak_{role}/depth/camera_info',
-            lambda msg, r=role: depth_infos.setdefault(r, msg), 1)
-        node.create_subscription(
-            CameraInfo, f'/oak_{role}/rgb/camera_info',
-            lambda msg, r=role: rgb_infos.setdefault(r, msg), 1)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and (
-            len(depth_images) < 2 or len(depth_infos) < 2 or len(rgb_infos) < 2
-        ):
-            executor.spin_once(timeout_sec=0.1)
-        assert set(depth_images) == {'front', 'rear'}, f'missing depth images: {set(depth_images)}'
-        assert set(depth_infos) == {'front', 'rear'}, f'missing depth camera_info: {set(depth_infos)}'
-        assert set(rgb_infos) == {'front', 'rear'}, f'missing rgb camera_info: {set(rgb_infos)}'
-        for role in ('front', 'rear'):
-            expected_frame = f'oak_{role}_rgb_camera_optical_frame'
-            img = depth_images[role]
-            assert img.header.frame_id == expected_frame
-            assert img.encoding == '32FC1'
-            assert img.width == 864 and img.height == 480
-            samples = [
-                struct.unpack_from('<f', img.data, i)[0]
-                for i in range(0, len(img.data), 4 * 97)
-            ]
-            finite = [d for d in samples if math.isfinite(d) and d > 0.0]
-            assert finite, f'oak_{role} depth image had no finite positive depths'
-
-            for info in (depth_infos[role], rgb_infos[role]):
-                assert info.header.frame_id == expected_frame
-                assert info.width == 864 and info.height == 480
-                assert info.k[0] > 0.0
-
-        topics = {name for name, _ in node.get_topic_names_and_types()}
-        assert '/oak_front/points' not in topics
-        assert '/oak_rear/points' not in topics
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+@pytest.mark.parametrize('role', ['front', 'rear'])
+def test_video_publishes_h264_keyframes(ros, role):
+    message = ros.receive(CompressedVideo, f'/oak_{role}/video',
+                          lambda msg: {5, 7, 8} <= nal_types(msg.data), qos_profile_sensor_data)
+    assert message.format == 'h264'
+    assert message.frame_id == f'oak_{role}_rgb_camera_optical_frame'
 
 
-def test_ouster_imu_publishes(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_imu_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    messages = []
-    node.create_subscription(Imu, '/ouster/imu', messages.append, qos_profile_sensor_data)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not messages:
-            executor.spin_once(timeout_sec=0.1)
-        assert messages, 'no message on /ouster/imu'
-        imu = messages[0]
-        assert imu.header.frame_id == 'os_imu'
-        assert math.isfinite(imu.angular_velocity.z)
-        assert 7.0 < imu.linear_acceleration.z < 12.0
-
-        topics_and_types = node.get_topic_names_and_types()
-        for name, types in topics_and_types:
-            assert 'sensor_msgs/msg/MagneticField' not in types, f'unexpected magnetometer topic {name}'
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+def test_ouster_imu_publishes(ros):
+    imu = ros.receive(Imu, '/ouster/imu', qos=qos_profile_sensor_data)
+    assert imu.header.frame_id == 'os_imu'
+    assert math.isfinite(imu.angular_velocity.z)
+    assert 7.0 < imu.linear_acceleration.z < 12.0
 
 
-def test_front_and_rear_video_publish_h264_keyframes(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_video_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    keyframes = {}
-    for role in ('front', 'rear'):
-        node.create_subscription(
-            CompressedVideo,
-            f'/oak_{role}/video',
-            lambda msg, r=role: (
-                keyframes.setdefault(r, msg)
-                if {5, 7, 8} <= nal_types(msg.data) else None
-            ),
-            qos_profile_sensor_data,
-        )
-    try:
-        deadline = time.monotonic() + 10.0
-        while time.monotonic() < deadline and len(keyframes) < 2:
-            executor.spin_once(timeout_sec=0.1)
-        assert set(keyframes) == {'front', 'rear'}, (
-            f'missing H.264 keyframes: {set(keyframes)}')
-        for role, msg in keyframes.items():
-            assert msg.format == 'h264'
-            assert msg.frame_id == f'oak_{role}_rgb_camera_optical_frame'
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+def test_no_banned_or_unwanted_topics(ros):
+    """Compass data breaks the competition rules. OAK point clouds overload the simulator."""
+    ros.receive(Clock, '/clock')
+    topics = dict(ros.node.get_topic_names_and_types())
+    assert '/ouster/points' in topics
+    assert not [name for name, types in topics.items() if 'sensor_msgs/msg/MagneticField' in types]
+    assert not {'/oak_front/points', '/oak_rear/points'} & set(topics)
 
 
-def test_ouster_points_publishes(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_ouster_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    clouds = []
-    node.create_subscription(PointCloud2, '/ouster/points', clouds.append, qos_profile_sensor_data)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not clouds:
-            executor.spin_once(timeout_sec=0.1)
-        assert clouds, 'no message on /ouster/points'
-        cloud = clouds[0]
-        assert cloud.header.frame_id == 'os_sensor'
-        ranges = []
-        forward_ranges = []
-        for offset in range(0, len(cloud.data), cloud.point_step):
-            x, y, z = struct.unpack_from('<fff', cloud.data, offset)
-            if math.isfinite(x) and math.isfinite(y) and math.isfinite(z):
-                r = math.hypot(x, y, z)
-                if r > 0.0:
-                    ranges.append(r)
-                    if x > 0.0:
-                        forward_ranges.append(r)
-        assert ranges, 'point cloud had no finite returns'
-        assert forward_ranges, 'point cloud had no forward-hemisphere returns'
-        assert min(forward_ranges) >= 0.49, (
-            f'forward lidar view blocked at {min(forward_ranges):.3f} m'
-        )
-        assert max(forward_ranges) > 3.0, (
-            f'forward lidar did not reach arena walls (max {max(forward_ranges):.3f} m)'
-        )
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+def test_ouster_points_publishes(ros):
+    cloud = ros.receive(PointCloud2, '/ouster/points', qos=qos_profile_sensor_data)
+    assert cloud.header.frame_id == 'os_sensor'
+    forward_ranges = []
+    for offset in range(0, len(cloud.data), cloud.point_step):
+        x, y, z = struct.unpack_from('<fff', cloud.data, offset)
+        distance = math.hypot(x, y, z)
+        if math.isfinite(distance) and distance > 0.0 and x > 0.0:
+            forward_ranges.append(distance)
+    assert forward_ranges, 'point cloud had no forward-hemisphere returns'
+    assert min(forward_ranges) >= 0.49, (
+        f'forward lidar view blocked at {min(forward_ranges):.3f} m')
+    assert max(forward_ranges) > 3.0, (
+        f'forward lidar did not reach arena walls (max {max(forward_ranges):.3f} m)')
 
 
-def test_odom_to_base_link_transform(sim):
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_tf_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
+def test_transforms(ros):
     buffer = Buffer()
-    TransformListener(buffer, node, spin_thread=False)
-    required_frames = (
-        ('odom', 'base_link'),
-        ('base_link', 'os_imu'),
-        ('base_link', 'bucket_ladder_link'),
-        ('base_link', 'dump_bed_link'),
-        ('base_link', 'dump_door_link'),
-    )
+    listener = TransformListener(buffer, ros.node, spin_thread=False)
     try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and not all(
-            buffer.can_transform(parent, child, Time()) for parent, child in required_frames
+        for parent, child in (
+            ('odom', 'base_link'),
+            ('base_link', 'os_imu'),
+            ('base_link', 'bucket_ladder_link'),
+            ('base_link', 'dump_bed_link'),
+            ('base_link', 'dump_door_link'),
         ):
-            executor.spin_once(timeout_sec=0.1)
-        for parent, child in required_frames:
-            assert buffer.can_transform(parent, child, Time()), f'missing TF {parent} -> {child}'
+            ros.spin_until(lambda: buffer.can_transform(parent, child, Time()),
+                           f'missing TF {parent} -> {child}')
     finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+        listener.unregister()
 
 
-def test_rover_drives_forward(sim):
-    start = read_pose(sim.env)
-    drive(sim.env, 0.25, 2.5, settle=1.5)
-    end = read_pose(sim.env)
-    assert 0.45 <= end[0] - start[0] <= 0.72
-    assert abs(end[1] - start[1]) < 0.1
+def test_rover_drives_as_far_as_its_odometry_says(sim, ros):
+    truth_start, odom_start = read_pose(sim.env), ros.odometry().position
+    ros.drive(linear_x=0.25, angular_z=0.0, duration=2.5, settle=1.5)
+    truth_end, odom_end = read_pose(sim.env), ros.odometry().position
+    odom = odom_end.x - odom_start.x
+    assert odom > 0.2
+    assert truth_end[0] - truth_start[0] == pytest.approx(odom, rel=0.1)
+    assert abs(truth_end[1] - truth_start[1]) < 0.1
 
 
-def test_rover_stops_when_commands_stop(sim):
+def test_rover_stops_when_commands_stop(sim, ros):
     """Kill the command publisher mid-drive, as if teleop crashed, and check that the rover stops."""
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_stop_watcher', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
     odometry = []
-    node.create_subscription(
+    subscription = ros.node.create_subscription(
         Odometry, '/wheel/odom',
         lambda message: odometry.append((time.monotonic(), message.twist.twist.linear.x,
                                          message.pose.pose.position)), 10)
 
     def spin(duration):
-        deadline = time.monotonic() + duration
-        while time.monotonic() < deadline:
-            executor.spin_once(timeout_sec=0.005)
+        end = time.monotonic() + duration
+        ros.spin_until(lambda: time.monotonic() > end, '')
 
     # Reverse, so the rover stays in the start zone, clear of the rock to the east.
     publisher = subprocess.Popen(
@@ -510,11 +351,8 @@ def test_rover_stops_when_commands_stop(sim):
         env=sim.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True)
     try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while not odometry or odometry[-1][1] > -0.95 * STOP_TEST_SPEED:
-            if time.monotonic() > deadline:
-                pytest.fail('the rover did not reach the test speed')
-            spin(0.1)
+        ros.spin_until(lambda: odometry and odometry[-1][1] < -0.95 * STOP_TEST_SPEED,
+                       'the rover did not reach the test speed')
         # Keep the drive short, so the rover stays clear of the west wall when this test runs alone.
         spin(0.2)
         # SIGKILL, so the publisher cannot send a last zero command.
@@ -525,9 +363,7 @@ def test_rover_stops_when_commands_stop(sim):
     finally:
         if publisher.poll() is None:
             os.killpg(publisher.pid, signal.SIGKILL)
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+        ros.node.destroy_subscription(subscription)
 
     stopped = [t for t, speed, _ in odometry if t > killed and abs(speed) < 0.01]
     assert stopped, 'the rover kept driving after the commands stopped'
@@ -538,15 +374,29 @@ def test_rover_stops_when_commands_stop(sim):
                      (last_second[-1].x, last_second[-1].y)) < 0.005
 
 
-def test_rover_turns_as_far_as_its_odometry_says(sim):
+def test_rover_turns_as_far_as_its_odometry_says(sim, ros):
     place_rover(sim.env, *OPEN_GROUND)
     time.sleep(2.0)
-    truth_start, odom_start = read_pose(sim.env)[5], odom_yaw(sim.env)
-    drive(sim.env, 0.0, 4.0, angular_z=0.4, settle=2.0)
-    truth = angle_between(truth_start, read_pose(sim.env)[5])
-    odom = angle_between(odom_start, odom_yaw(sim.env))
-    assert odom > 0.5
-    assert truth == pytest.approx(odom, rel=0.1)
+    truth, odom = [], []
+    subscriptions = [
+        ros.node.create_subscription(PoseStamped, '/sim/ground_truth_pose', truth.append, 10),
+        ros.node.create_subscription(Odometry, '/wheel/odom', odom.append, 10),
+    ]
+    ros.drive(linear_x=0.0, angular_z=0.4, duration=4.0, settle=2.0)
+    for subscription in subscriptions:
+        ros.node.destroy_subscription(subscription)
+
+    def turned(start, end):
+        return angle_between(yaw_of(start.orientation), yaw_of(end.orientation))
+
+    # From rest, the wheels can slip for a second before they grip. Compare from then on.
+    grip = next(message for message in truth if turned(truth[0].pose, message.pose) > 0.1)
+    grip_time = Time.from_msg(grip.header.stamp)
+    odom_grip = next(message for message in odom
+                     if Time.from_msg(message.header.stamp) >= grip_time)
+    truth_turn = turned(grip.pose, truth[-1].pose)
+    assert truth_turn > 0.5
+    assert truth_turn == pytest.approx(turned(odom_grip.pose.pose, odom[-1].pose.pose), rel=0.1)
 
 
 def test_rover_holds_with_a_wheel_on_a_slope(sim):
@@ -569,32 +419,14 @@ def test_rover_holds_with_a_wheel_on_a_slope(sim):
     assert math.hypot(end[0] - settled[0], end[1] - settled[1]) < 0.01
 
 
-def test_excavation_zone_visual_does_not_occlude_crater_3(sim):
+def test_excavation_zone_visual_does_not_occlude_crater_3(sim, ros):
     crater = CRATERS[2]
     place_rover(sim.env, crater.x - 2.2, crater.y)
     time.sleep(2.0)
     rover = read_pose(sim.env)
 
-    context = rclpy.Context()
-    rclpy.init(context=context, domain_id=int(sim.env['ROS_DOMAIN_ID']))
-    node = rclpy.create_node('test_crater_3_depth_listener', context=context)
-    executor = SingleThreadedExecutor(context=context)
-    executor.add_node(node)
-    depth_msgs = []
-    info_msgs = []
-    node.create_subscription(Image, '/oak_front/depth/image_raw', depth_msgs.append, 1)
-    node.create_subscription(CameraInfo, '/oak_front/depth/camera_info', info_msgs.append, 1)
-    try:
-        deadline = time.monotonic() + SPAWN_TIMEOUT
-        while time.monotonic() < deadline and (len(depth_msgs) < 2 or not info_msgs):
-            executor.spin_once(timeout_sec=0.1)
-        assert depth_msgs and info_msgs, 'missing front depth image or camera_info'
-        img = depth_msgs[-1]
-        info = info_msgs[-1]
-    finally:
-        executor.shutdown()
-        node.destroy_node()
-        rclpy.shutdown(context=context)
+    img = ros.receive(Image, '/oak_front/depth/image_raw')
+    info = ros.receive(CameraInfo, '/oak_front/depth/camera_info')
 
     fx, cx, fy, cy = info.k[0], info.k[2], info.k[4], info.k[5]
     cp, sp = math.cos(0.2618), math.sin(0.2618)

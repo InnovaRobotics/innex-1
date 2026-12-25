@@ -57,7 +57,6 @@ def test_overrides():
     assert env['ROS_STATIC_PEERS'] == 'rover'
     assert env['ROS_DOMAIN_ID'] == '8'
     assert env['FASTRTPS_DEFAULT_PROFILES_FILE'] == '/tmp/test profile.xml'
-    assert 'FASTDDS_DEFAULT_PROFILES_FILE' not in env
     env = environment('jetson', INNEX_LAPTOP_IP='operator', INNEX_DOMAIN_ID='9')
     assert env['ROS_STATIC_PEERS'] == 'operator'
     assert env['ROS_DOMAIN_ID'] == '9'

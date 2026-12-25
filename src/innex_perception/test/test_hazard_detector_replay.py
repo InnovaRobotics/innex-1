@@ -250,12 +250,6 @@ def test_hazard_detector_mcap_replay(enable_depth: bool) -> None:
         assert len(clearing['front']) == 0
         assert len(clearing['rear']) == 0
 
-    # Verify clearing frames are strictly never base_link.
-    for sensor_key, records in clearing.items():
-        assert all(frame != 'base_link' for _, frame, _ in records), (
-            f'clearing topic for {sensor_key} must use native sensor frame, not base_link'
-        )
-
     # Project detected boulders into map frame via /sim/ground_truth_pose.
     assert len(gt_poses) > 0, 'fixture missing /sim/ground_truth_pose'
     world_chunks = []

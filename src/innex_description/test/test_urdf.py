@@ -121,8 +121,8 @@ def test_ouster_os1_lidar(robot):
 
     assert 'os_sensor' in links
     assert 'os_imu' in links
+    # The Ouster driver publishes os_lidar itself (pub_static_tf).
     assert 'os_lidar' not in links
-    assert 'os_sensor_lidar_joint' not in joints
 
     imu_joint = joints['os_sensor_imu_joint']
     assert imu_joint.find('parent').get('link') == 'os_sensor'

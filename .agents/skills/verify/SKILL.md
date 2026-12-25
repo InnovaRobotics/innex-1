@@ -13,7 +13,7 @@ Run the repository verification script from the Ubuntu 24.04 ROS 2 Jazzy machine
    ```bash
    ./scripts/verify.sh
    ```
-   This runs `tests/test_repo_rules.py`, `pio test -e native`, `colcon build --base-paths src`, and all fast ROS 2 unit, lint, launch, and MCAP replay tests with an isolated `ROS_DOMAIN_ID`.
+   This runs `pytest tests`, `pio test -e native`, `colcon build --base-paths src`, and all fast ROS 2 unit, lint, launch, and MCAP replay tests with an isolated `ROS_DOMAIN_ID`.
 
 2. If your change touches URDF/xacro, Gazebo worlds, bridge configs, launch files, or `src/innex_sim`, run the full headless Gazebo suite:
    ```bash
