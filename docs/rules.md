@@ -5,7 +5,7 @@ This page summarises the UK Lunabotics rules that apply to INNEX-1's software, s
 - The UK Lunabotics 2026 Rule Book, v1.0, dated 18 May 2026, which forms the baseline for most sections here.
 - The UK Lunabotics 2027 draft rule book, v0.1, dated 3 October 2026, which builds on the 2026 rules and remains subject to revision until the final rulebook appears on [uklunabotics.co.uk](https://uklunabotics.co.uk/). [Differences in the 2027 draft](#differences-in-the-2027-draft) lists the changes that matter to the team.
 - An email clarification from the organisers (James Cole, UK Lunabotics, 4 November 2026), summarised in [Organiser clarifications](#organiser-clarifications-provisional). Treat those answers as provisional until the final 2027 rulebook publishes them.
-- The UK Lunabotics 2027 Information Day slides (2 December 2026) and OpenLearn Create Lunabotics Hub, which confirm the arena router layout, Moon Yard drawing and 2027 milestones. The full 2027 scoring rubric is due in January 2027.
+- The UK Lunabotics 2027 Information Day slides and OpenLearn Create Lunabotics Hub, which confirm the arena router layout, Moon Yard drawing and 2027 competition milestones.
 
 Whenever this page and an official rulebook disagree, the rulebook wins.
 
@@ -40,7 +40,7 @@ After passing pre-run inspections, the judges score the team across five categor
 
 The judges scan the arena before and after each run. Only sand deposited inside the target area (about 1.5 m × 0.9 m) counts towards berm volume, regardless of pile shape or height. An incorrectly installed or wired energy logger incurs a 30-point penalty on the energy-normalised berm score.
 
-In the 2027 draft scoring example, the multipliers are 4.4 for mass and 1.5 for energy, and the example divides by 15 minutes even though the maximum run length is 20 minutes. The rulebook does not state those multipliers outside the example, and the full 2027 scoring rubric is due in January 2027, so confirm them before building strategy around exact point totals. Under the 4 November email clarification, the time divisor is the actual duration of the run when the team tells the judge it has finished.
+In the 2027 draft scoring example, the multipliers are 4.4 for mass and 1.5 for energy, and the example divides by 15 minutes even though the maximum run length is 20 minutes. The rulebook does not state those multipliers outside the example, so confirm them against the final rulebook before building strategy around exact point totals. Under the 4 November email clarification, the time divisor is the actual duration of the run when the team tells the judge it has finished.
 
 ## Autonomy
 
@@ -175,11 +175,8 @@ Tell the mission control judge if the rover can no longer continue, for example 
 
 ## 2027 schedule and reviews
 
-Dates from the 2 December 2026 Information Day presentation:
-
 | Milestone | Date |
 | --- | --- |
-| Full scoring rubric | January 2027 |
 | Preliminary Design Review (PDR) | By 29 January 2027 |
 | Critical Design Review (CDR) | By 12 March 2027 |
 | Down-selection | 19 March 2027 |
@@ -187,7 +184,7 @@ Dates from the 2 December 2026 Information Day presentation:
 | Down-selection | 21 May 2027 |
 | Competition at The Open University, Milton Keynes | 6 to 8 July 2027 |
 
-PDR and CDR reviews use four roles: a chairperson, subsystem presenters, a non-presenting secretary and an independent reviewer from outside the team (organisers and industry offer design review feedback from January to March). Circulate review material at least one week before the review and action notes within one week after. The academic supervisor must attend the full competition.
+PDR and CDR reviews use four roles: a chairperson, subsystem presenters, a non-presenting secretary and an independent reviewer from outside the team. Circulate review material at least one week before the review and action notes within one week after. The academic supervisor must attend the full competition.
 
 ## Undefined in v1.0
 
@@ -215,7 +212,7 @@ Main changes in the UK Lunabotics 2027 draft rule book (v0.1, 3 October 2026):
 On 4 November 2026, James Cole (UK Lunabotics) answered five team questions by email. Treat these points as provisional until the final 2027 rulebook confirms them:
 
 - Walls and localisation: mapping the pit walls as obstacles for autonomy and navigation is expected to be allowed, while hard-coding the arena's dimensions into the navigation system is forbidden. Colliding with the pit walls remains forbidden, and the arena chief can stop a run if a collision looks likely.
-- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router is in the arena corner and the rover has a Wi-Fi client radio only. Confirmed by the 2 December 2026 Information Day slides.
+- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router is in the arena corner and the rover has a Wi-Fi client radio only. Confirmed by the 2027 Information Day slides.
 - Beacon frame: official dimensions will be published later. Any number of markers or devices can sit on the beacon as long as all occupy one face (a flat surface).
 - Independent autonomy scoring: autonomy tasks are classified independently so a failure in one stage does not erase credit earned in other tasks, with full points awarded once all steps succeed.
 - Run time divisor: the time `T` in the berm scoring formulas is the actual duration of the run when the team tells the judge it has finished.
