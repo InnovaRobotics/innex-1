@@ -63,7 +63,7 @@ Every distance or velocity needs a starting point and directions to make sense. 
 | Part | Role | Location |
 | --- | --- | --- |
 | Mission control laptop | Reads gamepad and runs Foxglove | Mission control |
-| GL.iNet GL-A1300 router | Wi-Fi link to rover (see [Router](router.md)) | Arena corner (provisional) |
+| GL.iNet GL-A1300 router | Wi-Fi link to rover (see [Router](router.md)) | Arena corner |
 | Jetson Orin Nano Super | Main computer, ROS 2 Jazzy, 25 W mode (see [Jetson](jetson.md)) | On the rover |
 | Teensy 4.1 | Motor signals, encoder counts and 250 ms watchdog | On the rover |
 | Six Gimson GR-WM4 motors | Six-wheel skid-steer drive with rotation encoders | Wheels |

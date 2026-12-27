@@ -1,10 +1,11 @@
 # Competition rules
 
-This page summarises the UK Lunabotics rules that apply to INNEX-1's software, sensing and run operations. Three sources apply:
+This page summarises the UK Lunabotics rules that apply to INNEX-1's software, sensing and run operations. Four sources apply:
 
 - The UK Lunabotics 2026 Rule Book, v1.0, dated 18 May 2026, which forms the baseline for most sections here.
 - The UK Lunabotics 2027 draft rule book, v0.1, dated 3 October 2026, which builds on the 2026 rules and remains subject to revision until the final rulebook appears on [uklunabotics.co.uk](https://uklunabotics.co.uk/). [Differences in the 2027 draft](#differences-in-the-2027-draft) lists the changes that matter to the team.
 - An email clarification from the organisers (James Cole, UK Lunabotics, 4 November 2026), summarised in [Organiser clarifications](#organiser-clarifications-provisional). Treat those answers as provisional until the final 2027 rulebook publishes them.
+- The UK Lunabotics 2027 Information Day slides (2 December 2026) and OpenLearn Create Lunabotics Hub, which confirm the arena router layout, Moon Yard drawing and 2027 milestones. The full 2027 scoring rubric is due in January 2027.
 
 Whenever this page and an official rulebook disagree, the rulebook wins.
 
@@ -26,19 +27,20 @@ The rules ban four categories of sensing hardware on the rover:
 
 ## Scoring
 
-After passing pre-run inspections, the judges score each run across four point categories, then add both runs together for the final competition score.
+After passing pre-run inspections, the judges score the team across five categories (with both runs combined for performance scores) to produce the final competition score.
 
 | Category | How it is scored |
 | --- | --- |
 | Inspections | Pass vehicle inspection and the comm check before the first run |
+| Presentation and demonstration | Demonstrate your development process to a panel of judges |
 | Berm volume, normalised for mass | Berm volume inside the target area, per minute of run, per kg of rover mass |
 | Berm volume, normalised for energy | Berm volume inside the target area, per minute of run, per Wh of energy used |
 | Bandwidth use | Arena cameras used during the run: 0 cameras scores 120, 1 camera scores 60, 2 cameras score 0 (example values) |
 | Autonomy | Up to 600 points; see [Autonomy](#autonomy) |
 
-The judges scan the arena before and after each run. Only sand deposited inside the target area (about 1.5 m × 0.9 m) counts towards berm volume, regardless of pile shape or height.
+The judges scan the arena before and after each run. Only sand deposited inside the target area (about 1.5 m × 0.9 m) counts towards berm volume, regardless of pile shape or height. An incorrectly installed or wired energy logger incurs a 30-point penalty on the energy-normalised berm score.
 
-In the 2027 draft scoring example, the multipliers are 4.4 for mass and 1.5 for energy, and the example divides by 15 minutes even though the maximum run length is 20 minutes. The rulebook does not state those multipliers outside the example, so confirm them against the final rulebook before building strategy around exact point totals. Under the 4 November email clarification, the time divisor is the actual duration of the run when the team tells the judge it has finished.
+In the 2027 draft scoring example, the multipliers are 4.4 for mass and 1.5 for energy, and the example divides by 15 minutes even though the maximum run length is 20 minutes. The rulebook does not state those multipliers outside the example, and the full 2027 scoring rubric is due in January 2027, so confirm them before building strategy around exact point totals. Under the 4 November email clarification, the time divisor is the actual duration of the run when the team tells the judge it has finished.
 
 ## Autonomy
 
@@ -83,7 +85,7 @@ Starting without notifying the judge, or touching controls mid-attempt, scores z
 
 ## Navigation and sensing
 
-- In the 2026 rulebook and 2027 draft v0.1, the arena walls cannot be used for mapping, autonomous navigation or collision avoidance, and touch sensors that brush a wall are banned. The 4 November organiser email states that mapping the walls as obstacles for autonomy and navigation is expected to be allowed in the final 2027 rulebook, while hard-coding the arena's dimensions into navigation software stays forbidden. See [Organiser clarifications](#organiser-clarifications-provisional).
+- In the 2026 rulebook, 2027 draft v0.1 and the OpenLearn Create Hub rules book, the arena walls cannot be used for mapping, localisation, autonomous navigation or collision avoidance, and touch sensors that brush a wall are banned. The 4 November organiser email states that mapping the walls as obstacles for autonomy and navigation is expected to be allowed in the final 2027 rulebook, while hard-coding the arena's dimensions into navigation software stays forbidden. See [Organiser clarifications](#organiser-clarifications-provisional).
 - You must explain to the inspection judges how your autonomy sensing works, and prove it complies with the sensing rules. Failing to disclose how sensing works disqualifies the team.
 - You can mount one beacon or fiducial on the designated frame near the start zone, facing the construction zone. All markers or devices must sit on that single face.
 - Attach the beacon with tape, clamps or rods pushed into the sand; screws or fasteners that make holes in the arena frame are forbidden. Mount it during setup and remove it during the removal window.
@@ -92,7 +94,7 @@ Starting without notifying the judge, or touching controls mid-attempt, scores z
 
 ## Communications
 
-1. Use a dual-band IEEE 802.11 router (2.4 GHz and 5 GHz) whose 2.4 GHz radio can be turned off.
+1. Use a dual-band IEEE 802.11 router (2.4 GHz and 5 GHz) whose 2.4 GHz radio can be turned off. The team-supplied router connects to the arena Ethernet cable running to mission control, while the rover carries a Wi-Fi client radio.
 2. Transmit only on the SSID assigned at check-in, and broadcast it (hidden networks are forbidden).
 3. Encrypt the network with WPA2 or WPA3.
 4. Set the 2.4 GHz channel width to 20 MHz.
@@ -158,6 +160,7 @@ Tell the mission control judge if the rover can no longer continue, for example 
 ## Mission control
 
 - Up to four team members enter mission control together, with no faculty or advisors.
+- Up to four arena team members carry the rover into the yard (at least one person per 20 kg), and one remains in the yard once the rover is placed, with no communication with mission control.
 - Bring only equipment required to operate the rover; phones, spare laptops and smart devices stay outside.
 - No outside communication is allowed during the run, aside from the organiser radio during setup.
 - Settle all rule questions before entering mission control; judges do not answer rule queries during a run.
@@ -166,9 +169,25 @@ Tell the mission control judge if the rover can no longer continue, for example 
 
 ## The arena
 
-- Interior dimensions are about 7.9 m × 4.4 m.
+- Interior dimensions are about 7.9 m × 4.4 m (8.1 m × 4.6 m exterior with 100 mm walls). The retaining curb around the pit is 215 mm high, and the 2.75 m excavation zone sits in a 300 mm recessed pit.
 - Boulders are about 30 to 40 cm across and placed at random before each round; some can sit inside the excavation zone.
 - Craters are up to about 40 to 50 cm deep or wide.
+
+## 2027 schedule and reviews
+
+Dates from the 2 December 2026 Information Day presentation:
+
+| Milestone | Date |
+| --- | --- |
+| Full scoring rubric | January 2027 |
+| Preliminary Design Review (PDR) | By 29 January 2027 |
+| Critical Design Review (CDR) | By 12 March 2027 |
+| Down-selection | 19 March 2027 |
+| Proof of Life video (2 to 5 minutes, via OpenLearn Create) | By 14 May 2027 |
+| Down-selection | 21 May 2027 |
+| Competition at The Open University, Milton Keynes | 6 to 8 July 2027 |
+
+PDR and CDR reviews use four roles: a chairperson, subsystem presenters, a non-presenting secretary and an independent reviewer from outside the team (organisers and industry offer design review feedback from January to March). Circulate review material at least one week before the review and action notes within one week after. The academic supervisor must attend the full competition.
 
 ## Undefined in v1.0
 
@@ -196,7 +215,7 @@ Main changes in the UK Lunabotics 2027 draft rule book (v0.1, 3 October 2026):
 On 4 November 2026, James Cole (UK Lunabotics) answered five team questions by email. Treat these points as provisional until the final 2027 rulebook confirms them:
 
 - Walls and localisation: mapping the pit walls as obstacles for autonomy and navigation is expected to be allowed, while hard-coding the arena's dimensions into the navigation system is forbidden. Colliding with the pit walls remains forbidden, and the arena chief can stop a run if a collision looks likely.
-- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router is in the arena corner and the rover has a Wi-Fi client radio only.
+- Communications layout: arena comms follow the US rulebook layout, with a mains power socket and an Ethernet cable in one corner feeding from the team-supplied router to mission control. The router is in the arena corner and the rover has a Wi-Fi client radio only. Confirmed by the 2 December 2026 Information Day slides.
 - Beacon frame: official dimensions will be published later. Any number of markers or devices can sit on the beacon as long as all occupy one face (a flat surface).
 - Independent autonomy scoring: autonomy tasks are classified independently so a failure in one stage does not erase credit earned in other tasks, with full points awarded once all steps succeed.
 - Run time divisor: the time `T` in the berm scoring formulas is the actual duration of the run when the team tells the judge it has finished.
