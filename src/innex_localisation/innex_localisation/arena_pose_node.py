@@ -22,9 +22,11 @@ MIN_TAG_DISTANCE, MAX_TAG_DISTANCE = 0.4, 8.5  # metres from the camera (multi-t
 MAX_SINGLE_TAG_DISTANCE = 4.0  # single-tag PnP can mirror-flip beyond 4 m
 MAX_TAG_VIEW_ANGLE = math.radians(68.0)  # angle between board normal and ray to camera
 MIN_TAG_COS_ANGLE = math.cos(MAX_TAG_VIEW_ANGLE)
-MAX_BOARD_PAIR_ERROR = 0.10  # metres between predicted and measured inter-tag vector
-MIN_SIGHTINGS = 3
-MAX_SIGHTINGS = 30  # rolling window of accepted tag sightings
+MIN_HORIZONTAL_SPAN = 0.10  # metres along board +x needed to detect a horizontal mirror flip
+BOARD_PAIR_BASE_TOL = 0.08  # metres base tolerance on predicted vs measured sibling vector
+BOARD_PAIR_RANGE_SLOPE = 0.015  # extra tolerance per metre of range for noisy long-range depth
+MIN_SIGHTINGS = 3  # distinct camera images required before publishing
+MAX_SIGHTINGS = 30  # rolling window of accepted camera images (~6 s at 5 Hz)
 MAX_ODOMETRY_POSES = 300  # 30 seconds at 10 Hz
 
 
@@ -55,9 +57,10 @@ class ArenaPoseNode(Node):
             self.tag_board_offset[int(tag_id)] = np.array([dx_right, dy_up, 0.0])
 
         self.odom_history = deque(maxlen=MAX_ODOMETRY_POSES)  # (time, x, y, yaw)
-        # Buffered per camera frame: (header, [(tag_id, tag_frame), ...])
-        self.new_sightings = deque(maxlen=MAX_SIGHTINGS)
-        self.map_from_odom_samples = deque(maxlen=MAX_SIGHTINGS)  # one estimate per sighting
+        # Separate queue per camera so a missing TF on one camera never blocks the other.
+        self.pending_by_camera = {
+            suffix: deque(maxlen=MAX_SIGHTINGS) for suffix in camera_suffixes}
+        self.map_from_odom_samples = deque(maxlen=MAX_SIGHTINGS)  # one estimate per camera image
         self.last_sequence_number = 0
 
         self.global_odom_pub = self.create_publisher(Odometry, '/odometry/global', 10)
@@ -78,18 +81,19 @@ class ArenaPoseNode(Node):
                 and tag.decision_margin >= MIN_DECISION_MARGIN)
         ]
         if valid:
-            self.new_sightings.append((msg.header, valid))
+            self.pending_by_camera[suffix].append((msg.header, valid))
 
     def on_odometry(self, msg, info):
         """Publish global pose and map->odom TF whenever LiDAR odometry updates."""
         # Fast DDS numbers each publisher's messages from 1; a drop indicates a publisher restart.
-        # Ignore <= 0 (unset under some SHM/intra-process transports).
-        sequence_number = info['publication_sequence_number']
-        if sequence_number > 0 and sequence_number <= self.last_sequence_number:
-            self.get_logger().warning('LiDAR odometry restarted. Waiting to see the tag again.')
-            self.odom_history.clear()
-            self.map_from_odom_samples.clear()
-        if sequence_number > 0:
+        # Transports without sequence numbers report None in Jazzy rclpy.
+        sequence_number = info.get('publication_sequence_number')
+        if sequence_number is not None:
+            if sequence_number <= self.last_sequence_number:
+                self.get_logger().warning(
+                    'LiDAR odometry restarted. Waiting to see the tag again.')
+                self.odom_history.clear()
+                self.map_from_odom_samples.clear()
             self.last_sequence_number = sequence_number
 
         position = msg.pose.pose.position
@@ -118,59 +122,70 @@ class ArenaPoseNode(Node):
     def process_sightings(self):
         """Consume buffered camera frames whose timestamps are covered by odom_history."""
         times, x, y, yaw = np.array(self.odom_history).T
-        while self.new_sightings and seconds(self.new_sightings[0][0].stamp) <= times[-1]:
-            sighting, frame_tags = self.new_sightings[0]
-            time, stamp = seconds(sighting.stamp), Time.from_msg(sighting.stamp)
-            if time < times[0]:
-                self.new_sightings.popleft()
-                continue
-            resolved = []
-            try:
-                for tag_id, tag_frame in frame_tags:
-                    cam_from_tag = transform_to_matrix(self.tf_buffer.lookup_transform(
-                        sighting.frame_id, tag_frame, stamp).transform)
-                    tag_from_base = transform_to_matrix(self.tf_buffer.lookup_transform(
-                        tag_frame, 'base_link', stamp).transform)
-                    resolved.append((tag_id, cam_from_tag, tag_from_base))
-            except TransformException as error:
-                self.get_logger().warning(
-                    f'A tag sighting is waiting for its transform: {error}',
-                    throttle_duration_sec=5.0)
-                return
-            self.new_sightings.popleft()
-
-            odom_from_base = xy_yaw_to_pose(
-                np.interp(time, times, x), np.interp(time, times, y), np.interp(time, times, yaw))
-            for tag_id, cam_from_tag, tag_from_base in resolved:
-                if not self.is_valid_tag(tag_id, cam_from_tag, resolved):
+        for queue in self.pending_by_camera.values():
+            while queue and seconds(queue[0][0].stamp) <= times[-1]:
+                sighting, frame_tags = queue[0]
+                time, stamp = seconds(sighting.stamp), Time.from_msg(sighting.stamp)
+                if time < times[0]:
+                    queue.popleft()
                     continue
-                map_from_base = self.map_from_tag[tag_id] @ tag_from_base
-                self.map_from_odom_samples.append(
-                    xy_yaw_to_pose(*pose_to_xy_yaw(map_from_base)) @ np.linalg.inv(odom_from_base))
+                resolved = []
+                try:
+                    for tag_id, tag_frame in frame_tags:
+                        cam_from_tag = transform_to_matrix(self.tf_buffer.lookup_transform(
+                            sighting.frame_id, tag_frame, stamp).transform)
+                        tag_from_base = transform_to_matrix(self.tf_buffer.lookup_transform(
+                            tag_frame, 'base_link', stamp).transform)
+                        resolved.append((tag_id, cam_from_tag, tag_from_base))
+                except TransformException as error:
+                    self.get_logger().warning(
+                        f'A tag sighting is waiting for its transform: {error}',
+                        throttle_duration_sec=5.0)
+                    break
+                queue.popleft()
+
+                odom_from_base = xy_yaw_to_pose(
+                    np.interp(time, times, x), np.interp(time, times, y),
+                    np.interp(time, times, yaw))
+                frame_poses = []
+                for tag_id, cam_from_tag, tag_from_base in resolved:
+                    if not self.is_valid_tag(tag_id, cam_from_tag, resolved):
+                        continue
+                    map_from_base = self.map_from_tag[tag_id] @ tag_from_base
+                    frame_poses.append(pose_to_xy_yaw(map_from_base))
+                if frame_poses:
+                    # Combine all accepted tags from one image into a single independent sample.
+                    image_pose, _ = median_pose(frame_poses)
+                    self.map_from_odom_samples.append(
+                        xy_yaw_to_pose(*image_pose) @ np.linalg.inv(odom_from_base))
 
     def is_valid_tag(self, tag_id, cam_from_tag, frame_tags):
         """Check distance, line-of-sight viewing angle, and multi-tag board consistency."""
         pos = cam_from_tag[:3, 3]
         distance = float(np.linalg.norm(pos))
-        max_dist = MAX_TAG_DISTANCE if len(frame_tags) >= 2 else MAX_SINGLE_TAG_DISTANCE
+        my_off = self.tag_board_offset[tag_id]
+        siblings = [(oid, otf) for oid, otf, _ in frame_tags if oid != tag_id]
+        has_horizontal_sibling = any(
+            abs(self.tag_board_offset[oid][0] - my_off[0]) >= MIN_HORIZONTAL_SPAN
+            for oid, _ in siblings)
+        # Beyond 4 m, require a horizontally separated sibling to catch horizontal mirror flips.
+        max_dist = MAX_TAG_DISTANCE if has_horizontal_sibling else MAX_SINGLE_TAG_DISTANCE
         if not MIN_TAG_DISTANCE <= distance <= max_dist:
             return False
         # Tag +z points out of the board; ray from tag to camera is -pos / distance.
         cos_view = float(np.dot(cam_from_tag[:3, 2], -pos / distance))
         if cos_view < MIN_TAG_COS_ANGLE:
             return False
-        if len(frame_tags) >= 2:
-            # Verify this tag's PnP rotation predicts the 3D position of at least one sibling tag.
-            # A PnP mirror-flip reverses the board plane and misses sibling centres by 20-50 cm.
+        if siblings:
+            # Every visible sibling must match this tag's predicted 3D board layout.
+            # Checking all siblings prevents a vertical neighbour from masking a horizontal flip.
             rot = cam_from_tag[:3, :3]
-            my_off = self.tag_board_offset[tag_id]
-            consistent = any(
-                np.linalg.norm(rot @ (self.tag_board_offset[other_id] - my_off)
-                               - (other_tf[:3, 3] - pos)) <= MAX_BOARD_PAIR_ERROR
-                for other_id, other_tf, _ in frame_tags if other_id != tag_id
-            )
-            if not consistent:
-                return False
+            tol = BOARD_PAIR_BASE_TOL + BOARD_PAIR_RANGE_SLOPE * distance
+            for other_id, other_tf in siblings:
+                predicted = rot @ (self.tag_board_offset[other_id] - my_off)
+                measured = other_tf[:3, 3] - pos
+                if float(np.linalg.norm(predicted - measured)) > tol:
+                    return False
         return True
 
 

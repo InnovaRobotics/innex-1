@@ -42,7 +42,7 @@ Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance o
 
 - `/wheel/odom` comes from Gazebo, at 50 Hz. `innex_drive_bridge` doesn't publish it, so on the rover LiDAR odometry runs without the wheels and can't correct the gyroscope's offset.
 - One LiDAR scan is about 3 MB. Run `source scripts/env.sh jetson` before you start its publisher on the rover (`local` on your own machine), or Fast DDS drops scans without an error. Never send this topic to Foxglove.
-- A tag sighting counts when its ID is in `tag_ids` (`0` to `3` on the 2×2 beacon board), no bits were corrected, its decision margin is at least 40, the line-of-sight viewing angle is within 68° of the board normal, and it's within 0.4 m to 4.0 m (single tag) or 0.4 m to 8.5 m when verified against a sibling tag on the board (eliminating far-field PnP mirror flips).
+- A tag sighting counts when its ID is in `tag_ids` (`0` to `3` on the 2×2 beacon board), no bits were corrected, its decision margin is at least 40, the line-of-sight viewing angle is within 68° of the board normal, and all visible siblings agree with the rigid board layout. Single tags and vertical-only pairs are accepted from 0.4 m to 4.0 m; frames with horizontally separated siblings are accepted out to 8.5 m to guard against horizontal PnP mirror flips. All accepted tags in one camera image are combined into a single pose sample so 3 distinct images are required before publishing.
 
 `apriltag_ros` runs once for each camera. It reads `rgb/image_raw` and `rgb/camera_info` under `/oak_front` or `/oak_rear`, both `RELIABLE` with depth 1. The images are 2.76 MB each, and a `BEST_EFFORT` topic can lose them.
 

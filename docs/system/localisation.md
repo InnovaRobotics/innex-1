@@ -45,16 +45,16 @@ LiDAR odometry has two limits. Each match has a small error, and these add up ov
 
 ## Arena beacon
 
-The beacon is a square **AprilTag** on a frame near the start zone, facing the construction zone. It never moves, and its place in the arena is known, so a camera image of it is enough to work out where the rover is.
+The beacon is a flat matte board carrying a 2×2 grid of four **AprilTags** (`tag36h11`, IDs `0` to `3`) on a frame near the start zone, facing the construction zone. It never moves, and its place in the arena is known, so a front or rear camera image of it is enough to work out where the rover is.
 
-An AprilTag is a printed black-and-white marker, a little like a QR code. The pattern of white cells gives its ID. The width of the black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to the tag using the square's size and shape in the image.
+An AprilTag is a printed black-and-white marker, a little like a QR code. The pattern of white cells gives its ID. The width of each black square is a setting, so `apriltag_ros` can work out the distance and angle from the camera to each visible tag using its size and shape in the image.
 
 ![The same AprilTag twice. From in front, it's a black square with a pattern of white cells. From 71 degrees to the side, it looks a third as wide and the cells are hard to tell apart.](../images/apriltag.svg)
-*This is tag 0, the one the rover looks for.*
+*Tag 0 from the 2×2 beacon board (IDs 0 to 3).*
 
-The tag gets harder to read at the far end of the pit. From the excavation zone, the beacon is roughly 6.6 m away and the camera views it from about 71 degrees to one side, so the square looks small and narrow. When the camera can't find the tag, LiDAR odometry keeps the position up to date.
+The board gets harder to read at the far end of the pit. From the excavation zone, the beacon is roughly 6.6 m away and the camera views it from about 71 degrees to one side, so each square looks small and narrow. When neither camera can find the board, LiDAR odometry keeps the position up to date.
 
-`lidar_odometry_node` tracks how far the rover has moved since it started, and each good tag sighting gives the rover's position in the arena. Together, they give the place in the arena where LiDAR odometry started. `arena_pose_node` works that out from each good sighting and takes the median of the last 30, so one bad sighting has almost no effect. It waits for 3 sightings before it publishes anything. After a long gap, those 30 are mostly old, so the node needs new sightings to replace them before the position is right again. At 5 camera images a second, 30 good sightings take at least 6 seconds, so keep the tag in view for that long before the rover dumps.
+`lidar_odometry_node` tracks how far the rover has moved since it started, and each good camera image of the beacon gives one estimate of the rover's position in the arena (combining all accepted tags visible in that image). Together, they give the place in the arena where LiDAR odometry started. `arena_pose_node` takes the median of the last 30 images, so one bad image has almost no effect. It waits for 3 distinct images before it publishes anything. After a long gap, those 30 are mostly old, so the node needs new images to replace them before the position is right again. At 5 camera images a second, 30 good images take at least 6 seconds, so keep the board in view for that long before the rover dumps.
 
 Warning: the tag's coordinates in [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) match the simulator. Measure the real beacon and change them before you trust `/odometry/global` on the rover. An error in `tag_position` shifts every arena coordinate by the same distance, and an error in `tag_facing` rotates them all around the tag.
 
@@ -78,7 +78,7 @@ A **transform** says where one frame is relative to another, and **TF** is the R
 
 - Lost scans: one LiDAR scan is about 3 MB, and Fast DDS, which carries ROS messages between programs, drops it without an error unless the sender loaded `scripts/env.sh`. `lidar_odometry_node` counts the gaps and logs a warning.
 - Silent wheel topic: LiDAR odometry keeps running without `/wheel/odom`, but it stops updating the gyroscope offset until wheel messages return.
-- Tag out of view: each pose includes a **covariance**, a measure of how uncertain it is. It doesn't grow while the tag is out of view, so a small covariance doesn't mean the pose is fresh. Check `/oak_front/apriltag/detections` when you need a recent sighting.
+- Tag out of view: each pose includes a **covariance**, a measure of how uncertain it is. It doesn't grow while the beacon is out of view, so a small covariance doesn't mean the pose is fresh. Check `/oak_front/apriltag/detections` and `/oak_rear/apriltag/detections` when you need a recent sighting.
 - Restart during a run: if `lidar_odometry_node` restarts, its frame resets to a new origin. `arena_pose_node` stops publishing `/odometry/global` and `map -> odom` until it accepts 3 new tag sightings.
 
 ## Further reading

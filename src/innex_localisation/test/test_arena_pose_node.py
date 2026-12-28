@@ -9,6 +9,7 @@ from geometry_msgs.msg import TransformStamped
 from innex_localisation.arena_pose_node import ArenaPoseNode, median_pose
 from innex_localisation.lidar_odometry_node import odometry_message, quat_to_yaw
 from nav_msgs.msg import Odometry
+import numpy as np
 import pytest
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
@@ -31,6 +32,26 @@ OFFSETS = {
     2: (-0.165, -0.165),
     3: (0.165, -0.165),
 }
+
+
+def rot_to_quat(rot):
+    """Convert a 3x3 rotation matrix to (x, y, z, w) quaternion."""
+    trace = rot[0, 0] + rot[1, 1] + rot[2, 2]
+    if trace > 0:
+        s = 0.5 / math.sqrt(trace + 1.0)
+        return ((rot[2, 1] - rot[1, 2]) * s, (rot[0, 2] - rot[2, 0]) * s,
+                (rot[1, 0] - rot[0, 1]) * s, 0.25 / s)
+    if rot[0, 0] > rot[1, 1] and rot[0, 0] > rot[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + rot[0, 0] - rot[1, 1] - rot[2, 2])
+        return (0.25 * s, (rot[0, 1] + rot[1, 0]) / s,
+                (rot[0, 2] + rot[2, 0]) / s, (rot[2, 1] - rot[1, 2]) / s)
+    if rot[1, 1] > rot[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + rot[1, 1] - rot[0, 0] - rot[2, 2])
+        return ((rot[0, 1] + rot[1, 0]) / s, 0.25 * s,
+                (rot[1, 2] + rot[2, 1]) / s, (rot[0, 2] - rot[2, 0]) / s)
+    s = 2.0 * math.sqrt(1.0 + rot[2, 2] - rot[0, 0] - rot[1, 1])
+    return ((rot[0, 2] + rot[2, 0]) / s, (rot[1, 2] + rot[2, 1]) / s,
+            0.25 * s, (rot[1, 0] - rot[0, 1]) / s)
 
 
 class Arena:
@@ -96,9 +117,9 @@ class Arena:
         while time.monotonic() < end:
             self.executor.spin_once(timeout_sec=0.01)
 
-    def see_tag(self, t, ahead=TAG_AHEAD, margin=80.0, tag_id=0, hamming=0,
-                node_busy=False, camera='front'):
-        """Send one camera image's result, in the order apriltag_ros does: detections, then TF."""
+    def see_board(self, t, tag_ids=(0,), ahead=TAG_AHEAD, margin=80.0, hamming=0,
+                  node_busy=False, camera='front', publish_tf=True):
+        """Send one camera image with one or more face-on board tags."""
         cam_frame = FRONT_CAMERA if camera == 'front' else REAR_CAMERA
         pub = self.front_tags_pub if camera == 'front' else self.rear_tags_pub
         suffix = '_front' if camera == 'front' else '_rear'
@@ -106,19 +127,30 @@ class Arena:
         tags = AprilTagDetectionArray()
         tags.header.stamp, tags.header.frame_id = stamp, cam_frame
         tags.detections = [
-            AprilTagDetection(id=tag_id, hamming=hamming, decision_margin=margin)]
+            AprilTagDetection(id=tid, hamming=hamming, decision_margin=margin)
+            for tid in tag_ids]
         pub.publish(tags)
         if not node_busy:
             self.run()
-        # Camera +x matches tag +x (right on the board), camera +y is down (-tag +y up).
-        dx_right, dy_up = OFFSETS.get(tag_id, (0.0, 0.0))
-        tag = transform(
-            cam_frame, f'beacon_tag_{tag_id}{suffix}', t, (dx_right, -dy_up, ahead))
-        tag.transform.rotation.x, tag.transform.rotation.w = 1.0, 0.0  # looking at the camera
-        self.tf_pub.publish(TFMessage(transforms=[tag]))
+        if publish_tf:
+            tfs = []
+            for tid in tag_ids:
+                dx_right, dy_up = OFFSETS.get(tid, (0.0, 0.0))
+                tf = transform(
+                    cam_frame, f'beacon_tag_{tid}{suffix}', t, (dx_right, -dy_up, ahead))
+                tf.transform.rotation.x, tf.transform.rotation.w = 1.0, 0.0
+                tfs.append(tf)
+            self.tf_pub.publish(TFMessage(transforms=tfs))
         if node_busy:
             time.sleep(0.05)
         self.run()
+
+    def see_tag(self, t, ahead=TAG_AHEAD, margin=80.0, tag_id=0, hamming=0,
+                node_busy=False, camera='front'):
+        """Send one camera image containing a single tag sighting."""
+        self.see_board(
+            t, tag_ids=(tag_id,), ahead=ahead, margin=margin, hamming=hamming,
+            node_busy=node_busy, camera=camera)
 
     def move(self, t, x=0.0):
         self.odom_pub.publish(odometry_message(Time(seconds=t), x, 0.0, 0.0))
@@ -158,6 +190,19 @@ def test_publishes_the_arena_position_after_three_sightings(arena):
     assert arena.published[-1].child_frame_id == 'base_link'
 
 
+def test_one_four_tag_image_does_not_publish_global_pose(arena):
+    """Four tags in one image count as one sighting, so three distinct images are required."""
+    arena.see_board(1.0, tag_ids=(0, 1, 2, 3))
+    arena.move(1.0)
+    assert arena.published == []
+    arena.see_board(1.1, tag_ids=(0, 1, 2, 3))
+    arena.move(1.1)
+    assert arena.published == []
+    arena.see_board(1.2, tag_ids=(0, 1, 2, 3))
+    arena.move(1.2)
+    assert place(arena.published[-1]) == ROVER
+
+
 def test_multi_tag_offsets_recover_same_rover_pose(arena):
     """Sightings of all four 2x2 board tags agree on the exact same rover pose."""
     for t, tag_id in ((1.0, 0), (1.1, 1), (1.2, 2), (1.3, 3)):
@@ -174,58 +219,58 @@ def test_rear_camera_sightings_localise_rover_facing_away(arena):
     assert place(arena.published[-1]) == pytest.approx((3.0, 2.0, 0.0))
 
 
+def test_missing_front_transform_does_not_block_rear_camera(arena):
+    """A stalled front detection whose TF never arrives cannot block rear camera updates."""
+    arena.see_board(1.0, tag_ids=(0,), camera='front', publish_tf=False)
+    for t in (1.1, 1.2, 1.3):
+        arena.see_tag(t, ahead=TAG_AHEAD, tag_id=0, camera='rear')
+        arena.move(t)
+    assert place(arena.published[-1]) == pytest.approx((3.0, 2.0, 0.0))
+
+
 def test_accepts_long_range_multi_tag_sightings_across_full_arena(arena):
-    """Multi-tag board sightings are accepted up to 8.5 m; single-tag capped at 4.0 m."""
-    # Single tag at 7.5 m is rejected to guard against far-field single-tag PnP flips.
+    """Multi-tag sightings with horizontal span work up to 8.5 m; vertical-only capped at 4 m."""
+    # Single tag or vertical-only pair (0 and 2) at 7.5 m cannot resolve a horizontal flip.
     for t in (1.0, 1.1, 1.2):
-        arena.see_tag(t, ahead=7.5, tag_id=0)
+        arena.see_board(t, tag_ids=(0, 2), ahead=7.5)
         arena.move(t)
     assert arena.published == []
 
-    # Two consistent tags on the board at 7.5 m pass board-geometry verification.
-    for t in (2.0, 2.1):
-        stamp = Time(seconds=t).to_msg()
-        tags = AprilTagDetectionArray()
-        tags.header.stamp, tags.header.frame_id = stamp, FRONT_CAMERA
-        tags.detections = [
-            AprilTagDetection(id=0, hamming=0, decision_margin=80.0),
-            AprilTagDetection(id=1, hamming=0, decision_margin=80.0),
-        ]
-        arena.front_tags_pub.publish(tags)
-        arena.run()
-        tfs = []
-        for tid in (0, 1):
-            dx, dy = OFFSETS[tid]
-            tf = transform(FRONT_CAMERA, f'beacon_tag_{tid}_front', t, (dx, -dy, 7.5))
-            tf.transform.rotation.x, tf.transform.rotation.w = 1.0, 0.0
-            tfs.append(tf)
-        arena.tf_pub.publish(TFMessage(transforms=tfs))
-        arena.run()
+    # Three distinct images with horizontal siblings (0 and 1) at 7.5 m succeed.
+    for t in (2.0, 2.1, 2.2):
+        arena.see_board(t, tag_ids=(0, 1), ahead=7.5)
         arena.move(t)
     assert place(arena.published[-1]) == pytest.approx((9.0, 2.0, math.pi))
 
 
-def test_rejects_pnp_mirror_flip_using_sibling_tag_geometry(arena):
-    """A 100 deg PnP mirror-flip disagrees with the sibling tag centre and is rejected."""
-    half = math.radians(100.0) / 2.0
+def test_rejects_oblique_four_tag_pnp_mirror_flip(arena):
+    """An oblique 50 deg mirror flip passes view-angle and vertical checks, yet is rejected."""
+    # True board at 5.5 m tilted 50 deg around camera y: tag +z tilts 50 deg from -cam_z.
+    angle = math.radians(50.0)
+    ca, sa = math.cos(angle), math.sin(angle)
+    # True rotation: Rx(180) @ Ry(50) -> tag +z = (-sin 50, 0, -cos 50) (view angle 50 deg <= 68).
+    r_true = np.array([[ca, 0.0, -sa], [0.0, -1.0, 0.0], [-sa, 0.0, -ca]])
+    # Mirror-flipped rotation: Rx(180) @ Ry(-50) -> same 50 deg view angle & same vertical axis!
+    r_flip = np.array([[ca, 0.0, sa], [0.0, -1.0, 0.0], [sa, 0.0, -ca]])
+    q_flip = rot_to_quat(r_flip)
+    board_centre = np.array([0.0, 0.0, 5.5])
+
     for t in (1.0, 1.1, 1.2):
         stamp = Time(seconds=t).to_msg()
         tags = AprilTagDetectionArray()
         tags.header.stamp, tags.header.frame_id = stamp, FRONT_CAMERA
         tags.detections = [
-            AprilTagDetection(id=0, hamming=0, decision_margin=80.0),
-            AprilTagDetection(id=1, hamming=0, decision_margin=80.0),
-        ]
+            AprilTagDetection(id=tid, hamming=0, decision_margin=80.0) for tid in (0, 1, 2, 3)]
         arena.front_tags_pub.publish(tags)
         arena.run()
         tfs = []
-        for tid in (0, 1):
+        for tid in (0, 1, 2, 3):
             dx, dy = OFFSETS[tid]
-            tf = transform(FRONT_CAMERA, f'beacon_tag_{tid}_front', t, (dx, -dy, 5.5))
-            # Mirror-flipped yaw around camera y (off by 100 deg from true face-on).
-            tf.transform.rotation.x = math.cos(half)
-            tf.transform.rotation.z = math.sin(half)
-            tf.transform.rotation.w = 0.0
+            # Tag centres are at their true 3D positions; each tag's PnP rotation is flipped.
+            pos = board_centre + r_true @ np.array([dx, dy, 0.0])
+            tf = transform(FRONT_CAMERA, f'beacon_tag_{tid}_front', t, tuple(pos))
+            tf.transform.rotation.x, tf.transform.rotation.y = q_flip[0], q_flip[1]
+            tf.transform.rotation.z, tf.transform.rotation.w = q_flip[2], q_flip[3]
             tfs.append(tf)
         arena.tf_pub.publish(TFMessage(transforms=tfs))
         arena.run()
@@ -234,7 +279,7 @@ def test_rejects_pnp_mirror_flip_using_sibling_tag_geometry(arena):
 
 
 def test_two_bad_sightings_in_five_have_no_effect(arena):
-    for t, ahead in ((1.0, 1.5), (1.1, 3.0), (1.2, 1.5), (1.3, 4.0), (1.4, 1.5)):
+    for t, ahead in ((1.0, 1.5), (1.1, 3.0), (1.2, 1.5), (1.3, 3.5), (1.4, 1.5)):
         arena.see_tag(t, ahead)
         arena.move(t)
     assert place(arena.published[-1]) == ROVER
@@ -268,7 +313,6 @@ def test_ignores_grazing_angle_sighting(arena):
         tags.detections = [AprilTagDetection(id=0, hamming=0, decision_margin=80.0)]
         arena.front_tags_pub.publish(tags)
         arena.run()
-        # Rotate tag 75 deg around camera y from face-on (rx=180 deg) -> cos(75 deg) < cos(68 deg).
         half = math.radians(75.0) / 2.0
         tag = transform(FRONT_CAMERA, 'beacon_tag_0_front', t, (0.0, 0.0, TAG_AHEAD))
         tag.transform.rotation.x = math.cos(half)
@@ -278,6 +322,13 @@ def test_ignores_grazing_angle_sighting(arena):
         arena.run()
         arena.move(t)
     assert arena.published == []
+
+
+def test_handles_unsupported_none_sequence_number(arena):
+    """Transports that report publication_sequence_number=None must not crash on_odometry."""
+    msg = odometry_message(Time(seconds=1.0), 0.0, 0.0, 0.0)
+    arena.node.on_odometry(msg, {'publication_sequence_number': None})
+    assert len(arena.node.odom_history) == 1
 
 
 def test_judges_each_sighting_by_its_own_detection(arena):
