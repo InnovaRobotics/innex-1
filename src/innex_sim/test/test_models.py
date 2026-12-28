@@ -21,7 +21,7 @@ def test_model_asset_uris_resolve(name, models_dir):
     model_dir = models_dir / name
     root = ET.parse(model_dir / 'model.sdf').getroot()
     checked = 0
-    for tag in ('uri', 'albedo_map'):
+    for tag in ('uri', 'albedo_map', 'normal_map'):
         for element in root.iter(tag):
             uri = element.text.strip()
             if uri.startswith('model://'):
