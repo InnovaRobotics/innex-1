@@ -8,6 +8,8 @@ set(MESH_DIR ${CMAKE_CURRENT_BINARY_DIR}/models)
 # List the generated files so CMake knows when to rerun the script.
 set(MESH_OUTPUTS
   ${MESH_DIR}/moon_yard_terrain/meshes/terrain.obj
+  ${MESH_DIR}/moon_yard_terrain/materials/textures/sand_albedo.png
+  ${MESH_DIR}/moon_yard_terrain/materials/textures/sand_normal.png
   ${MESH_DIR}/rock_a/meshes/rock.obj
   ${MESH_DIR}/rock_b/meshes/rock.obj
   ${MESH_DIR}/rock_c/meshes/rock.obj
