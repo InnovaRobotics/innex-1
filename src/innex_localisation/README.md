@@ -26,7 +26,7 @@ Run `source scripts/env.sh local` first (`jetson` on the rover), in this termina
 ros2 launch innex_localisation localisation.launch.xml
 ```
 
-Turn parts off with `lidar_odometry:=false`, `arena_pose:=false` or `apriltag:=false`. The rover needs its transforms from `robot_state_publisher`, which the simulator and `rover_bringup.launch.xml` both start. With `moon_yard.launch.xml`, also pass that launch file `publish_sim_odom_tf:=false`. Nothing appears on `/lidar/odom` until the gyro has covered one whole scan, or on `/odometry/global` until the front camera has seen the tag three times.
+Turn parts off with `lidar_odometry:=false`, `arena_pose:=false` or `apriltag:=false`. The rover needs its transforms from `robot_state_publisher`, which the simulator and `rover_bringup.launch.xml` both start. With `moon_yard.launch.xml`, also pass that launch file `publish_sim_odom_tf:=false`. Nothing appears on `/lidar/odom` until the gyro has covered one whole scan, or on `/odometry/global` until the front or rear camera has contributed three good images of the beacon board.
 
 To run the tag detector alone:
 
@@ -34,7 +34,7 @@ To run the tag detector alone:
 ros2 launch innex_localisation apriltag.launch.xml
 ```
 
-Set `size` in `config/apriltag.yaml` (or pass a custom `params_file`) to match the measured black-square width in metres, excluding the white quiet zone. By default, `config/apriltag.yaml` tracks tag ID `0` as `beacon_tag_front` under `/oak_front` and `beacon_tag_rear` under `/oak_rear` so both detectors can run together without conflicting TF parent frames. Pass `camera_ns` for the rear camera or `use_sim_time:=true` when running against Gazebo:
+Set `size` in `config/apriltag.yaml` (or pass a custom `params_file`) to match the measured black-square width in metres, excluding the white quiet zone. By default, `config/apriltag.yaml` tracks the 2×2 beacon board (tag IDs `0` to `3`) as `beacon_tag_{0..3}_front` under `/oak_front` and `beacon_tag_{0..3}_rear` under `/oak_rear` so both detectors can run together without conflicting TF parent frames. Pass `camera_ns` for the rear camera or `use_sim_time:=true` when running against Gazebo:
 
 ```bash
 ros2 launch innex_localisation apriltag.launch.xml camera_ns:=/oak_rear

@@ -519,7 +519,7 @@
     <include>
       <uri>model://apriltag_beacon</uri>
       <name>apriltag_beacon</name>
-      <pose>0.25 4.38 0.3 0 0 0</pose>
+      <pose>0.40 4.38 0.48 0 0 0</pose>
     </include>
 
     <!-- Rock positions approximate rulebook Figure 2. -->
