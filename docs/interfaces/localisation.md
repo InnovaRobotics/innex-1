@@ -25,8 +25,8 @@ All three go out at 10 Hz and are `RELIABLE`, `VOLATILE`, depth 10. [Quality of 
 ### `/odometry/global`
 
 - One message goes out for each `/lidar/odom`, with the same stamp and `twist`.
-- It's silent until the front camera has given 3 good sightings of the tag, and again after `lidar_odometry_node` restarts.
-- Its covariance grows when recent sightings disagree. It doesn't grow while the tag is out of view, and it can't show a wrong `tag_position`. If you need a recent sighting, check `/oak_front/apriltag/detections` too.
+- It's silent until the front or rear camera has given 3 good sightings of the beacon board, and again after `lidar_odometry_node` restarts.
+- Its covariance grows when recent sightings disagree. It doesn't grow while the beacon is out of view, and it can't show a wrong `tag_position`. If you need a recent sighting, check `/oak_front/apriltag/detections` or `/oak_rear/apriltag/detections` too.
 
 Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance of `1e6` to mark them as not measured.
 
@@ -38,10 +38,11 @@ Both odometry topics are flat: `z`, roll and pitch are zero, with a covariance o
 | `/ouster/imu` | `sensor_msgs/msg/Imu` | `BEST_EFFORT`, depth 5 |
 | `/ouster/points` | `sensor_msgs/msg/PointCloud2` | `BEST_EFFORT`, depth 5 |
 | `/oak_front/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `RELIABLE`, depth 10 |
+| `/oak_rear/apriltag/detections` | `apriltag_msgs/msg/AprilTagDetectionArray` | `RELIABLE`, depth 10 |
 
 - `/wheel/odom` comes from Gazebo, at 50 Hz. `innex_drive_bridge` doesn't publish it, so on the rover LiDAR odometry runs without the wheels and can't correct the gyroscope's offset.
 - One LiDAR scan is about 3 MB. Run `source scripts/env.sh jetson` before you start its publisher on the rover (`local` on your own machine), or Fast DDS drops scans without an error. Never send this topic to Foxglove.
-- A tag sighting counts when its ID matches, no bits were corrected, its decision margin is at least 40 and it's 0.4 m to 6 m from the camera.
+- A tag sighting counts when its ID is in `tag_ids` (`0` to `3` on the 2×2 beacon board), no bits were corrected, its decision margin is at least 40, the line-of-sight viewing angle is within 68° of the board normal, and it's within 0.4 m to 4.0 m (single tag) or 0.4 m to 8.5 m when verified against a sibling tag on the board (eliminating far-field PnP mirror flips).
 
 `apriltag_ros` runs once for each camera. It reads `rgb/image_raw` and `rgb/camera_info` under `/oak_front` or `/oak_rear`, both `RELIABLE` with depth 1. The images are 2.76 MB each, and a `BEST_EFFORT` topic can lose them.
 
@@ -53,8 +54,8 @@ Each transform has one publisher. A second publisher makes the rover's position 
 | --- | --- | --- |
 | `odom` to `base_link` | `lidar_odometry_node` | Smooth. Drifts, never jumps to a tag correction |
 | `map` to `odom` | `arena_pose_node` | Moves when tag sightings correct the drift |
-| Front camera to `beacon_tag_front` | `apriltag_ros` in `/oak_front` | Sent when the tag is in view |
-| Rear camera to `beacon_tag_rear` | `apriltag_ros` in `/oak_rear` | Sent when the tag is in view. `arena_pose_node` doesn't use it |
+| Front camera to `beacon_tag_{0..3}_front` | `apriltag_ros` in `/oak_front` | Sent when any board tag is in view |
+| Rear camera to `beacon_tag_{0..3}_rear` | `apriltag_ros` in `/oak_rear` | Sent when any board tag is in view |
 
 The two cameras need different names for the same tag, because a frame can have only one parent.
 
@@ -64,11 +65,11 @@ Gazebo also publishes `odom` to `base_link`, from the wheels. Pass `publish_sim_
 
 | Setting | File | Meaning |
 | --- | --- | --- |
-| `size` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | Width of the black square in metres, without the white border |
-| `tag.ids` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | ID of the tag, for each camera |
-| `tag_id` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | The same ID |
-| `tag_position` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Centre of the tag in the arena, in metres |
-| `tag_facing` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Direction the tag faces, in degrees |
+| `size` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | Width of each black square in metres (`0.25`), without the white border |
+| `tag.ids` | [`apriltag.yaml`](../../src/innex_localisation/config/apriltag.yaml) | IDs on the 2×2 beacon board (`[0, 1, 2, 3]`), for each camera |
+| `tag_ids` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | The same board IDs, paired with `tag_offsets_right` and `tag_offsets_up` |
+| `tag_position` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Centre of the 2×2 beacon board in the arena, in metres |
+| `tag_facing` | [`arena_pose.yaml`](../../src/innex_localisation/config/arena_pose.yaml) | Direction the board face points, in degrees |
 
 Warning: the values in both files match the simulator. Measure the real tag and change them before you trust `/odometry/global` on the rover.
 

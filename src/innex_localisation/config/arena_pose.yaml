@@ -1,8 +1,17 @@
 /**:
   ros__parameters:
-    tag_id: 0
-    tag_frame: beacon_tag_front
+    tag_ids: [0, 1, 2, 3]
+    # Offsets from the board centre in the tag plane (metres: right and up when facing the board).
+    tag_offsets_right: [-0.165, 0.165, -0.165, 0.165]
+    tag_offsets_up: [0.165, 0.165, -0.165, -0.165]
+    tag_frame_prefix: beacon_tag
+    camera_topics:
+      - /oak_front/apriltag/detections
+      - /oak_rear/apriltag/detections
+    camera_frame_suffixes:
+      - _front
+      - _rear
 
-    # UNCONFIRMED: these match the simulator. Measure the mounted tag, then change them.
-    tag_position: [0.25, 4.38, 0.30]  # metres, to the centre of the tag
-    tag_facing: -90.0  # degrees, direction the tag face points
+    # UNCONFIRMED: these match the simulator. Measure the mounted board, then change them.
+    tag_position: [0.40, 4.38, 0.48]  # metres, to the centre of the 2x2 board
+    tag_facing: -90.0  # degrees, direction the board face points
