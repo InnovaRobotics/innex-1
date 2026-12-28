@@ -2,16 +2,16 @@
 set -euo pipefail
 
 REPO="InnovaRobotics/innex-1"
-TAG="fixtures-v2"
+TAG="fixtures-v3"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${ROOT_DIR}/bags/fixtures"
 
 CI_FILE="moon_yard_ci_15s.mcap"
-CI_SHA256="a21b6b767c47d5edb8b8a902cf6d7a5c7479b990f87a1332780413b63aa5347b"
+CI_SHA256="67b26a1122f2992dccfce60ffea0b14a313a502a2e1222c0caf41237dccfe3b5"
 
 FULL_FILE="moon_yard_cycle.mcap"
-FULL_SHA256="de1016418f0cd93c860c1d330cbf890952ebdcbfeb88369fb5555990fb521929"
+FULL_SHA256="38f9dbc082f6355820e510def3f68363aa66fadb24c95554df090d6e9e1b70eb"
 
 INCLUDE_FULL=0
 for arg in "$@"; do
@@ -20,7 +20,7 @@ for arg in "$@"; do
     -h|--help)
       echo "Usage: $0 [--full]"
       echo "Download Moon Yard MCAP fixtures from GitHub Release ${TAG} into bags/fixtures/."
-      echo "Pass --full to also download the 74-second moon_yard_cycle.mcap benchmark bag."
+      echo "Pass --full to also download the 90-second moon_yard_cycle.mcap benchmark bag."
       exit 0
       ;;
     *)
